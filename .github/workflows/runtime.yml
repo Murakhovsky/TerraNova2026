@@ -508,13 +508,16 @@ jobs:
         run: |
           mkdir -p tmp/cuw-wave2-acceptance
           php bin/ci/cuw_wave2_pilot_inventory.php "$CUW_CANDIDATE_SHA" > tmp/cuw-wave2-acceptance/source-inventory.json
+          # No operator packet exists in disposable CI, so the outcome MUST be NO-GO.
+          php bin/ci/cuw_wave2_release_review.php "$CUW_CANDIDATE_SHA" > tmp/cuw-wave2-acceptance/release-review.json
+          php -r '$r=json_decode(file_get_contents($argv[1]),true,512,JSON_THROW_ON_ERROR); if(($r["status"]??"")!=="BLOCKED"||($r["release_authorized"]??null)!==false||($r["external_writes_authorized"]??null)!==false)exit(1);' tmp/cuw-wave2-acceptance/release-review.json
 
       - name: Upload CUW UX-08/09 source-only evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: cuw-wave2-static-acceptance
-          path: tmp/cuw-wave2-acceptance/source-inventory.json
+          path: tmp/cuw-wave2-acceptance/
           if-no-files-found: warn
           retention-days: 14
 

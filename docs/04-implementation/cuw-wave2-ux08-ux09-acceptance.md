@@ -38,6 +38,12 @@ kind: implementation
 
 Межі `CODE_ONLY` та `READ_ONLY` не є сертифікацією живих API. Якщо Meta не готова, пілот зупиняється на read-only/approved draft; жоден екран не має називати кампанію «активованою».
 
+## Контроль незалежних доказів UX-09
+
+Команда `php bin/ci/cuw_wave2_release_review.php <SHA> [operator-evidence.json]` перевіряє **формат пакета** за точним комітом: усі 5 workflows, 18 AC, staging tenant, незалежного reviewer, підтверджений відкат, нативний бізнес-результат, рішення щодо Meta. Вхідний JSON не замінює особисту перевірку квитанцій. Навіть повний пакет отримує `EVIDENCE_PACKET_READY_FOR_MANUAL_REVIEW`, **ніколи** `release_authorized=true`.
+
+Без operator-пакета (звичайний CI) команда повертає `BLOCKED`. Runtime CI перевіряє саме це та публікує `release-review.json` поряд із `source-inventory.json`. Для ручної перевірки застосовувати `--strict`, тоді блокування повертає exit code 2. Жодна команда цього пакета не активує worker, Meta/Shopify write, feature flag чи deployment.
+
 ## UX-09: маршрутний cutover і критерії GO/NO-GO
 
 1. Інвентаризувати поточні маршрути й старі сторінки через canonical Page Registry, не видаляти legacy до parity.
