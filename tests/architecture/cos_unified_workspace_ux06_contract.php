@@ -9,6 +9,10 @@ $controller = $get($ai.'AIPanelController.php');
 $adapter = $get($ai.'HermesWorkspaceAdapter.php');
 $runtime = $get($ai.'AgentWorkspaceRuntime.php');
 $panel = $get($twig.'ai_panel_frame.html.twig');
+$factory = $get($ai.'UIContextFactory.php');
+if (!str_contains($factory, 'AgentWorkspaceScope::permitsEntity($workspace, $entity)')) {
+    throw new RuntimeException('UX06 UIContextFactory bypasses the exact typed owner alias gate');
+}
 $hermes = $get($twig.'hermes_workspace.html.twig');
 
 foreach (['AgentWorkspaceAccess::allows','AgentWorkspaceScope::permitsEntity','AgentWorkspaceScope::permitsRun',
