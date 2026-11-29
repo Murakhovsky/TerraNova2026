@@ -500,6 +500,24 @@ jobs:
           PY
       - name: Current verification
         run: bash bin/verify fast
+      # Source-only UX-08/09 coverage packet. Does NOT authorize a Shopify/Meta
+      # request, promote D3-D5 or write a runtime feature flag.
+      - name: CUW UX-08/09 cross-domain contract and release-boundary inventory
+        env:
+          CUW_CANDIDATE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          mkdir -p tmp/cuw-wave2-acceptance
+          php bin/ci/cuw_wave2_pilot_inventory.php "$CUW_CANDIDATE_SHA" > tmp/cuw-wave2-acceptance/source-inventory.json
+
+      - name: Upload CUW UX-08/09 source-only evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cuw-wave2-static-acceptance
+          path: tmp/cuw-wave2-acceptance/source-inventory.json
+          if-no-files-found: warn
+          retention-days: 14
+
       - name: Experience UX debt and QA provenance regression
         run: |
           php tests/architecture/experience_v1_ux_debt_evidence.php
