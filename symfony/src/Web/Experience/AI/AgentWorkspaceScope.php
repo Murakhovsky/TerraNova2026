@@ -16,11 +16,15 @@ final class AgentWorkspaceScope
             return true;
         }
 
-        // Marketing currently registers a collection rather than an entity workspace.
-        $type = $workspace->entityType
-            ?? ($workspace->id === 'marketing.campaigns' ? 'marketing_campaign' : null);
-
-        return $type !== null && $type === $entity->type;
+        // The Marketing WebExtension's canonical entity type is marketing.campaign.
+        // Hermes' existing subject type is marketing_campaign. Only the exact
+        // Marketing campaign collection may bridge these two representations.
+        if ($workspace->id === 'marketing.campaigns'
+            && in_array($workspace->entityType, [null, 'marketing.campaign'], true)
+            && $entity->type === 'marketing_campaign') {
+            return true;
+        }
+        return $workspace->entityType !== null && $workspace->entityType === $entity->type;
     }
 
     public static function permitsRun(TenantContext $actor, ?EntityRef $entity, AgentRunProjection $run): bool

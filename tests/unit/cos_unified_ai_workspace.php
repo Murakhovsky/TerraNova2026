@@ -52,6 +52,10 @@ $campaign = new EntityRef('marketing_campaign', 'mkt-'.str_repeat('a',24));
 $deal = new EntityRef('sales.deal', '42');
 $expect(AgentWorkspaceScope::permitsEntity(new WorkspaceDefinition('marketing.campaigns','Campaigns','/marketing/campaigns'), $campaign),
     'Marketing binding rejected');
+$expect(AgentWorkspaceScope::permitsEntity(new WorkspaceDefinition('marketing.campaigns','Campaigns','/marketing/campaigns','marketing.campaign'), $campaign),
+    'Typed canonical Marketing campaign not recognized by AI Workspace');
+$expect(!AgentWorkspaceScope::permitsEntity(new WorkspaceDefinition('marketing.campaigns','Campaigns','/marketing/campaigns','sales.deal'), $campaign),
+    'Legacy Marketing alias leaked to unrelated canonical entity type');
 $expect(!AgentWorkspaceScope::permitsEntity(new WorkspaceDefinition('marketing.campaigns','Campaigns','/marketing/campaigns'), $deal),
     'Unrelated subject accepted in Marketing');
 $expect(!AgentWorkspaceScope::permitsEntity(new WorkspaceDefinition('pm.catalog','Products','/product-management'), $deal),
