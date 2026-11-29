@@ -1217,6 +1217,30 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+      # Shared UI navigation and actual manager/buyer authorization, localhost
+      # only. Browser network writes are blocked after real login.
+      - name: CUW Wave 2 manager/buyer Operations Goals AI navigation browser acceptance
+        env:
+          CUW_WAVE2_FIXTURE_SAFE: '1'
+          CUW_WAVE2_BASE_URL: http://127.0.0.1:8081
+          CUW_WAVE2_MANAGER_EMAIL: production-cutover-web@example.test
+          CUW_WAVE2_MANAGER_PASSWORD: Production-Cutover-Web-CI-Ab9!
+          CUW_WAVE2_BUYER_EMAIL: ux00-property-buyer@example.test
+          CUW_WAVE2_BUYER_PASSWORD: UX00-Property-Buyer-CI-2026!
+        run: |
+          CHROME_BIN="$(command -v google-chrome || command -v chromium || command -v chromium-browser || true)"
+          test -n "$CHROME_BIN"
+          CHROME_PATH="$CHROME_BIN" node tests/browser/cuw_wave2_navigation.mjs
+
+      - name: Upload CUW Wave 2 navigation browser evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cuw-wave2-navigation-evidence
+          path: tmp/cuw-wave2-navigation
+          if-no-files-found: warn
+          retention-days: 14
+
       # UX-06 never calls Hermes or approves a Domain Action. Fresh, isolated
       # tenant fixtures only; the runner refuses anything but disposable CI.
       - name: UX-06 isolated AI Workspace browser acceptance
