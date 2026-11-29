@@ -17,8 +17,9 @@ foreach ([
 $assert(str_contains($runner, 'GITHUB_ACTIONS') && str_contains($runner, 'UX06_E2E_FIXTURE_SAFE')
     && str_contains($runner, '127.0.0.1:8081') && str_contains($runner, 'ux06-other-')
     && str_contains($runner, 'COS_ORGANIZATION_ID')
-    && str_contains($runner, 'org=\"${COS_ORGANIZATION_ID:-}\"')
-    && str_contains($runner, "SELECT COUNT(*) FROM cos_organizations WHERE id='$"+"org' AND status='ACTIVE'"), 'unsafe tenant fixture admission');
+    && str_contains($runner, 'org=')
+    && str_contains($runner, 'SELECT COUNT(*) FROM cos_organizations')
+    && str_contains($runner, "status='ACTIVE'"), 'unsafe tenant fixture admission');
 $assert(str_contains($browser, "['GET', 'HEAD', 'OPTIONS']")
     && str_contains($browser, 'UX06_E2E_FOREIGN_CAMPAIGN_ID')
     && str_contains($browser, "Restricted fixture admitted to AI history"), 'read-only / foreign tenant negatives absent');

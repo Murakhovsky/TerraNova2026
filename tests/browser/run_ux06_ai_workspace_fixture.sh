@@ -2,7 +2,9 @@
 set -euo pipefail
 
 # Integrator-only runner for the existing disposable Runtime CI Compose stack.
-# Disposable CI only. Login binds COS_ORGANIZATION_ID (default); seed fresh\n# users in that tenant and a foreign tenant for denial. Never run on production.\n# No provider profile, budget, Plan, Action or Hermes calls.
+# Disposable CI only. Login binds COS_ORGANIZATION_ID (default); seed fresh
+# users in that tenant and a foreign tenant for denial. Never run on production.
+# No provider profile, budget, Plan, Action or Hermes calls.
 if [[ "${GITHUB_ACTIONS:-}" != true || "${UX06_E2E_FIXTURE_SAFE:-}" != 1 || "${UX06_E2E_BASE_URL:-}" != http://127.0.0.1:8081 ]]; then
     echo 'UX06 fixture seeding is restricted to explicit disposable localhost GitHub CI.' >&2
     exit 2
