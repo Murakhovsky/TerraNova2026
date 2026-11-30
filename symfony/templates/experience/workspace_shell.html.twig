@@ -205,7 +205,7 @@
                 class="{% if item.active %}is-active{% endif %}"
                 href="{{ item.path }}"
                 {% if item.path|split('?')|first == app.request.pathInfo %}aria-current="page"{% endif %}
-            >{{ item.label|trans }}</a>
+            >{{ (item.key == "properties" ? "nav.mobile_property" : item.label)|trans }}</a>
         {% endfor %}
         <button
             type="button"

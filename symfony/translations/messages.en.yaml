@@ -945,6 +945,7 @@
 "uw.business.ai_workspace": "AI for this workspace"
 
 nav:
+  mobile_property: "Property"
   close: "Close navigation"
   workspaces: "Workspaces"
   workspace_home: "Workspace overview"

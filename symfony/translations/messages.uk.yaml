@@ -945,6 +945,7 @@
 "uw.business.ai_workspace": "AI для цього робочого простору"
 
 nav:
+  mobile_property: "Об’єкти"
   close: "Закрити навігацію"
   workspaces: "Робочі простори"
   workspace_home: "Огляд просторів"
