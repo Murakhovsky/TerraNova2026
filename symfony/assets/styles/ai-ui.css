@@ -258,3 +258,9 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+/* Context and run identifiers are content, not Bootstrap accent text. */
+.cos-ai-panel__body code {
+  color: var(--cos-color-text);
+  overflow-wrap: anywhere;
+}

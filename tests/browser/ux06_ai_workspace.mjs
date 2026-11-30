@@ -103,7 +103,7 @@ try {
     const severe = report.violations.filter(violation => ['serious', 'critical'].includes(violation.impact));
     writeFileSync(output + '/axe-' + viewport.width + '.json', JSON.stringify(report.violations, null, 2));
     await page.screenshot({ path: output + '/workspace-' + viewport.width + '.png', fullPage: true });
-    assert(severe.length === 0, 'Serious AI Workspace accessibility violations: ' + severe.map(item => item.id).join(', '));
+    assert(severe.length === 0, 'Serious AI Workspace accessibility violations: ' + severe.flatMap(item => item.nodes.map(node => item.id + ' [' + node.target.join(' > ') + ']: ' + node.failureSummary)).join('; '));
     pass('Responsive layout and accessibility ' + viewport.width);
   }
 
