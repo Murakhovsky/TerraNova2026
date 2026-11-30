@@ -4130,6 +4130,17 @@ services:
 
   Domains\Content\Application\Service\PublicPageCatalog: ~
 
+  App\Web\Seo\PublicNavigationExtension:
+    tags: ['twig.extension']
+
+  App\Web\Seo\PublicNavigationController:
+    public: true
+    tags: ['controller.service_arguments']
+
+  App\Web\Experience\Shell\WorkspaceNavigationController:
+    public: true
+    tags: ['controller.service_arguments']
+
   App\Web\Seo\SitemapController:
     public: true
     tags: ['controller.service_arguments']

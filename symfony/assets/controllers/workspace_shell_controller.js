@@ -60,7 +60,10 @@ export default class extends Controller {
     }
 
     setSidebarOpen(open) {
+        const wasOpen = this.sidebarTarget.classList.contains('is-mobile-open');
         this.sidebarTarget.classList.toggle('is-mobile-open', open);
+        if (open && !wasOpen) this.sidebarTarget.querySelector('.cos-shell__nav-close')?.focus();
+        if (!open && wasOpen && this.hasMenuButtonTarget) this.menuButtonTarget.focus();
 
         if (this.hasMenuButtonTarget) {
             this.menuButtonTarget.setAttribute('aria-expanded', String(open));

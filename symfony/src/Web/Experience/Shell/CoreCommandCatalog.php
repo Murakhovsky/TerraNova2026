@@ -26,14 +26,17 @@ final readonly class CoreCommandCatalog
     /** @return list<ShellCommandItem> */
     public function commands(WebExtensionContext $context): array
     {
-        $commands = [
-            new ShellCommandItem('core.home', 'Open Workspace Overview', '/admin', 'command', 'Core'),
-            new ShellCommandItem('core.unified', 'Мої робочі простори', '/workspace/unified', 'navigation', 'Workspace'),
-            new ShellCommandItem('core.cos', 'Open COS Control Center', '/cos/control-center', 'command', 'Core'),
-            new ShellCommandItem('core.analytics', 'Open Analytics', '/admin/analytics', 'command', 'Core'),
-            new ShellCommandItem('core.administration', 'Open Administration', '/admin/content', 'command', 'Core'),
-        ];
+        $commands = [];
+        if (in_array($context->role, ['manager', 'admin'], true)) {
+            $commands = [
+                new ShellCommandItem('core.home', 'Open Workspace Overview', '/admin', 'command', 'Core'),
+                new ShellCommandItem('core.cos', 'Open COS Control Center', '/cos/control-center', 'command', 'Core'),
+                new ShellCommandItem('core.analytics', 'Open Analytics', '/admin/analytics', 'command', 'Core'),
+                new ShellCommandItem('core.administration', 'Open Administration', '/admin/content', 'command', 'Core'),
+            ];
+        }
         if ($this->canOpenOperations($context)) {
+            $commands[] = new ShellCommandItem('core.unified', 'nav.workspaces', '/workspace/unified', 'navigation', 'Workspace');
             $commands[] = new ShellCommandItem('core.operations', 'Центр виконання / Operations Center', '/workspace/operations', 'navigation', 'COS');
         }
 

@@ -31,8 +31,11 @@ final readonly class ProductManagementWebProvider implements
     {
         return [
             new NavigationContribution('product-management','Product Management','/product-management','PM',35),
+            new NavigationContribution('pm-dashboard','nav.product_dashboard','/product-management/dashboard',priority:5,parentKey:'product-management'),
             new NavigationContribution('pm-catalog','Каталог','/product-management',priority:10,parentKey:'product-management'),
             new NavigationContribution('pm-categories','Категорії','/product-management/categories',priority:20,parentKey:'product-management'),
+            new NavigationContribution('pm-attributes','nav.product_attributes','/product-management/attributes',priority:25,parentKey:'product-management'),
+            new NavigationContribution('pm-prices','nav.product_prices','/product-management/price-lists',priority:27,parentKey:'product-management'),
             new NavigationContribution('pm-stock','Склади','/product-management/stock',priority:30,parentKey:'product-management'),
             new NavigationContribution('pm-import','Імпорт CSV','/product-management/import',priority:40,parentKey:'product-management'),
         ];

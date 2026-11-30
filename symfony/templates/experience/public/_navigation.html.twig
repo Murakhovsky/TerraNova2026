@@ -1,0 +1,25 @@
+{% set currentPath = app.request.pathInfo %}
+<header class="cos-public-header">
+    <div class="cos-public-header__inner">
+        <a class="cos-public-brand" href="/">
+            <span class="cos-public-brand__mark" aria-hidden="true">TN</span>
+            <span><strong>Terra Nova</strong><small>Company Operating System</small></span>
+        </a>
+        <nav class="cos-public-links" aria-label="{{ 'nav.public_primary'|trans }}">
+            {% for url, label in {'/property/catalog':'nav.public_catalog','/cos/uk':'COS','/services':'nav.public_services','/partners':'nav.public_partners','/contacts':'nav.public_contacts'} %}
+                <a href="{{ url }}"{% if currentPath == url %} aria-current="page"{% endif %}>{{ label|trans }}</a>
+            {% endfor %}
+        </nav>
+        <a class="cos-button cos-button--primary cos-public-login" href="/auth/login">{{ 'nav.sign_in'|trans }}</a>
+        <details class="cos-public-menu">
+            <summary aria-label="{{ 'nav.public_primary'|trans }}"><twig:CosIcon name="menu" size="1.35em" /></summary>
+            <nav aria-label="{{ 'nav.public_primary'|trans }}">
+                {% for group, links in cos_public_navigation() %}
+                    <strong>{{ group|trans }}</strong>
+                    {% for url, label in links %}<a href="{{ url }}"{% if currentPath == url %} aria-current="page"{% endif %}>{{ label|trans }}</a>{% endfor %}
+                {% endfor %}
+                <a href="/sitemap">{{ 'nav.public_sitemap'|trans }}</a>
+            </nav>
+        </details>
+    </div>
+</header>
