@@ -1,5 +1,7 @@
 # Experience V1 pre-acceptance consolidation
 
+> Historical consolidation note. On 2026-12-01 Golden 8 was archived as a standalone workstream. See [current transition and retained acceptance criteria](../03-architecture/cos-experience-v1-preacceptance.md) and CUW [#518](https://github.com/Murakhovsky/TerraNova2026/issues/518) / [#524](https://github.com/Murakhovsky/TerraNova2026/issues/524). Existing machine-consumed gates remain binding until a verified successor is implemented. The historical facts below do not represent current human acceptance.
+
 ## Єдині канонічні UX-реєстри
 
 Machine-consumed Product UX governance from #362 remains the one source of truth at:
