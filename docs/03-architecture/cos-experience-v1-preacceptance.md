@@ -1,53 +1,35 @@
 ---
-title: COS Experience V1 — pre-acceptance closure
-description: Машинно-керована підготовка COS Experience V1 до людського приймання Golden 8.
+title: COS Experience V1 — перехід від Golden 8 до Unified Workspace QA
+description: Збережені межі приймання та перехід від Golden 8 до єдиного frontend QA.
 status: active
-updated: 2026-10-13
+updated: 2026-12-01
 kind: architecture
 ---
 
-# Обсяг
+# Golden 8: архівування та перехід
 
-Golden 8 human acceptance remains the trust boundary for mass production UI migration and `V1_READY` promotion.
+**Рішення власника від 2026-12-01:** Golden 8 архівовано як самостійну програму розробки та приймання. Жовтневий план збережено за шляхом `archive/documentation/03-architecture/golden-8-acceptance-2026-10-22.md`; первинний [PR #410](https://github.com/Murakhovsky/TerraNova2026/pull/410) закрито без злиття.
 
-Before that decision, COS may and should complete all non-human preparation:
+Чинна програма UI — [Unified Workspace #518](https://github.com/Murakhovsky/TerraNova2026/issues/518). [Design System & Quality #524](https://github.com/Murakhovsky/TerraNova2026/issues/524) відповідає за спільні критерії якості та регресійні перевірки; цільові сторінки визначаються актуальною інформаційною архітектурою і Page Contracts. Manual QA Matrix та UX-09 охоплюють ручне приймання всіх маршрутів релізу, зокрема актуальних доменів, а не фіксований історичний перелік восьми сторінок. Наявні Golden Page IDs і тести залишаються регресійною основою до їх зіставлення та безпечної заміни. Growth UX-003 залишається OPEN у [#411](https://github.com/Murakhovsky/TerraNova2026/issues/411) до усунення або явної перекласифікації власником; UX-005/006 залишаються відкритими.
 
-- route and Page Contract inventory;
-- Persona Registry;
-- User Journey Registry;
-- canonical terminology;
-- UX Debt and Design System Gap registries;
-- automated browser/functional/responsive/accessibility evidence;
-- deterministic migration planning;
-- release-scope correctness;
-- agent context preparation.
+## Спільні критерії приймання, збережені з Golden 8
 
-## Жорстка межа
+- Основне завдання користувача виконується реальними авторизованими діями домену; перевіряються нативні результати і підтвердження операцій, помилки, дублікати та міжтенантний доступ, де це застосовно.
+- Зрозуміла ієрархія, зміст, статус та наступна дія; керування клавіатурою, видимий фокус, адаптивність без прихованих дій і горизонтального переповнення. Перевіряються стани завантаження, відсутності даних, помилки, заборони доступу та невідомого результату.
+- Шість окремих людських оцінок (Functionality, UX, Visual, Responsive, Accessibility, Content), кожна не менше 4/5; середнє значення не компенсує дефекти. Дефекти P0/P1 і невирішені блокери унеможливлюють приймання.
+- Desktop, tablet, mobile та compact mobile відповідно до сценарію (1440×900, 768×1024, 390×844, 320×700). Фіксуються рецензент, точний розгорнутий SHA, URL, роль/тенант, браузер, розміри екрана, сценарій, фактичний результат, артефакт або лог та повторна перевірка.
+- Автоматизований QA і приймання оператором розділені. Заборонено вигадувати `ACCEPT`, `human_acceptance=true` або `V1_READY`.
 
-Pre-acceptance automation MUST NOT:
+## Чинна виконувана межа (без змін)
 
-- write `ACCEPT` into the Golden decision ledger;
-- set `human_acceptance=true`;
-- promote a Golden page to `V1_READY`;
-- start EX-005 production UI mass migration while the Golden gate is blocked;
-- reinterpret automated screenshots as human product acceptance.
+Архівування roadmap НЕ є дозволом вимкнути або обійти наявні перевірки. Машинні Golden Registry, checklist, decisions, обробка доказів, строгі release checks та обмеження міграції EX-005 залишаються чинними до реалізації та незалежної перевірки еквівалентної або сильнішої заміни в CUW / UX-09. Реліз чи масова міграція не можуть стартувати лише на підставі цього документа. Код і сумісні тести оновлюються в чинній frontend-інтеграції, без другого реєстру або паралельного release pipeline.
 
-## Обсяг релізу
+## Збережене продуктове керування UX
 
-`DEPRECATED`, `SUPERSEDED` and `EXEMPT` contracts are governance history, not active release candidates. They remain visible in the Registry but are excluded from P0/P1 readiness denominators.
+Виконувати всі підготовчі роботи, що не потребують людського приймання: інвентаризацію маршрутів і Page Contracts, персон, сценаріїв користувачів, термінології, реєстрів UX Debt та Design System Gap, браузерні/функціональні/адаптивні перевірки й перевірки доступності, детерміноване планування міграції, коректність обсягу релізу та підготовку контексту агента.
 
-## Продуктове керування
+Контракти `DEPRECATED`, `SUPERSEDED` та `EXEMPT` залишаються видимими в історії і виключаються з активного переліку P0/P1.
 
-`cos:experience:product-governance --strict` validates the structural Product UX layer:
+`cos:experience:product-governance --strict` зберігає перевірки цілісності персон, сценаріїв, термінології та маніфестів. Відкритий UX-борг, загальний текст і завищений пріоритет є результатами аудиту, не прийманням.
 
-- every Page Contract persona exists;
-- every Journey persona exists;
-- every Journey page exists;
-- terminology identifiers are unique;
-- governance manifests are present.
-
-Generic auto-inventory copy, priority inflation and open UX debt are reported explicitly as product debt. They are not silently converted into acceptance.
-
-## Докази Golden
-
-Automated browser QA may update automated QA evidence for a Golden page, but quality scores and human acceptance remain separate. This allows CI evidence to be truthful without pretending that a human has approved the product.
+Архівування Golden 8 не змінює Golden 50 або умови приймання staging/production, авторизації, розгортання чи допуску worker.
