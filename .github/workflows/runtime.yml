@@ -1112,6 +1112,8 @@ jobs:
           PM_E2E_BASE_URL: http://127.0.0.1:8081
           PM_E2E_EMAIL: product-functional-acceptance@example.test
           PM_E2E_PASSWORD: Product-Functional-Acceptance-CI-Ab9!
+          PM_E2E_FOREIGN_EMAIL: product-g2-foreign@example.test
+          PM_E2E_BUYER_EMAIL: product-g2-buyer@example.test
           PM_E2E_MUTATION_SAFE: '1'
         run: |
           PM_HASH="$(php -r 'echo password_hash(getenv("PM_E2E_PASSWORD"), PASSWORD_DEFAULT);')"
@@ -1122,11 +1124,22 @@ jobs:
             INSERT INTO cos_organization_memberships (organization_id,user_id,role,status)
             SELECT 'default',id,'manager','ACTIVE' FROM tn_users WHERE email='$PM_E2E_EMAIL'
             ON DUPLICATE KEY UPDATE role='manager',status='ACTIVE';
+            INSERT INTO cos_organizations (id,name,status)
+            VALUES ('pm-g2-foreign','Product G2 Foreign','ACTIVE')
+            ON DUPLICATE KEY UPDATE status='ACTIVE';
+            INSERT INTO tn_users (organization_id,email,password_hash,full_name,role,status)
+            VALUES ('pm-g2-foreign','$PM_E2E_FOREIGN_EMAIL','$PM_HASH','Product G2 Foreign','manager','active'),
+                   ('default','$PM_E2E_BUYER_EMAIL','$PM_HASH','Product G2 Buyer','buyer','active')
+            ON DUPLICATE KEY UPDATE password_hash=VALUES(password_hash),role=VALUES(role),status='active';
+            INSERT INTO cos_organization_memberships (organization_id,user_id,role,status)
+            SELECT organization_id,id,role,'ACTIVE' FROM tn_users
+            WHERE email IN ('$PM_E2E_FOREIGN_EMAIL','$PM_E2E_BUYER_EMAIL')
+            ON DUPLICATE KEY UPDATE role=VALUES(role),status='ACTIVE';
           "
-          # Only this disposable CI tenant is enabled; restore module visibility after the browser journey.
-          docker compose exec -T mysql mysql -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" "$MYSQL_DATABASE" -e "INSERT INTO cos_organization_modules (organization_id,module_id,enabled) VALUES ('default','product_management',1) ON DUPLICATE KEY UPDATE enabled=1"
+          # Only these disposable CI tenants are enabled; restore module visibility after the browser journey.
+          docker compose exec -T mysql mysql -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" "$MYSQL_DATABASE" -e "INSERT INTO cos_organization_modules (organization_id,module_id,enabled) VALUES ('default','product_management',1),('pm-g2-foreign','product_management',1) ON DUPLICATE KEY UPDATE enabled=1"
           restore_pm() {
-            docker compose exec -T mysql mysql -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" "$MYSQL_DATABASE" -e "UPDATE cos_organization_modules SET enabled=0 WHERE organization_id='default' AND module_id='product_management'"
+            docker compose exec -T mysql mysql -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" "$MYSQL_DATABASE" -e "UPDATE cos_organization_modules SET enabled=0 WHERE organization_id IN ('default','pm-g2-foreign') AND module_id='product_management'"
           }
           trap restore_pm EXIT
           CHROME_BIN="$(command -v google-chrome || command -v chromium || command -v chromium-browser || true)"

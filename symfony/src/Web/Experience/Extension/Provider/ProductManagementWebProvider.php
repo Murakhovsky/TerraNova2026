@@ -27,8 +27,18 @@ final readonly class ProductManagementWebProvider implements
 
     public function serviceId():string { return 'productManagementNavigationContributor'; }
 
+    /** Match the native controllers: current authenticated manager, ACCESS + MANAGE,
+     * active Product module and the authorized canonical query binding. */
+    private function visible(WebExtensionContext $context):bool
+    {
+        return in_array($context->role,['manager','admin'],true)
+            && $this->read->offersReadQuery($context,'product_management.product.search');
+    }
+
+
     public function navigation(WebExtensionContext $context):array
     {
+        if (!$this->visible($context)) return [];
         return [
             new NavigationContribution('product-management','Product Management','/product-management','PM',35),
             new NavigationContribution('pm-dashboard','nav.product_dashboard','/product-management/dashboard',priority:5,parentKey:'product-management'),
@@ -43,6 +53,7 @@ final readonly class ProductManagementWebProvider implements
 
     public function search(WebExtensionContext $context,string $query,int $limit=10):array
     {
+        if (!$this->visible($context)) return [];
         $limit=max(1,min(50,$limit));
         $navigation=$this->matcher->match([
             new SearchResult('pm.catalog','Product catalog','/product-management','workspace','Native COS Product and SKU'),
@@ -63,11 +74,13 @@ final readonly class ProductManagementWebProvider implements
 
     public function commands(WebExtensionContext $context):array
     {
+        if (!$this->visible($context)) return [];
         return [new ShellCommandItem('pm.open','Open Product Catalog','/product-management','navigation','Product Management')];
     }
 
     public function workspaces(WebExtensionContext $context):array
     {
+        if (!$this->visible($context)) return [];
         return [
             new WorkspaceDefinition('pm.catalog','Product catalog','/product-management','product_management.product',10),
             new WorkspaceDefinition('pm.categories','Product categories','/product-management/categories',null,20),
@@ -117,6 +130,7 @@ final readonly class ProductManagementWebProvider implements
 
     public function link(WebExtensionContext $context,EntityRef $entity):?EntityLink
     {
+        if (!$this->visible($context)) return null;
         if ($entity->type!=='product_management.product'||!preg_match('/^[a-f0-9]{32}$/D',$entity->id)) return null;
         return new EntityLink('Product','/product-management/products/'.$entity->id);
     }

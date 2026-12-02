@@ -1062,7 +1062,7 @@ final readonly class ProductManagementPageController
         };
         $context=new WebExtensionContext(
             $actor->organizationId()->value(),$actor->role()->value(),
-            'workspace','product-management','pm-'.$section
+            'workspace','product-management',match($section){'price-lists'=>'pm-prices','product','product-attributes'=>'pm-catalog',default=>'pm-'.$section}
         );
         $shell=$this->shells->create($actor,$context,$label,[
             new ShellBreadcrumb('Workspace','/admin'),

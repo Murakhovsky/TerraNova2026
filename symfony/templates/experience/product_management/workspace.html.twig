@@ -9,18 +9,16 @@
             <p>Товари, варіанти, категорії та базові ціни. Shopify і Sales не беруть участі в цих операціях.</p>
         </div>
     </header>
-    <nav class="cos-toolbar" aria-label="Product Management">
-        <a class="btn btn-outline-secondary{% if app.request.pathInfo == '/product-management/dashboard' %} active{% endif %}" href="/product-management/dashboard"{% if app.request.pathInfo == '/product-management/dashboard' %} aria-current="page"{% endif %}>Dashboard</a>
-        <a class="btn btn-outline-secondary{% if app.request.pathInfo == '/product-management' %} active{% endif %}" href="/product-management"{% if app.request.pathInfo == '/product-management' %} aria-current="page"{% endif %}>Каталог</a>
-        <a class="btn btn-outline-secondary{% if app.request.pathInfo == '/product-management/categories' %} active{% endif %}" href="/product-management/categories"{% if app.request.pathInfo == '/product-management/categories' %} aria-current="page"{% endif %}>Категорії</a>
-        <a class="btn btn-outline-secondary{% if app.request.pathInfo == '/product-management/price-lists' %} active{% endif %}" href="/product-management/price-lists"{% if app.request.pathInfo == '/product-management/price-lists' %} aria-current="page"{% endif %}>Прайс-листи</a>
-        <a class="btn btn-outline-secondary{% if app.request.pathInfo == '/product-management/attributes' %} active{% endif %}" href="/product-management/attributes"{% if app.request.pathInfo == '/product-management/attributes' %} aria-current="page"{% endif %}>Атрибути</a>
-    </nav>
+    {% include 'experience/product_management/_local_navigation.html.twig' %}
     {% if notice == 'created' or notice == 'updated' %}
-        <p role="status" class="alert alert-success">Операцію збережено. Дані повторно прочитані з Domain.</p>
+        <p role="status" class="alert alert-info">Показано поточні дані Domain. Для підтвердження зміни перевірте запис і його ревізію.</p>
     {% endif %}
 
     {% if section == 'dashboard' %}
+        <section class="cos-panel" aria-label="Shopify" data-pm-shopify-status="BLOCKED">
+            <h2>Shopify · BLOCKED у native pilot</h2>
+            <p>Підключення, scopes та live readback Shopify у цьому сценарії не підтверджені. Жодної зовнішньої операції не запускаємо; нативний каталог і склад залишаються доступними.</p>
+        </section>
         {% include 'experience/product_management/dashboard.html.twig' %}
     {% elseif section == 'catalog' %}
         <section class="cos-panel">
