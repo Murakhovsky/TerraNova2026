@@ -82,6 +82,30 @@ try {
   await visit(page, '/workspace/goals', 200);
   await visit(page, '/workspace/ai?view=workspace', 200);
   findings.push({ case: 'goals_and_ai_manual_read', result: 'PASS' });
+  // Exact-SHA evidence: genuine manager route and dynamically reloaded palette.
+  for (const width of [320, 390, 768, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await visit(page, '/workspace/navigation', 200);
+    assert.ok(await page.locator('.cos-navigation-grid a[href="/workspace/operations"]').count());
+    assert.ok(await page.locator('.cos-navigation-grid a[href="/workspace/unified"]').count());
+    const fits = await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 2);
+    assert.ok(fits, 'Workspace map horizontal overflow at '+width);
+    await page.screenshot({ path: output + '/workspace-navigation-'+width+'.png', fullPage: true });
+    findings.push({ case: 'workspace_navigation_'+width, result: 'PASS' });
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  await visit(page, '/workspace/navigation', 200);
+  const more = page.locator('[data-workspace-shell-target="mobileMenuButton"]');
+  await more.click();
+  await page.waitForFunction(() => document.querySelector('.cos-shell__sidebar').classList.contains('is-mobile-open'));
+  assert.equal(await more.getAttribute('aria-expanded'), 'true');
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => document.activeElement.matches('[data-workspace-shell-target="mobileMenuButton"]'));
+  assert.equal(await more.getAttribute('aria-expanded'), 'false');
+  findings.push({ case: 'mobile_navigation_focus_return', result: 'PASS' });
+  await visit(page, '/workspace/search?q=workspace-map', 200);
+  assert.ok(await page.locator('a[href="/workspace/navigation"]').count(), 'Reloaded palette omitted workspace map');
+  findings.push({ case: 'canonical_palette_reload', result: 'PASS' });
   await manager.close();
 
   const buyer = await browser.newContext({ viewport: { width: 390, height: 844 },
@@ -92,7 +116,26 @@ try {
     await visit(limited, route, 403);
   }
   findings.push({ case: 'non_manager_three_context_denials', result: 'PASS' });
+  await visit(limited, '/workspace/navigation', 403);
+  for (const q of ['', 'workspace-map', 'operations']) {
+    await visit(limited, '/workspace/search?q='+q, 200);
+    assert.equal(await limited.locator('a[href="/workspace/navigation"],a[href="/workspace/operations"]').count(), 0,
+      'Member palette exposed a managed destination');
+  }
+  findings.push({ case: 'member_navigation_and_palette_denial', result: 'PASS' });
   await buyer.close();
+
+  const visitor = await browser.newContext({ viewport: { width: 320, height: 900 }, serviceWorkers: 'block' });
+  const publicPage = await visitor.newPage();
+  await readOnly(visitor);
+  for (const width of [320, 1440]) {
+    await publicPage.setViewportSize({ width, height: 900 });
+    await visit(publicPage, '/sitemap', 200);
+    assert.equal(await publicPage.locator('main a[href^="/workspace"],main a[href^="/admin"]').count(), 0);
+    await publicPage.screenshot({ path: output + '/public-sitemap-'+width+'.png', fullPage: true });
+    findings.push({ case: 'public_navigation_'+width, result: 'PASS' });
+  }
+  await visitor.close();
 } finally {
   writeFileSync(output + '/checks.json', JSON.stringify(findings, null, 2) + '\n');
   await browser.close();

@@ -28,6 +28,8 @@ use Kernel\Tenant\Model\{Permission,TenantContext,TenantPermissions};
 use Kernel\Tenant\Contract\TenantContextProviderInterface;
 use App\Web\Experience\Shell\CoreCommandCatalog;
 use App\Web\Experience\Extension\ProviderBackedShellNavigation;
+use App\Web\Experience\Search\GlobalSearchService;
+use App\Web\Experience\Search\SearchResultMatcher;
 
 function check(bool $ok,string $message):void {
     if (!$ok) throw new RuntimeException($message);
@@ -115,7 +117,9 @@ $tenantProvider=new class($allowed) implements TenantContextProviderInterface {
 $commands=new CoreCommandCatalog($tenantProvider);
 $emptyCatalog=new ModuleCatalog([]);
 $webRegistry=new WebExtensionProviderRegistry(new ModuleExtensionRegistry($emptyCatalog),new ActiveModuleResolver($emptyCatalog,$states),[]);
-$navigation=new ProviderBackedShellNavigation(new WebExtensionCatalog($webRegistry,new AsyncOperationWebProvider($async)),$commands);
+$webCatalog=new WebExtensionCatalog($webRegistry,new AsyncOperationWebProvider($async));
+$navigation=new ProviderBackedShellNavigation($webCatalog,$commands);
+$globalSearch=new GlobalSearchService($webCatalog,new SearchResultMatcher(),$commands,$navigation);
 $hasNavigation=static fn(WebExtensionContext $c):bool=>in_array('operations',array_column($navigation->compose($c)['primary'],'key'),true);
 $hasCommand=static fn(WebExtensionContext $c):bool=>in_array('core.operations',array_column($commands->commands($c),'id'),true);
 check($hasNavigation($context) && $hasCommand($context),'Operations not discoverable independently of modules.');
@@ -129,7 +133,13 @@ foreach (['/workspace/navigation','/workspace/unified','/workspace/goals','/work
     check(in_array($path,$paths,true),'Missing managed destination: '.$path);
     check(in_array($path,array_column($composed['commands'],'path'),true),'Destination missing from palette: '.$path);
 }
-check(!in_array('workspace-map',array_column($navigation->compose(new WebExtensionContext('tenant-b','manager'))['primary'],'key'),true),'Foreign tenant map leaked.');
+$map = $globalSearch->search($context,'workspace-map',50);
+check(in_array('/workspace/navigation',array_column($map->items,'path'),true),'Reloaded palette loses canonical workspace map.');
+$foreign = new WebExtensionContext('tenant-b','manager');
+check($navigation->compose($foreign)===['primary'=>[],'utility'=>[],'commands'=>[]],'Foreign tenant shell descriptors leaked.');
+check($globalSearch->search($foreign,'',50)->items===[] && $globalSearch->search($foreign,'map',50)->items===[],'Foreign palette leaked.');
+check($navigation->compose(new WebExtensionContext('tenant-a','admin'))['primary']===[],'Spoofed admin role leaked.');
+
 
 check(!$hasNavigation(new WebExtensionContext('tenant-b','manager')) && !$hasCommand(new WebExtensionContext('tenant-b','manager')),'Foreign tenant navigation leaked.');
 $tenantProvider->actor=$actor('tenant-a',[TenantPermissions::ACCESS]);
@@ -137,6 +147,8 @@ check(!$hasNavigation($context) && !$hasCommand($context),'Manage permission abs
 $tenantProvider->actor=new TenantContext(UserId::fromString('2'),OrganizationId::fromString('tenant-a'),OrganizationRole::fromString('member'),[Permission::fromString(TenantPermissions::ACCESS)]);
 $member=new WebExtensionContext('tenant-a','member');
 check(!$hasNavigation($member) && !$hasCommand($member),'Member navigation leaked.');
+check($navigation->compose($member)['primary']===[],'Member privileged menu leaked.');
+check(!in_array('/workspace/operations',array_column($globalSearch->search($member,'operations',50)->items,'path'),true),'Member privileged search leaked.');
 $tenantProvider->actor=null;
 check(!$hasNavigation($context) && !$hasCommand($context),'Unauthenticated navigation leaked.');
 echo "UX-05 recovery action fences, independent approval, platform registration, tenant-safe navigation and resolver permission contract passed.\n";

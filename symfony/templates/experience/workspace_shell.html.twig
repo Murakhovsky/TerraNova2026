@@ -194,7 +194,7 @@
             </div>
         </header>
 
-        <main class="cos-shell__content" id="cos-main-content">
+        <main class="cos-shell__content" id="cos-main-content" tabindex="-1">
             {% block workspace_content %}{% endblock %}
         </main>
     </div>
@@ -210,6 +210,8 @@
         <button
             type="button"
             aria-controls="cos-workspace-navigation"
+            aria-expanded="false"
+            data-workspace-shell-target="mobileMenuButton"
             data-action="click->workspace-shell#openSidebar"
         >{{ 'shell.more'|trans }}</button>
     </nav>

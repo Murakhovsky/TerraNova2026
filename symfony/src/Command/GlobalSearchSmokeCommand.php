@@ -7,6 +7,17 @@ namespace App\Command;
 use App\Web\Experience\Extension\Model\WebExtensionContext;
 use App\Web\Experience\Extension\WebExtensionProviderRegistry;
 use App\Web\Experience\Search\GlobalSearchService;
+use App\Web\Experience\Search\SearchResultMatcher;
+use App\Web\Experience\Extension\ProviderBackedShellNavigation;
+use App\Web\Experience\Extension\WebExtensionCatalog;
+use App\Web\Experience\Shell\CoreCommandCatalog;
+use Kernel\Tenant\Contract\TenantContextProviderInterface;
+use Kernel\Tenant\Model\TenantContext;
+use Kernel\Tenant\Model\TenantPermissions;
+use Kernel\Tenant\Model\Permission;
+use Kernel\Identity\Model\OrganizationRole;
+use Kernel\Shared\Domain\OrganizationId;
+use Kernel\Shared\Domain\UserId;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
@@ -21,7 +32,8 @@ use Twig\Environment;
 final class GlobalSearchSmokeCommand extends Command
 {
     public function __construct(
-        private readonly GlobalSearchService $search,
+        private readonly WebExtensionCatalog $catalog,
+        private readonly SearchResultMatcher $matcher,
         private readonly WebExtensionProviderRegistry $providers,
         private readonly RouterInterface $router,
         private readonly Environment $twig,
@@ -44,6 +56,19 @@ final class GlobalSearchSmokeCommand extends Command
             surface: 'workspace',
         );
 
+        // CLI-only synthetic principal: exercise the same fail-closed composer
+        // without fabricating a production Security session.
+        $actor = new TenantContext(UserId::fromString('1'), OrganizationId::fromString('default'),
+            OrganizationRole::fromString('admin'), [Permission::fromString(TenantPermissions::ACCESS),
+                Permission::fromString(TenantPermissions::MANAGE)]);
+        $tenantProvider = new class($actor) implements TenantContextProviderInterface {
+            public function __construct(private TenantContext $actor) {}
+            public function current(): ?TenantContext { return $this->actor; }
+        };
+        $core = new CoreCommandCatalog($tenantProvider);
+        $navigation = new ProviderBackedShellNavigation($this->catalog, $core);
+        $search = new GlobalSearchService($this->catalog, $this->matcher, $core, $navigation);
+
         $providerIds = array_map(
             static fn($provider): string => $provider->serviceId(),
             $this->providers->forContext($context)->search(),
@@ -65,7 +90,7 @@ final class GlobalSearchSmokeCommand extends Command
             'spatial' => ['/spatial/manage', 'Spatial Workspace'],
             'methodology' => ['/admin/diagnostics/methodology-studio', 'Methodology Studio'],
         ] as $query => [$expectedPath, $expectedLabel]) {
-            $results = $this->search->search($context, $query, 20);
+            $results = $search->search($context, $query, 20);
             $found = false;
 
             foreach ($results->items as $item) {
@@ -86,7 +111,7 @@ final class GlobalSearchSmokeCommand extends Command
             }
         }
 
-        $commands = $this->search->search($context, '', 20);
+        $commands = $search->search($context, '', 20);
         $commandIds = array_map(static fn($item): string => $item->id, $commands->items);
         if (!in_array('command:core.home', $commandIds, true)
             || !in_array('command:sales.open', $commandIds, true)
@@ -97,7 +122,7 @@ final class GlobalSearchSmokeCommand extends Command
         }
 
         $html = $this->twig->render('experience/search/results_frame.html.twig', [
-            'results' => $this->search->search($context, 'property', 20),
+            'results' => $search->search($context, 'property', 20),
         ]);
 
         foreach ([

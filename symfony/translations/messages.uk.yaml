@@ -945,6 +945,10 @@
 "uw.business.ai_workspace": "AI для цього робочого простору"
 
 nav:
+  home: "Головна"
+  my_work: "Моя робота"
+  insights: "Аналітика"
+  expert: "Експерт / Система"
   mobile_property: "Об’єкти"
   close: "Закрити навігацію"
   workspaces: "Робочі простори"

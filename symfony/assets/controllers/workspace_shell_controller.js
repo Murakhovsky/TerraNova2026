@@ -4,6 +4,7 @@ export default class extends Controller {
     static targets = [
         'sidebar',
         'menuButton',
+        'mobileMenuButton',
         'palette',
         'paletteInput',
         'searchFrame',
@@ -61,12 +62,21 @@ export default class extends Controller {
 
     setSidebarOpen(open) {
         const wasOpen = this.sidebarTarget.classList.contains('is-mobile-open');
+        if (open && !wasOpen) this.sidebarReturnFocus = document.activeElement;
         this.sidebarTarget.classList.toggle('is-mobile-open', open);
         if (open && !wasOpen) this.sidebarTarget.querySelector('.cos-shell__nav-close')?.focus();
-        if (!open && wasOpen && this.hasMenuButtonTarget) this.menuButtonTarget.focus();
+        if (!open && wasOpen) {
+            const previous = this.sidebarReturnFocus;
+            this.sidebarReturnFocus = null;
+            if (previous?.isConnected && previous.getClientRects().length) previous.focus();
+            else if (this.hasMenuButtonTarget) this.menuButtonTarget.focus();
+        }
 
         if (this.hasMenuButtonTarget) {
             this.menuButtonTarget.setAttribute('aria-expanded', String(open));
+        }
+        if (this.hasMobileMenuButtonTarget) {
+            this.mobileMenuButtonTarget.setAttribute('aria-expanded', String(open));
         }
     }
 
@@ -309,6 +319,19 @@ export default class extends Controller {
         const tagName = document.activeElement?.tagName;
         const editing = ['INPUT', 'TEXTAREA', 'SELECT'].includes(tagName);
         const paletteOpen = !this.paletteTarget.hidden;
+
+        if (this.sidebarTarget.classList.contains('is-mobile-open') && !paletteOpen && event.key === 'Tab') {
+            const focusable = [...this.sidebarTarget.querySelectorAll('button:not([disabled]),a[href],summary,select:not([disabled])')]
+                .filter(node => node.getClientRects().length > 0 && getComputedStyle(node).visibility === 'visible');
+            if (focusable.length > 0) {
+                const first = focusable[0], last = focusable.at(-1);
+                if (!this.sidebarTarget.contains(document.activeElement) || (event.shiftKey && document.activeElement === first) || (!event.shiftKey && document.activeElement === last)) {
+                    event.preventDefault();
+                    (event.shiftKey ? last : first).focus();
+                }
+            }
+            return;
+        }
 
         if (
             (event.key === '/' && !editing && !event.metaKey && !event.ctrlKey && !event.altKey)

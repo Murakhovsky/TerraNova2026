@@ -25,7 +25,7 @@ pages:
     owner: COS Experience Platform
     priority: P1
     status: CONTRACTED
-    personas: [public_visitor]
+    personas: [visitor]
     product:
       primary_goal: "Знайти публічний розділ Terra Nova або COS."
       page_purpose: "HTML-карта публічних сторінок без внутрішніх маршрутів."
