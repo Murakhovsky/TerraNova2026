@@ -290,16 +290,39 @@ try {
   check(await page.locator('#pm-report table').isVisible(),'Catalog quality report missing');
   await go('/product-management/dashboard?tab=audit');
   check((await page.locator('#pm-report').innerText()).includes('Перевірено позицій'),'Ledger reconciliation report missing');
+  const assertMobileFit = async (label) => {
+    const dimensions = await page.evaluate(() => ({
+      viewport: window.innerWidth, document: document.documentElement.scrollWidth,
+      outside: [...document.querySelectorAll('main *')].filter(el => {
+        const bounds = el.getBoundingClientRect();
+        return bounds.right > innerWidth + 2 && !el.closest('.table-responsive,.cos-data-grid__table-wrap');
+      }).slice(0,8).map(el => el.tagName + '.' + (typeof el.className === 'string' ? el.className : ''))
+    }));
+    check(dimensions.document <= dimensions.viewport + 2, label + ' page overflow: ' + JSON.stringify(dimensions));
+  };
   await page.setViewportSize({width:390,height:844});
   await go('/product-management/dashboard?tab=stock&risk=all&location='+location);
   check(await page.locator('#pm-dashboard').isVisible(),'Mobile dashboard missing');
   await page.screenshot({path:dir+'/dashboard-mobile.png',fullPage:true});
+  await assertMobileFit('Product dashboard 390px');
   await go('/product-management/stock?location='+location);
   check(await page.locator('#stock-session').isVisible(),'Mobile count session missing');
   await page.screenshot({path:dir+'/session-mobile.png',fullPage:true});
+  await assertMobileFit('Product stock 390px');
   await go(path+query+'&tier_history_min=10');
   check(await page.locator('#tier-history').isVisible(),'Mobile price history missing');
   await page.screenshot({path:dir+'/pricing-mobile.png',fullPage:true});
+  await assertMobileFit('Product pricing 390px');
+  await page.setViewportSize({width:320,height:844});
+  for (const [label, route] of [
+    ['dashboard', '/product-management/dashboard?tab=stock&risk=all&location='+location],
+    ['stock', '/product-management/stock?location='+location],
+    ['pricing', path+query+'&tier_history_min=10']
+  ]) {
+    await go(route);
+    await page.screenshot({path:dir+'/'+label+'-mobile-320.png',fullPage:true});
+    await assertMobileFit('Product '+label+' 320px');
+  }
   console.log('Product Management authenticated browser journey PASS (approval proposal only; worker admission separately tested).');
 } catch(e) {
   await page.screenshot({path:dir+'/failure.png',fullPage:true}).catch(()=>{});

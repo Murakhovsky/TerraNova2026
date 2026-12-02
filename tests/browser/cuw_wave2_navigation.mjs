@@ -108,6 +108,18 @@ try {
   await page.waitForFunction(() => document.activeElement.matches('[data-workspace-shell-target="mobileMenuButton"]'));
   assert.equal(await more.getAttribute('aria-expanded'), 'false');
   findings.push({ case: 'mobile_navigation_focus_return', result: 'PASS' });
+  const skip = page.locator('.cos-skip-link');
+  await skip.focus();
+  const touchGeometry = await page.evaluate(() => {
+    const link = document.querySelector('.cos-skip-link').getBoundingClientRect();
+    const menu = document.querySelector('.cos-shell__menu').getBoundingClientRect();
+    return { linkBottom: link.bottom, menuTop: menu.top, menuHeight: menu.height };
+  });
+  assert.ok(touchGeometry.linkBottom <= touchGeometry.menuTop && touchGeometry.menuHeight >= 44,
+    'Focused skip link obscures the mobile menu target: '+JSON.stringify(touchGeometry));
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => document.activeElement.id === 'cos-main-content');
+  findings.push({ case: 'mobile_skip_link_target_size_and_focus', result: 'PASS' });
   await page.setViewportSize({ width: 1440, height: 900 });
   await visit(page, '/workspace/navigation', 200);
   const theme = page.locator('#cos-shell-theme');

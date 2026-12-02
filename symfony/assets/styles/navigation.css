@@ -1,6 +1,22 @@
 /* Navigation composition consumes only semantic COS tokens. */
 .cos-skip-link { position: absolute; inset-inline-start: 1rem; top: -100px; z-index: 2000; padding: .75rem 1rem; background: var(--cos-color-surface); color: var(--cos-color-text); border-radius: var(--cos-radius-md); }
-.cos-skip-link:focus { top: .5rem; }
+.cos-skip-link:focus {
+  /* Reserve space before the sticky topbar: never cover a live touch target. */
+  position: relative;
+  inset: auto;
+  display: block;
+  width: max-content;
+  max-width: calc(100% - var(--cos-layout-sidebar-width) - 2 * var(--cos-space-3));
+  min-height: var(--cos-touch-target-min);
+  margin: var(--cos-space-2) var(--cos-space-3) var(--cos-space-2) calc(var(--cos-layout-sidebar-width) + var(--cos-space-3));
+  z-index: auto;
+}
+@media (max-width: 650px) {
+  .cos-skip-link:focus {
+    max-width: calc(100% - 2 * var(--cos-space-3));
+    margin-inline: var(--cos-space-3);
+  }
+}
 .cos-shell__sidebar { overflow: hidden; }
 .cos-shell__nav { display: flex; flex-direction: column; align-items: stretch; flex: 1 1 auto; min-height: 0; padding: 12px 10px; gap: 3px; }
 .cos-shell__nav--utility { flex: 0 0 auto; }
