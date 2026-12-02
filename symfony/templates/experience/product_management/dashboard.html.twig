@@ -1,17 +1,17 @@
 <section id="pm-dashboard" class="cos-panel">
     <h2>Стан товарного бізнесу</h2>
     <p>Поточний нативний каталог і склад COS. Дані без Shopify. Окремі звіти мають власний момент читання.</p>
-    <div class="cos-kpi-strip">
-        <div><small>Товари</small><strong>{{ summary.metrics.products_total }}</strong><small>Активні: {{ summary.metrics.products_active }} · Чернетки: {{ summary.metrics.products_draft }} · Архів: {{ summary.metrics.products_archived }}</small></div>
-        <div><small>SKU (неархівні)</small><strong>{{ summary.metrics.active_skus }}</strong><small>Складські: {{ summary.metrics.tracked_skus }}</small></div>
-        <div><small>Недоступні SKU</small><strong>{{ summary.metrics.unavailable_skus }}</strong><small>З резервами: {{ summary.metrics.reserved_skus }}</small></div>
-        <div><small>Активні склади</small><strong>{{ summary.metrics.active_locations }}</strong><small>Облікові позиції: {{ summary.metrics.stock_positions }}</small></div>
+    <div class="cos-kpi-strip mb-3">
+        <twig:CosMetric label="Товари" value="{{ summary.metrics.products_total }}" hint="{{ 'Активні: ' ~ summary.metrics.products_active ~ ' · Чернетки: ' ~ summary.metrics.products_draft ~ ' · Архів: ' ~ summary.metrics.products_archived }}" />
+        <twig:CosMetric label="SKU (неархівні)" value="{{ summary.metrics.active_skus }}" hint="{{ 'Складські: ' ~ summary.metrics.tracked_skus }}" />
+        <twig:CosMetric label="Недоступні SKU" value="{{ summary.metrics.unavailable_skus }}" hint="{{ 'З резервами: ' ~ summary.metrics.reserved_skus }}" />
+        <twig:CosMetric label="Активні склади" value="{{ summary.metrics.active_locations }}" hint="{{ 'Облікові позиції: ' ~ summary.metrics.stock_positions }}" />
     </div>
-    <div class="cos-kpi-strip">
-        <div><small>Без базової ціни {{ summary.currency }}</small><strong>{{ summary.metrics.unpriced_skus }}</strong></div>
-        <div><small>Не заповнені обов'язкові атрибути</small><strong>{{ summary.metrics.products_missing_required }}</strong></div>
-        <div><small>Товари без медіа</small><strong>{{ summary.metrics.products_without_media }}</strong></div>
-        <div><small>Запас за поточною базовою ціною</small><strong>{{ summary.priced_stock_at_base }} {{ summary.currency }}</strong><small>{{ summary.value_complete ? 'Усі ненульові запаси мають ціну' : 'Неповна оцінка: SKU без ціни ' ~ summary.metrics.unpriced_stock_skus }}</small></div>
+    <div class="cos-kpi-strip mb-3">
+        <twig:CosMetric label="{{ 'Без базової ціни ' ~ summary.currency }}" value="{{ summary.metrics.unpriced_skus }}" />
+        <twig:CosMetric label="Не заповнені обов'язкові атрибути" value="{{ summary.metrics.products_missing_required }}" />
+        <twig:CosMetric label="Товари без медіа" value="{{ summary.metrics.products_without_media }}" />
+        <twig:CosMetric label="Запас за поточною базовою ціною" value="{{ summary.priced_stock_at_base ~ ' ' ~ summary.currency }}" hint="{{ summary.value_complete ? 'Усі ненульові запаси мають ціну' : 'Неповна оцінка: SKU без ціни ' ~ summary.metrics.unpriced_stock_skus }}" />
     </div>
     <p>Цінова оцінка запасів не є собівартістю або бухгалтерською вартістю. Немає автоматичного FX. Кількості різних SKU не сумуються між одиницями вимірювання.</p>
 </section>

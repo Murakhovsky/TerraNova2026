@@ -286,6 +286,7 @@ try {
   await page.screenshot({path:dir+'/session-desktop.png',fullPage:true});
   await go('/product-management/dashboard?tab=stock&risk=all&location='+location);
   check(await page.locator('#pm-dashboard').isVisible(),'Dashboard KPIs missing');
+  check(await page.locator('#pm-dashboard .cos-metric__value').count()===8,'Dashboard must render the eight canonical metric components');
   check((await page.locator('#pm-report').innerText()).includes(p.sku),'Dashboard stock drilldown missing seeded SKU');
   await page.screenshot({path:dir+'/dashboard-desktop.png',fullPage:true});
   await go('/product-management/dashboard?tab=movement');
