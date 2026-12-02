@@ -2,7 +2,13 @@
 declare(strict_types=1);
 
 $root = dirname(__DIR__, 2);
-require $root.'/symfony/vendor/autoload.php';
+require $root.'/vendor/autoload.php';
+spl_autoload_register(static function(string $name) use ($root): void {
+    if (str_starts_with($name, 'App\\')) {
+        $path = $root.'/symfony/src/'.str_replace('\\', '/', substr($name, 4)).'.php';
+        if (is_file($path)) require $path;
+    }
+});
 
 use App\Web\Seo\PublicNavigationCatalog;
 
