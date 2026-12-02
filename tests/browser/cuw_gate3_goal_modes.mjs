@@ -125,7 +125,6 @@ try {
   add('expert_native_sales_read',{case_id:fixture.case_id,task_id:fixture.native_task_id});
   await visit(page,runUrl);
   const modeForm=page.locator('form[action="/workspace/goals/mode"]');
-  const csrf=await modeForm.locator('input[name=csrf_token]').inputValue();
   const csrfRejected=await manager.request.post(abs('/workspace/goals/mode'),{form:{csrf_token:'invalid',mode:'expert',run:fixture.run},maxRedirects:0});
   assert.equal(csrfRejected.status(),400);
   for(const mode of ['expert','process','result']){
@@ -169,10 +168,28 @@ try {
   const axe=await new AxeBuilder({page}).withTags(['wcag2a','wcag2aa','wcag21aa']).analyze();
   writeFileSync(output+'/goals-axe.json',JSON.stringify(axe.violations,null,2));
   assert.deepEqual(axe.violations.filter(v=>['critical','serious'].includes(v.impact)).map(v=>v.id),[]);
+  // Keep an explicit non-default preference for the owner. The second
+  // manager in the same tenant can see the canonical Goal but must neither
+  // inherit the mode nor gain access to the owner's native Sales case.
+  const selected=await manager.request.post(abs('/workspace/goals/mode'),{
+    form:{csrf_token:await modeForm.locator('input[name=csrf_token]').inputValue(),mode:'process',run:fixture.run},maxRedirects:0
+  });
+  assert.equal(selected.status(),303);
+  await visit(page,runUrl);
+  assert.deepEqual(await snapshot(page,'process'),projections[0].data);
   await manager.close();
+  const reviewer=await browser.newContext({serviceWorkers:'block'});
+  const reviewerPage=await login(reviewer,fixture.reviewer_email,env.COS_G3_UI_PASSWORD);
+  await readOnly(reviewer);
+  await visit(reviewerPage,'/client-case/show/'+fixture.case_id,404);
+  await visit(reviewerPage,runUrl);
+  assert.deepEqual(await snapshot(reviewerPage,'result'),projections[0].data);
+  await reviewer.close();
+  add('same_tenant_owner_scope_and_actor_mode_isolation');
   const foreign=await browser.newContext({serviceWorkers:'block'});
   const foreignPage=await login(foreign,env.G3_FOREIGN_EMAIL,env.G3_FOREIGN_PASSWORD);
   await readOnly(foreign);
+  await visit(foreignPage,'/client-case/show/'+fixture.case_id,404);
   await visit(foreignPage,runUrl,404);
   await visit(foreignPage,opsUrl);
   assert.equal(await foreignPage.locator('[data-ux05-detail="workflow:'+fixture.run+'"]').count(),0);

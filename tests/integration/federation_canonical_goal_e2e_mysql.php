@@ -167,6 +167,17 @@ try {
         VALUES (:org,:public,:person,"buy",:title,"active")')
         ->execute(['org'=>$org,'public'=>'CC-'.$token,'person'=>$personId,'title'=>'Acceptance case']);
     $caseId=(int)$pdo->lastInsertId();
+    if ($exportForUi) {
+        // Sales detail is owner-scoped: an unassigned case requires
+        // DirectorView. Give this disposable case to its actual manager,
+        // not blanket tenant-wide access or a bypass of the HTTP subscriber.
+        $changed=$db->executeStatement(
+            'UPDATE tn_client_cases SET assigned_user_id=:owner
+             WHERE organization_id=:org AND id=:case AND assigned_user_id IS NULL',
+            ['owner'=>(int)$owner,'org'=>$org,'case'=>$caseId],
+        );
+        $assert($changed===1,'Browser fixture must have its native Sales owner');
+    }
 
     // Only the CRM boundary is isolated. The real Sales Action handler writes
     // a native Sales activity through this test-local gateway, never to a

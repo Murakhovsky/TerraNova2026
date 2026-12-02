@@ -1,80 +1,88 @@
 ---
-title: CUW Gate 3 — engineering acceptance
-description: My Work, Goals, Operations, Domain and AI scope, evidence and release fences.
+title: CUW Gate 3 — інженерне приймання
+description: Обсяг My Work, Goals, Operations, доменів та AI, докази виконання й обмеження релізу.
 status: active
 updated: 2026-12-02
 kind: implementation
 ---
 
-# Gate 3 · P1 (Roadmap v1.3)
+# Gate 3 · інженерне приймання P1 (Roadmap v1.3)
 
-Parent #518; owners #519–#523, cross-cutting #524/#526. Baseline PR #532
-`5bc0146ddd43c022a39d936a7ca026de1532362b`. Gate 2 engineering success is
-not operator sign-off or enablement. This change set does not alter Domain
-ownership, enable production modules, approve external effects or deploy.
+Батьківське завдання #518; відповідальні #519–#523, наскрізні #524/#526.
+Базовий коміт PR #532: `5bc0146ddd43c022a39d936a7ca026de1532362b`.
+Інженерний успіх Gate 2 не є підписом оператора або дозволом на активацію.
+Цей набір змін не змінює власників доменів, не активує продуктивні модулі,
+не погоджує зовнішні ефекти й не здійснює розгортання.
 
-## Reuse / adapt / gap
+## Повторне використання, адаптація та прогалини
 
-| Workstream | Reuse / adaptation | Evidence contract / remaining gap |
+| Напрям | Повторне використання / адаптація | Вимоги до доказів / залишкові прогалини |
 |---|---|---|
-| My Work | Existing WebExtensionCatalog activity/notification provider set, canonical OperationsSnapshot approval source, CoreCommandCatalog and WorkspaceShellFactory. New HTML destination /workspace/my-work; Activity Center remains the frame. Today/Inbox links only if Sales provider contributes them. | Bounded tenant-wide overview, no personal cross-domain task ACL or assignee filter; explicit unknown for failed reads. No duplicate approval/mutation authority. Cross-Goal decisions use the same Approval ID. |
-| Operations | Canonical Action/Approval/Workflow/Agent/Async/import projection, receipt inspector, recovery workflow, realtime snapshot. | Exact Goal/Run backlink, approval link in My Work, real pending approval proof in UX-00. Privileged audit distinct. Actual reconnect/timeout and human recovery acceptance not inferred from read. |
-| Goals | Existing semantic metric picker, native Sales target query, small-plan factory (1–3), independent approval, canonical bridge, trusted evaluation. | Explain desired result first, offer only present executable scenario. Exact run lookup scoped to tenant, not limited recent window; selected context survives mode POST. Same proof IDs/plan version/receipt/evaluation in all modes, collapsed details not hidden authority. Historical evaluation is not a fresh attestation. Owner-only advance UI. |
-| Adaptive state | Existing actor+org preferences, resolver, deterministic critical disclosure. | Unknown/corrupt schema safely resets to Result; legacy V1 without schema normalized, explicit user mode/sections retained. Query is filter/selection only, no permission via URL. P1 behavioral recommendations remain advisory, no new profile store. |
-| Domains | Existing canonical native Product, Property, Sales order confirmation, Marketing create, Finance budget draft and payment evidence providers; Growth/Capital Markets existing regression. | UX-00 native list/detail, role, replay, exact readback, screenshots light/dark and mobile. Finance actual payment/settlement, live Marketing spend, Property external apply remain blocked absent independent governed execution. |
-| AI | Existing tenant-scoped UIContext, HermesWorkspaceAdapter, Marketing owner services / policy and approval, bounded readiness config; existing fresh-tenant browser fixture. | Native read-only history and manual fallback; live Hermes/provider call, token limits read from real deployed config, cancellation and external effect acceptance separately BLOCKED. |
-| Connections | Existing Platform Integration Connection/Connector/Credential contracts, EnvironmentCredentialVault, native Sales administration and LLM Settings. | Cross-provider inventory / owner/scope/last-verified read model missing. See connections subtask below. No second connection store or frontend credential resolution. |
+| My Work | Наявні провайдери активності й повідомлень WebExtensionCatalog, канонічне джерело погоджень OperationsSnapshot, CoreCommandCatalog і WorkspaceShellFactory. Новий HTML-маршрут /workspace/my-work; Activity Center залишається фреймом. Today/Inbox — лише якщо їх надає провайдер Sales. | Обмежений огляд організації, без персонального міждоменного ACL задач або фільтра виконавців; явний невідомий стан при помилці читання. Без дублювання повноважень погодження/змін. Рішення використовують той самий Approval ID. |
+| Operations | Канонічна проєкція Action/Approval/Workflow/Agent/Async/import, інспектор квитанцій, відновлення, realtime snapshot. | Точне зворотне посилання Goal/Run, посилання на погодження в My Work, реальне очікуване погодження в UX-00. Привілейований аудит відокремлено. Приймання reconnect/timeout та відновлення оператором не виводиться з читання. |
+| Goals | Наявний семантичний вибір метрики, пошук нативних цілей Sales, фабрика малих планів (1–3), незалежне погодження, канонічний міст, довірена оцінка. | Спочатку бажаний результат; пропонувати лише наявний виконуваний сценарій. Точний пошук Run у межах tenant, незалежно від вікна останніх записів; вибраний контекст зберігається через POST режиму. Ті самі ідентичності, версія Plan, квитанція й Evaluation у всіх режимах; згорнуті деталі не приховують повноважень. Історична оцінка не є новою атестацією. Продовження доступне лише власнику. |
+| Адаптивний стан | Наявні налаштування actor+org, resolver, детерміноване розкриття критичних станів. | Невідома/пошкоджена схема безпечно скидається до Result; legacy V1 без схеми нормалізується, явний вибір режиму/секцій збережено. Query — лише фільтр/вибір, не дозвіл через URL. Поведінкові рекомендації P1 залишаються advisory; без нового сховища профілів. |
+| Домени | Наявні канонічні провайдери Product, Property, підтвердження замовлення Sales, створення Marketing, чернетки бюджету Finance й платіжного доказу; наявна регресія Growth/Capital Markets. | UX-00: нативні список/деталі, роль, replay, точне readback, знімки світлої/темної теми й мобільного вигляду. Фактична оплата/settlement Finance, живі витрати Marketing та зовнішній apply Property заблоковані без незалежного керованого виконання. |
+| AI | Наявний tenant-scoped UIContext, HermesWorkspaceAdapter, сервіси власника Marketing, policy та approval, обмежена конфігурація readiness; наявний браузерний fixture свіжого tenant. | Нативна історія лише для читання й ручний fallback; живі виклики Hermes/provider, ліміти токенів за фактичною конфігурацією, скасування та зовнішній ефект приймаються окремо, BLOCKED. |
+| Connections | Наявні контракти Platform Integration Connection/Connector/Credential, EnvironmentCredentialVault, нативне адміністрування Sales та LLM Settings. | Міжпровайдерний інвентар / owner/scope/last-verified read model відсутній. Див. підзадачу нижче. Без другого сховища з'єднань або розв'язання облікових даних у frontend. |
 
-## Exact engineering proof
+## Точний інженерний доказ
 
-The new CI browser test reuses the existing MySQL canonical Goal fixture. It
-actually executes a Sales Action through the worker/admission/receipt path;
-the CRM boundary is test-local, writing a real native Sales activity, not a
-live CRM provider. The fixture is exported only by an explicit safe flag on
-disposable GitHub Actions Compose. Normal integration cases still clean up.
-The browser first inspects the native case history, then observes one Goal /
-Plan version / canonical Run / Action receipt / stored trusted evaluation in
-Expert, Process and Result; compares authoritative identities, proof and
-allowed form endpoints; follows the Operations reference back to exact Goal;
-checks independent SQL cardinalities before/after, foreign tenant 404 and
-buyer/CSRF denial. This proves native engineering, not independent manual
-operator/staging acceptance. Any failed or unavailable source remains visible.
+Новий браузерний тест CI повторно використовує наявний канонічний MySQL fixture
+Goal. Він фактично виконує Sales Action через worker/admission/receipt;
+межа CRM є локальною для тесту, записує справжню нативну активність Sales,
+а не звертається до живого CRM-провайдера. Fixture експортується лише з
+явним безпечним прапором у disposable GitHub Actions Compose. Звичайні
+інтеграційні сценарії, як і раніше, прибирають тестові дані.
 
-Artifact `cuw-gate3-goal-modes-evidence` records source head, tested checkout,
-run ID, actual fixture references, checks, automated screenshots and Axe.
-Status may be called PASS only after review of exact CI and artifact contents.
-Existing Product P7, Property UX-00, Sales, AI and Golden Eight remain regression
-gates. No new execution system or second catalog.
+Браузер спочатку відкриває історію нативного кейса, призначеного його
+справжньому менеджеру за чинним Sales ACL. Далі спостерігає один Goal,
+версію Plan, канонічний Run, квитанцію Action і збережену довірену Evaluation
+у режимах Expert, Process і Result. Порівнює авторитетні ідентичності,
+докази й дозволені endpoints форм, переходить через Operations назад до
+точного Goal. Незалежний SQL перевіряє кількість записів до/після.
+Інший менеджер того самого tenant не успадковує режим власника та не отримує
+доступу до його Sales case; перевіряються міжтенантний 404, buyer і CSRF.
+Це нативне інженерне приймання, а не незалежне ручне або staging sign-off.
+Будь-яке невдале чи недоступне джерело залишається явно видимим.
 
-## Connections/Settings audit — UI gap under #518/#523
+Артефакт `cuw-gate3-goal-modes-evidence` фіксує source head, тестований checkout,
+run ID, фактичні посилання fixture, перевірки, автоматизовані знімки й Axe.
+PASS можливий лише після перевірки exact-SHA CI та вмісту артефактів.
+Наявні Product P7, Property UX-00, Sales, AI та Golden Eight залишаються
+регресійними перевірками. Без нового виконавця або другого каталогу.
 
-- `Platform/Integration/Model/Connection` already owns organization, connector,
-  status, credential reference, external account and metadata; this does not
-  prove every domain registers an instance or exposes scopes.
-- `Platform/Integration/Contract/CredentialVaultInterface` and
-  `Infrastructure/Platform/Integration/EnvironmentCredentialVault` resolve
-  environment references and reject expired/invalid material. Never call it
-  from UI inventory. Metadata-only read, never secret reference value.
-- Sales owns native `MysqlSalesIntegrationAdministration` and
-  `SalesIntegrationController`: scoped config, credential-present boolean,
-  health check, setup, revision and routes. Existing authorized UI
-  `/sales/admin/integrations`; do not replace its policy.
-- Product owns Shopify readiness in `ShopifyAccessReadiness` and native
-  import/readiness UI; Marketing owns Meta/Hermes readiness; LLM owner surface
-  `/admin/settings/llm`. Their readiness is not live proof of an external effect.
-- `/admin/settings` explicitly planned Integrations; no proven canonical
-  cross-domain list or normalized consent/scopes contract. Do not publish a
-  fake Connections route. Create a metadata projection from existing owner
-  reads only once tenant ID, owner, scope/permission, credential configured,
-  status, last verified readback and capability links are contract-tested.
-  Unknown scope/readback = UNVERIFIED. No secrets or connection creation in
-  directory. Owner retains rotation/revocation/execution authority.
-- Acceptance: absent/disabled module, owner-specific readiness/unknown,
-  tenant isolation, permission and safe links; no new credential store.
+## Аудит Connections/Settings — прогалина UI під #518/#523
 
-## Release boundary
+- `Platform/Integration/Model/Connection` уже володіє organization, connector,
+  status, credential reference, external account і metadata; це не доводить,
+  що кожен домен реєструє екземпляр або надає scopes.
+- `Platform/Integration/Contract/CredentialVaultInterface` та
+  `Infrastructure/Platform/Integration/EnvironmentCredentialVault` розв’язують
+  посилання середовища й відхиляють прострочені/невалідні матеріали.
+  Не викликати їх із UI-інвентарю. Читати лише метадані, не значення secret reference.
+- Sales володіє нативними `MysqlSalesIntegrationAdministration` та
+  `SalesIntegrationController`: конфігурація в межах scope, ознака наявності
+  credential, health check, setup, revision і routes. Чинний авторизований
+  UI `/sales/admin/integrations`; не підміняти його policy.
+- Product володіє Shopify readiness у `ShopifyAccessReadiness` та нативним
+  UI import/readiness; Marketing — Meta/Hermes readiness; поверхня власника LLM —
+  `/admin/settings/llm`. Readiness не є живим доказом зовнішнього ефекту.
+- У `/admin/settings` явно заплановано Integrations; канонічний міждоменний
+  список і нормалізований consent/scopes contract не доведено.
+  Не публікувати фіктивний маршрут Connections. Створювати проєкцію метаданих
+  із чинних читань власників лише після контрактних перевірок tenant ID,
+  owner, scope/permission, credential configured, status, last verified
+  readback та capability links. Невідомі scope/readback = UNVERIFIED.
+  Без секретів або створення connections у каталозі. Власник зберігає
+  повноваження rotation/revocation/execution.
+- Приймання: відсутній/вимкнений модуль, readiness/unknown конкретного
+  власника, ізоляція tenant, дозвіл і безпечні посилання; без нового сховища секретів.
+- Підзадача #535.
 
-G3 is engineering P1 concurrent with P0. Independent operator sign-off,
-staging real-worker verification, rollback, live Shopify/Hermes/Meta and
-commercial Gate 4 are separately gated. Manual cases are NOT_TESTED until
-someone actually performs them; all V1 page-contract QA flags stay unchanged.
+## Межі релізу
+
+G3 — інженерний P1 паралельно з P0. Незалежний підпис оператора,
+перевірка реального worker на staging, rollback, живі Shopify/Hermes/Meta
+та комерційний Gate 4 приймаються окремими gates. Ручні сценарії залишаються
+NOT_TESTED до фактичного виконання; усі прапори QA V1 PageContract незмінні.
