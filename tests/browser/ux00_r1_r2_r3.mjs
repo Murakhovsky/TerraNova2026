@@ -1438,7 +1438,12 @@ try {
         assert(overflow<=2,'R6 evidence panel overflow '+width+': '+overflow);
         const screenshot='g4-r6-'+theme+'-'+width+'.png';
         await panel.screenshot({path:evidenceDir+'/'+screenshot,animations:'disabled'});
-        add('R6.native_visual.'+theme+'.'+width,{screenshot,document_width:width,panel_overflow:overflow});
+        // Tall element captures can overlap with sticky Shell chrome.
+        // Keep an actual viewport screenshot as separate review evidence.
+        await panel.locator('h3').scrollIntoViewIfNeeded();
+        const viewportScreenshot='g4-r6-viewport-'+theme+'-'+width+'.png';
+        await page.screenshot({path:evidenceDir+'/'+viewportScreenshot,animations:'disabled'});
+        add('R6.native_visual.'+theme+'.'+width,{screenshot,viewport_screenshot:viewportScreenshot,document_width:width,panel_overflow:overflow});
       }
     }
     await page.setViewportSize({width:1440,height:1000});
@@ -1451,6 +1456,7 @@ try {
       &&await page.locator('[data-r6-order-inspection="MATCHED"]').count()===1
       &&await page.locator('[data-r6-commerce-report="'+campaignId+'"]').count()===1,'R6 exact analytics scope unavailable');
     const captureForm=page.locator('form[action^="/marketing/attribution/commerce/capture?"]');
+    assert(await captureForm.getAttribute('data-turbo')==='false','R6 direct receipt-producing POST must disable Turbo redirect interception');
     const capturePost={...await formValues(captureForm,['csrf_token','idempotency_key','campaign_id','plan_id']),order_ids:orderId};
     const captureUrl=new URL(await captureForm.getAttribute('action'),base).toString();
     await captureForm.locator('textarea[name="order_ids"]').fill(orderId);
@@ -1459,6 +1465,9 @@ try {
       captureForm.locator('button').click()
     ]);
     assert(captureResponse.status()===200,'R6 native attribution capture HTTP '+captureResponse.status());
+    const captureHtml=await captureResponse.text();
+    assert(captureHtml.includes('data-r6-commerce-capture="'+orderId+'"'),
+      'R6 response did not contain native capture receipt (not merely a 200)');
     const captured=page.locator('[data-r6-commerce-capture="'+orderId+'"]');
     await captured.waitFor({state:'visible'});
     const captureId=await captured.getAttribute('data-r6-capture-evidence');

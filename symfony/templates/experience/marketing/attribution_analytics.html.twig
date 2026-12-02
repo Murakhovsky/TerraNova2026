@@ -31,7 +31,7 @@
         {% if analyticsDiscovery.next_offset is not null %}<a href="/marketing/performance?{{ query|merge({analytics_offset: analyticsDiscovery.next_offset,analytics_discover: 1})|url_encode }}">Next source page</a>{% endif %}
     {% endif %}
     {% if analyticsTracking %}
-        <form method="post" action="/marketing/attribution/capture?{{ query|url_encode }}" class="cos-page__stack">
+        <form method="post" action="/marketing/attribution/capture?{{ query|url_encode }}" class="cos-page__stack" data-turbo="false">
             <input type="hidden" name="csrf_token" value="{{ csrfToken }}">
             <input type="hidden" name="campaign_id" value="{{ analyticsTracking.campaign_id }}">
             <input type="hidden" name="plan_id" value="{{ analyticsTracking.plan_id|default('') }}">
@@ -91,7 +91,7 @@
         {% for v in commerceReport.confirmed_financial_totals %}<p>{{ v.currency }} (minor units): captured {{ v.captured_minor }}, refunds {{ v.refunded_minor }}, chargebacks {{ v.chargeback_minor }}, net collected {{ v.net_collected_minor }}.</p>{% endfor %}
         {% if commerceReport.net_cash_received is null %}<p>Complete captured-cohort net collection unavailable. Partial evidence is not total revenue.</p>{% endif %}
         <p>Recognized revenue, net profit and ROAS are not established by placement or payment evidence alone.</p>
-        <form method="post" action="/marketing/attribution/commerce/capture?{{ query|url_encode }}" class="cos-page__stack">
+        <form method="post" action="/marketing/attribution/commerce/capture?{{ query|url_encode }}" class="cos-page__stack" data-turbo="false">
             <input type="hidden" name="csrf_token" value="{{ csrfToken }}">
             <input type="hidden" name="campaign_id" value="{{ commerceReport.campaign_id }}">
             <input type="hidden" name="plan_id" value="{{ commerceReport.plan_id|default('') }}">
