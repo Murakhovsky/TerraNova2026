@@ -326,30 +326,54 @@ html:not([data-cos-style-lab]) .cos-shell[data-cos-visual="tabler"] .btn-outline
   --bs-btn-active-bg: var(--cos-color-surface-subtle);
   --bs-btn-active-border-color: var(--cos-color-control-border);
 }
-/* Native toolbar links can carry legacy Bootstrap button-state colors.
-   Explicit semantic states ensure visible selection and WCAG AA foregrounds
-   in both themes, including when Bootstrap contributes literal active colors. */
-html:not([data-cos-style-lab]) .cos-shell[data-cos-visual="tabler"] .cos-toolbar .btn-outline-secondary:not(:disabled):not(.disabled) {
+/* Native Bootstrap selectors can supply literal legacy button colors.
+   Bridge actual states, not only --bs-btn-* tokens. Limit this to the
+   canonical Workspace scope and preserve disabled semantics. */
+html:not([data-cos-style-lab]) .cos-shell[data-cos-visual="tabler"] :is(.btn-primary,.cos-button--primary):not(:disabled):not(.disabled):not([aria-disabled="true"]) {
+  color: var(--cos-color-on-primary);
+  background-color: var(--cos-color-primary);
+  border-color: var(--cos-color-primary);
+}
+html:not([data-cos-style-lab]) .cos-shell[data-cos-visual="tabler"] :is(.btn-primary,.cos-button--primary):not(:disabled):not(.disabled):not([aria-disabled="true"]):is(:hover,:active,.active,[aria-pressed="true"]) {
+  color: var(--cos-color-on-primary);
+  background-color: var(--cos-color-primary-strong);
+  border-color: var(--cos-color-primary-strong);
+}
+html:not([data-cos-style-lab]) .cos-shell[data-cos-visual="tabler"] :is(.btn-outline-secondary,.btn-secondary):not(:disabled):not(.disabled):not([aria-disabled="true"]) {
   color: var(--cos-color-text-soft);
   border-color: var(--cos-color-control-border);
   background-color: var(--cos-color-surface);
 }
-html:not([data-cos-style-lab]) .cos-shell[data-cos-visual="tabler"] .cos-toolbar .btn-outline-secondary:not(:disabled):not(.disabled):hover {
+html:not([data-cos-style-lab]) .cos-shell[data-cos-visual="tabler"] :is(.btn-outline-secondary,.btn-secondary):not(:disabled):not(.disabled):not([aria-disabled="true"]):hover {
   color: var(--cos-color-text);
   background-color: var(--cos-color-surface-subtle);
 }
-html:not([data-cos-style-lab]) .cos-shell[data-cos-visual="tabler"] .cos-toolbar .btn-outline-secondary:not(:disabled):not(.disabled):is(.active,[aria-current="page"]) {
+html:not([data-cos-style-lab]) .cos-shell[data-cos-visual="tabler"] :is(.btn-outline-secondary,.btn-secondary):not(:disabled):not(.disabled):not([aria-disabled="true"]):is(:active,.active,[aria-current="page"],[aria-pressed="true"]) {
   color: var(--cos-color-primary-strong);
   background-color: var(--cos-color-primary-soft);
   border-color: var(--cos-color-primary);
   font-weight: 600;
 }
+html:not([data-cos-style-lab]) .cos-shell[data-cos-visual="tabler"] .btn-outline-primary:not(:disabled):not(.disabled):not([aria-disabled="true"]) {
+  color: var(--cos-color-primary-strong);
+  background-color: var(--cos-color-surface);
+  border-color: var(--cos-color-primary);
+}
+html:not([data-cos-style-lab]) .cos-shell[data-cos-visual="tabler"] .btn-outline-primary:not(:disabled):not(.disabled):not([aria-disabled="true"]):is(:hover,:active,.active,[aria-current="page"],[aria-pressed="true"]) {
+  color: var(--cos-color-on-primary);
+  background-color: var(--cos-color-primary);
+}
+html:not([data-cos-style-lab]) .cos-shell[data-cos-visual="tabler"] .btn-outline-danger:not(:disabled):not(.disabled):not([aria-disabled="true"]) {
+  color: var(--cos-color-danger);
+  background-color: var(--cos-color-surface);
+  border-color: var(--cos-color-danger);
+}
+html:not([data-cos-style-lab]) .cos-shell[data-cos-visual="tabler"] .btn-outline-danger:not(:disabled):not(.disabled):not([aria-disabled="true"]):is(:hover,:active,.active,[aria-pressed="true"]) {
+  color: var(--cos-color-danger);
+  background-color: var(--cos-color-danger-soft);
+}
 html:not([data-cos-style-lab]) .cos-shell[data-cos-visual="tabler"] main code {
   color: var(--cos-color-text-muted);
-}
-html:not([data-cos-style-lab]) .cos-shell[data-cos-visual="tabler"] .btn-outline-danger {
-  --bs-btn-color: var(--cos-color-danger);
-  --bs-btn-border-color: var(--cos-color-danger);
 }
 html:not([data-cos-style-lab]) .cos-shell[data-cos-visual="tabler"] .table {
   --bs-table-color: var(--cos-color-text);

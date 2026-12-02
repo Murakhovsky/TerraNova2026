@@ -6,18 +6,31 @@ export async function selectWorkspaceTheme(page, theme) {
   const menu = page.locator('.cos-shell__menu');
   if (mobile) {
     await menu.click();
-    await page.waitForFunction(() => document.querySelector('.cos-shell__sidebar').classList.contains('is-mobile-open'));
+    await page.locator('.cos-shell__sidebar.is-mobile-open').waitFor({state:'visible',timeout:10000});
+    assert.equal(await menu.getAttribute('aria-expanded'),'true','Mobile theme menu not expanded');
   }
-  await page.locator('#cos-shell-theme').selectOption(theme);
-  await page.waitForFunction(value => document.documentElement.dataset.cosTheme === value, theme);
+  const select = page.locator('#cos-shell-theme');
+  await select.selectOption(theme);
+  await page.waitForFunction(value => document.documentElement.dataset.cosTheme === value,theme,{timeout:10000})
+    .catch(error=>{throw new Error('Theme did not apply after native selection: '+theme+'; '+error.message)});
   if (mobile) {
-    await page.keyboard.press('Escape');
-    await page.waitForFunction(() => !document.querySelector('.cos-shell__sidebar').classList.contains('is-mobile-open'));
+    // Use the actual close control after a native select: mobile browser
+    // emulation may consume Escape at the select rather than the Shell.
+    // Keyboard Escape/focus return itself is tested in navigation acceptance.
+    await page.locator('.cos-shell__nav-close').click();
+    await page.locator('.cos-shell__sidebar.is-mobile-open').waitFor({state:'detached',timeout:10000});
+    assert.equal(await menu.getAttribute('aria-expanded'),'false','Mobile theme menu remained expanded');
   }
   await page.locator('#cos-main-content').evaluate(el => el.focus({ preventScroll: true }));
 }
 
 export async function workspaceVisualMetrics(page, theme) {
+  // Do not sample the middle of a CSS color transition after switching theme.
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+    await Promise.all(document.getAnimations().filter(a => a instanceof CSSTransition
+      && a.effect?.target?.matches?.('.btn,.cos-button')).map(a => a.finished.catch(()=>{})));
+  });
   const metrics = await page.evaluate(() => {
     const shell = document.querySelector('.cos-shell[data-cos-visual="tabler"]');
     if (!shell) return null;
@@ -28,8 +41,23 @@ export async function workspaceVisualMetrics(page, theme) {
     const input = shell.querySelector('main .cos-input,main .form-control');
     const button = shell.querySelector('main .cos-button,main .btn');
     const style = (el, property) => el ? getComputedStyle(el)[property] : null;
+    const luminance = channels => channels.slice(0,3).map(v=>v/255)
+      .map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4)
+      .reduce((sum,v,i)=>sum+v*[.2126,.7152,.0722][i],0);
+    const rgba = color => color.match(/[\d.]+/g)?.map(Number) || [];
+    const controls = [...shell.querySelectorAll('main :is(.btn-primary,.btn-secondary,.btn-outline-primary,.btn-outline-secondary,.btn-outline-danger,.cos-button--primary)')]
+      .filter(el=>!el.matches(':disabled,.disabled,[aria-disabled="true"]') && !el.closest('[hidden],[inert]') &&
+        el.textContent.trim() && el.getClientRects().length && getComputedStyle(el).visibility==='visible')
+      .map(el=>{
+        const c = getComputedStyle(el), fg=rgba(c.color), bg=rgba(c.backgroundColor);
+        // These variants explicitly own opaque backgrounds; report transparency as an error.
+        const a=luminance(fg), b=luminance(bg);
+        return {text:el.textContent.trim().slice(0,100), foreground:c.color, background:c.backgroundColor,
+          ratio: (bg.length===3||bg[3]===1) ? (Math.max(a,b)+.05)/(Math.min(a,b)+.05) : 0};
+      });
     return {
-      route: location.pathname, theme: document.documentElement.dataset.cosTheme,
+      route: location.pathname, nativeControlCount: controls.length,
+      nativeControlContrastFailures: controls.filter(c=>c.ratio<4.5), theme: document.documentElement.dataset.cosTheme,
       visualReference: 'tabler/core@1.7.5',
       scheme: css.colorScheme, primary: val('--cos-color-primary'), canvas: val('--cos-color-canvas'),
       fontSize: css.fontSize, panelRadius: val('--cos-radius-panel'), controlRadius: val('--cos-radius-control'),
@@ -58,6 +86,7 @@ export async function workspaceVisualMetrics(page, theme) {
   assert.equal(metrics.bootstrapStylesheets, 1, 'Unexpected number of Bootstrap CSS links');
   assert.deepEqual(metrics.unexpectedVendorRuntime, []);
   assert.equal(metrics.labReferenceLoaded, false, 'Dev screenshot was loaded outside the lab');
+  assert.deepEqual(metrics.nativeControlContrastFailures, [], 'Native control contrast below WCAG AA');
   assert.ok(metrics.documentWidth <= metrics.viewport + 2, 'Workspace visual overflow: ' + JSON.stringify(metrics));
   return metrics;
 }

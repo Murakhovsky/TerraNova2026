@@ -278,7 +278,17 @@ try {
           const darkScreenshot=await page.screenshot({path:resolve(outputDir,name+'.png')});
           assertVisual(darkScreenshot,name);
           tablerEvidence.push({...darkMetrics,screenshot:name+'.png',accessibility:name+'.axe.json'});
-        } catch(error) { failures.push(profile.name+'/'+target.name+' Tabler visual checks: '+error.message); }
+        } catch(error) {
+          const state = await page.evaluate(()=>({
+            theme:document.documentElement.dataset.cosTheme,
+            viewport:innerWidth, mobile:matchMedia('(max-width: 650px)').matches,
+            menuExpanded:document.querySelector('.cos-shell__menu')?.getAttribute('aria-expanded'),
+            sidebarOpen:document.querySelector('.cos-shell__sidebar')?.classList.contains('is-mobile-open'),
+            selectValue:document.querySelector('#cos-shell-theme')?.value
+          })).catch(()=>null);
+          await page.screenshot({path:resolve(outputDir,profile.name+'-'+target.name+'-tabler-failure.png')}).catch(()=>{});
+          failures.push(profile.name+'/'+target.name+' Tabler visual checks: '+error.message+' state='+JSON.stringify(state));
+        }
       }
       await page.close();
     }
