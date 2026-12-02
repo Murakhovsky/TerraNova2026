@@ -126,14 +126,19 @@ try {
   await visit(page,runUrl);
   const modeForm=page.locator('form[action="/workspace/goals/mode"]');
   const csrfRejected=await manager.request.post(abs('/workspace/goals/mode'),{form:{csrf_token:'invalid',mode:'expert',run:fixture.run},maxRedirects:0});
-  assert.equal(csrfRejected.status(),400);
+  assert.equal(csrfRejected.status(),403);
+  assert.equal(await csrfRejected.text(),'Invalid CSRF token.');
+  add('authenticated_invalid_csrf_denied',{status:403});
   for(const mode of ['expert','process','result']){
     const button=modeForm.locator('button[value="'+mode+'"]');
-    await Promise.all([
+    const [post,rendered]=await Promise.all([
       page.waitForResponse(r=>new URL(r.url()).pathname==='/workspace/goals/mode'&&r.request().method()==='POST'),
       page.waitForResponse(r=>new URL(r.url()).pathname==='/workspace/goals'&&r.request().method()==='GET'),
       button.click()
     ]);
+    assert.equal(post.status(),303);
+    assert.equal(rendered.status(),200);
+    await page.waitForLoadState('networkidle');
     await page.locator('[data-cos-federation-goals][data-experience-mode="'+mode+'"]').waitFor();
     assert.equal(new URL(page.url()).searchParams.get('run'),fixture.run);
     const data=await snapshot(page,mode);
@@ -200,9 +205,13 @@ try {
   const buyer=await browser.newContext({serviceWorkers:'block'});
   const buyerPage=await login(buyer,env.G3_BUYER_EMAIL,env.G3_BUYER_PASSWORD);
   await readOnly(buyer);
+  await visit(buyerPage,'/account/access');
+  const buyerCsrf=await buyerPage.locator('input[name=csrf_token]').first().inputValue();
+  assert.ok(buyerCsrf.length>10,'Missing authenticated buyer CSRF token');
   for(const path of [runUrl,opsUrl,'/workspace/my-work']) await visit(buyerPage,path,403);
-  const denied=await buyer.request.post(abs('/workspace/goals/mode'),{form:{mode:'expert',run:fixture.run},maxRedirects:0});
+  const denied=await buyer.request.post(abs('/workspace/goals/mode'),{form:{csrf_token:buyerCsrf,mode:'expert',run:fixture.run},maxRedirects:0});
   assert.equal(denied.status(),403);
+  assert.equal(await denied.text(),'Manager authorization required.');
   await buyer.close();
   add('tenant_role_csrf_denial');
   assert.deepEqual(state(),before,'Mode/card/read navigation mutated native or canonical execution state');
