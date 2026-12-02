@@ -4,8 +4,10 @@ import assert from 'node:assert/strict';
 export async function selectWorkspaceTheme(page, theme) {
   const mobile = await page.evaluate(() => matchMedia('(max-width: 650px)').matches);
   const menu = page.locator('.cos-shell__menu');
+  const touch = mobile && await page.evaluate(()=>navigator.maxTouchPoints>0);
   if (mobile) {
-    await menu.click();
+    if(touch) await menu.tap();
+    else await menu.click();
     await page.locator('.cos-shell__sidebar.is-mobile-open').waitFor({state:'visible',timeout:10000});
     assert.equal(await menu.getAttribute('aria-expanded'),'true','Mobile theme menu not expanded');
   }
@@ -17,7 +19,9 @@ export async function selectWorkspaceTheme(page, theme) {
     // Use the actual close control after a native select: mobile browser
     // emulation may consume Escape at the select rather than the Shell.
     // Keyboard Escape/focus return itself is tested in navigation acceptance.
-    await page.locator('.cos-shell__nav-close').click();
+    const close = page.locator('.cos-shell__nav-close');
+    if(touch) await close.tap();
+    else await close.click();
     await page.locator('.cos-shell__sidebar.is-mobile-open').waitFor({state:'detached',timeout:10000});
     assert.equal(await menu.getAttribute('aria-expanded'),'false','Mobile theme menu remained expanded');
   }
