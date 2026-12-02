@@ -10,17 +10,18 @@
 {% set outcomeLabels = {'satisfied':'Ціль досягнуто','partial':'Частково досягнуто','unsatisfied':'Ціль не досягнуто','unverifiable':'Результат не підтверджено'} %}
 {% set stateLabels = {'draft':'Чернетка','proposed':'Очікує погодження','approved':'Погоджений','created':'Створено','running':'Виконується','waiting':'Очікує рішення','ambiguous':'Невизначений стан','completed':'Дії завершено','failed':'Помилка','cancelled':'Скасовано','pending':'Очікується','claimed':'Обробляється','awaiting_action':'Очікує виконання дії','awaiting_human_approval':'Очікує погодження','awaiting_domain_evidence':'Очікує підтвердження','manual_reconciliation_required':'Потрібна ручна перевірка'} %}
 <section class="cos-page__stack" data-cos-federation-goals data-workspace-id="cos.goals" data-experience-mode="{{ mode }}">
-    <header class="cos-card">
-        <p class="cos-card__eyebrow">COS / Goal to Outcome</p>
-        <h1 class="cos-card__title">Ваші бізнес-цілі</h1>
-        <p class="cos-card__copy">Спочатку визначаємо вимірюваний результат. Виконання між доменами вмикається окремо після перевірки плану та необхідних погоджень.</p>
-        <a class="cos-button cos-button--ghost" href="/cabinet">До кабінету</a>
-    </header>
+    <twig:CosPageHeader eyebrow="COS / Goal to Outcome" title="Що хочете отримати?" subtitle="Визначте вимірюваний бізнес-результат. План, погодження, виконання та перевірка результату залишаються окремими етапами.">
+        <twig:CosButton label="Усі цілі" href="/workspace/goals" variant="ghost" />
+    </twig:CosPageHeader>
+    {% if focusedRun|default('') %}
+        <p class="cos-alert" role="status">Обране виконання: <code class="text-break">{{ focusedRun }}</code>. Показано його ціль і план незалежно від списку останніх запусків.</p>
+    {% endif %}
 
     <nav class="cos-card" aria-label="Режим перегляду COS">
         <p class="cos-card__eyebrow">Рівень деталізації</p>
         <form method="post" action="{{ path('cos_federation_goals_mode') }}" class="cos-pattern-inline">
             <input type="hidden" name="csrf_token" value="{{ csrfToken }}">
+            {% if focusedRun|default('') %}<input type="hidden" name="run" value="{{ focusedRun }}">{% endif %}
             {% for option, title in {'result':'Результат', 'process':'Процес', 'expert':'Експерт'} %}
                 <button type="submit" name="mode" value="{{ option }}"
                     class="cos-button {{ mode == option ? 'cos-button--primary' : 'cos-button--ghost' }}"
@@ -126,7 +127,7 @@
                 </label>
             </div>
             <p class="cos-card__copy">Дата — бажаний горизонт планування. Канонічна оцінка зараховує лише вимірювання за власним вікном виконання, а не автоматично за цим календарним строком. Базовий рівень є історичним порівнянням, не прогресом цілі.</p>
-            <p class="cos-card__copy">Для першого сценарію оберіть створені завдання CRM із ціллю 1–3. Після збереження можна сформувати план для реальних угод. Завдання не гарантують виграшу угод.</p>
+            <p class="cos-card__copy">Після збереження COS пропонує план лише для доступних операцій та реальних бізнес-записів. {% if metrics['sales.local_tasks_created'].plan_ready|default(false) and planningTargets.deals is not empty %}Доступний сценарій: 1–3 завдання CRM для реальних угод. Завдання не гарантують виграшу угод.{% endif %}</p>
             <button class="cos-button cos-button--primary" type="submit" {% if metrics is empty %}disabled{% endif %}>Зберегти чернетку цілі</button>
         </form>
         <p class="cos-card__copy">Збереження не запускає агентів і не створює зовнішніх операцій.</p>
@@ -221,7 +222,7 @@
                     <p class="cos-card__copy">План може змінити лише власник цілі.</p>
                 {% endif %}
                 {% for plan in plansByGoal[goal.id]|default([]) %}
-                    <section class="cos-card" data-goal-plan="{{ plan.plan_id }}">
+                    <section class="cos-card" data-goal-plan="{{ plan.plan_id }}" data-goal-plan-version="{{ plan.plan_version }}">
                         <h4 class="cos-card__title">План №{{ plan.plan_version }} · {{ plan.steps|length }} операцій</h4>
                         <p class="cos-card__copy">Статус: <strong>{{ stateLabels[plan.state]|default('Потребує перевірки') }}</strong></p>
                         <ol class="cos-card__copy">
@@ -286,7 +287,7 @@
                             {% endfor %}
                             </ul>
                         {% endif %}
-                        {% if linkedRun.canonical and not linkedRun.progress_error and linkedRun.approval.status|default('') == 'COMPLETED' and linkedRun.state in ['created','running'] %}
+                        {% if linkedRun.canonical and linkedRun.owner_can_advance|default(false) and not linkedRun.progress_error and linkedRun.approval.status|default('') == 'COMPLETED' and linkedRun.state in ['created','running'] %}
                             <form method="post" action="{{ path('cos_federation_goals_advance_run',{runId:linkedRun.run_id}) }}">
                                 <input type="hidden" name="csrf_token" value="{{ csrfToken }}">
                                 <button type="submit" class="cos-button cos-button--ghost">Продовжити виконання</button>
@@ -328,7 +329,40 @@
         {% endif %}
         <div class="cos-page__stack">
         {% for run in runs|default([]) %}
-            <article class="cos-card" data-run-id="{{ run.run_id }}" data-recovery-mode="{{ mode }}">
+            <article class="cos-card" id="goal-run-{{ run.run_id }}" data-run-id="{{ run.run_id }}" data-recovery-mode="{{ mode }}">
+                {# Same authenticated read-projection, even in Result. IDs are references,
+                   not permission grants or additional execution state. #}
+                <section class="cos-page__stack" data-goal-run-proof data-goal-id-ref="{{ run.goal_id }}"
+                         data-plan-id-ref="{{ run.plan_id }}" data-plan-version="{{ run.plan_version|default('unknown') }}"
+                         data-run-state="{{ run.state }}" data-receipt-state="{{ run.receipt_state|default('unknown') }}"
+                         data-evaluation-id="{{ run.outcome.evaluation_id|default('') }}">
+                    <p class="cos-card__copy"><strong>Доказ виконання:</strong>
+                        {% if run.receipt_state|default('unknown') == 'verified' %}Канонічні квитанції незалежно звірено.
+                        {% elseif run.canonical and run.state == 'completed' %}<strong role="alert">Квитанції не підтверджені. Історична оцінка не є новою перевіркою.</strong>
+                        {% else %}Завершене виконання не підтверджено.{% endif %}
+                    </p>
+                    {% if run.canonical %}
+                        <a class="cos-button cos-button--ghost" href="{{ path('cos_ux05_operations',{operation:'workflow:'~run.run_id,mode:mode}) }}">Виконання в Operations</a>
+                    {% endif %}
+                    <details {% if mode == 'expert' %}open{% endif %}>
+                        <summary>Ідентифікатори та квитанції</summary>
+                        <p class="text-break">Goal: {{ run.goal_id }} · Plan: {{ run.plan_id }} · версія {{ run.plan_version|default('невідомо') }} · Run: {{ run.run_id }}.</p>
+                        {% for step in run.steps %}
+                            <p class="text-break" data-goal-step-proof="{{ step.step_id }}">{{ step.capability_id }} · {{ step.state }} ·
+                                {% if step.receipt %}<code data-goal-step-receipt>{{ step.receipt }}</code>{% else %}Квитанція відсутня{% endif %}.
+                                {% if run.canonical and run.receipt_state|default('unknown') == 'verified' and step.receipt|default('') starts with 'action:' %}
+                                    <a href="{{ path('cos_ux05_operations',{operation:step.receipt,mode:mode}) }}">Action</a>
+                                {% endif %}
+                            </p>
+                        {% endfor %}
+                        {% if run.outcome %}
+                            <p class="text-break">Evaluation: {{ run.outcome.evaluation_id }}.</p>
+                            {% for criterion in run.outcome.criteria %}
+                                {% for evidence in criterion.evidence|default([]) %}<p class="text-break"><code data-goal-evidence-ref>{{ evidence }}</code></p>{% endfor %}
+                            {% endfor %}
+                        {% endif %}
+                    </details>
+                </section>
                 <p class="cos-card__eyebrow">Run: {{ stateLabels[run.state]|default('Потребує перевірки') }}</p>
                 {% if run.created_at_kyiv is defined %}
                     <p class="cos-card__copy">Початок: {{ run.created_at_kyiv }} (Київ)</p>
@@ -434,7 +468,7 @@
                 {% if run.progress_error %}
                     <p class="cos-card__copy" role="alert">Стан кроків не вдалося перевірити. Виконання не слід вважати завершеним.</p>
                 {% endif %}
-                {% if run.canonical and not run.progress_error|default(false) and run.approval.status|default('') == 'COMPLETED' and run.state in ['created','running'] %}
+                {% if run.canonical and run.owner_can_advance|default(false) and not run.progress_error|default(false) and run.approval.status|default('') == 'COMPLETED' and run.state in ['created','running'] %}
                     <form method="post" action="{{ path('cos_federation_goals_advance_run',{runId:run.run_id}) }}">
                         <input type="hidden" name="csrf_token" value="{{ csrfToken }}">
                         <button class="cos-button cos-button--ghost" type="submit">Продовжити Platform Workflow</button>

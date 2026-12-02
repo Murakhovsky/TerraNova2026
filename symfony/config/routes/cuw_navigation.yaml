@@ -7,3 +7,8 @@ cos_public_navigation:
   path: /sitemap
   controller: App\Web\Seo\PublicNavigationController
   methods: [GET, HEAD]
+
+cos_workspace_my_work:
+  path: /workspace/my-work
+  controller: App\Web\Experience\Work\MyWorkController
+  methods: [GET, HEAD]

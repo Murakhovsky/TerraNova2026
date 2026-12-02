@@ -51,9 +51,9 @@
           {% if item.correlation %}<a href="{{ path('cos_ux05_operations',{mode:mode,correlation:item.correlation}) }}" data-turbo-frame="_top">Пов’язані виконання</a>{% endif %}
           {% if item.actionId and item.source in ['approval','import'] %}<a href="{{ path('cos_ux05_operations',{mode:mode,operation:'action:'~item.actionId}) }}" data-turbo-frame="_top">Action</a>{% endif %}
           {% if item.linkedRun %}<a href="{{ path('cos_ux05_operations',{mode:mode,operation:'workflow:'~item.linkedRun}) }}" data-turbo-frame="_top">Пов’язаний Workflow</a>{% endif %}
-          {% if item.goal %}<a href="{{ path('cos_ux05_operations',{mode:mode,entity:'goal:'~item.goal}) }}" data-turbo-frame="_top">Виконання Goal</a><a href="{{ path('cos_federation_goals_index') }}" data-turbo-frame="_top">Перевірка результату в Goals</a>{% endif %}
+          {% if item.goal %}<a href="{{ path('cos_ux05_operations',{mode:mode,entity:'goal:'~item.goal}) }}" data-turbo-frame="_top">Виконання Goal</a><a href="{{ path('cos_federation_goals_index',item.source == 'workflow' ? {run:item.id} : {}) }}" data-turbo-frame="_top">Перевірка результату в Goals</a>{% endif %}
           {% if item.source == 'import' %}<a href="{{ path('cos_product_management_import_batch',{id:item.id}) }}" data-turbo-frame="_top">Повний звіт імпорту</a>{% endif %}
-          {% if item.source == 'async' %}<a href="{{ path('cos_web_activity_center',{operation:item.id}) }}" data-turbo-frame="_top">Деталі черги</a>{% endif %}
+          {% if item.source == 'async' %}<a href="{{ path('cos_workspace_my_work') }}" data-turbo-frame="_top">До Activity</a>{% endif %}
           {% if item.source == 'workflow' %}
             <a href="{{ path('cos_workflow_recovery_requests',{runId:item.id}) }}" data-turbo-frame="_top">Історія запитів recovery (read-only)</a>
           {% endif %}

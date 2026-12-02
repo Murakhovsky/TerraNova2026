@@ -5,6 +5,7 @@ namespace App\Web\Federation;
 
 use App\Persistence\Federation\FederationExperiencePreferenceStore;
 use App\Persistence\Federation\FederationGoalStore;
+use App\Persistence\Federation\FederationCanonicalReceiptInspector;
 use App\Persistence\Federation\FederationSmallGoalPlanProposalService;
 use App\Persistence\Federation\FederationDiscoveryPlanProposalService;
 use App\Persistence\Federation\FederationPlanApprovalCoordinator;
@@ -56,6 +57,7 @@ final readonly class GoalsWorkspaceController
         private FederationCapabilityBindingResolver $bindings,
         private QueryBusInterface $queries,
         private GrowthMarketDiscoveryBoundary $growth,
+        private FederationCanonicalReceiptInspector $receiptInspector,
     ) {
     }
 
@@ -64,12 +66,17 @@ final readonly class GoalsWorkspaceController
         $tenant = $this->manager();
         if ($tenant === null) return self::denied();
 
-        $state = $this->experience->workspace($tenant, 'cos.goals');
+        try { $state = $this->experience->workspace($tenant, 'cos.goals'); }
+        catch (Throwable) { $state = ['mode' => ExperienceMode::Result, 'expanded_sections' => []]; }
+        $focusedRun = (string)$request->query->get('run', '');
+        if ($focusedRun !== '' && !self::validRunReference($focusedRun)) return new Response('Run not found.', 404);
+        $runs = $this->goals->listRuns($tenant, 20, $focusedRun !== '' ? $focusedRun : null);
+        if ($focusedRun !== '' && count($runs) !== 1) return new Response('Run not found.', 404);
         $now = new DateTimeImmutable('now', new DateTimeZone('UTC'));
         $metrics = GoalMetricPresentation::catalog($tenant, $this->outcomes, $this->bindings, $now);
-        $goals = $this->goals->listGoals($tenant);
+        $goals = $this->goals->listGoals($tenant, 50, $focusedRun !== '' ? (string)$runs[0]['goal_id'] : null);
         $goalTitles = array_column($goals, 'desired_result', 'id');
-        $runs = $this->goals->listRuns($tenant, 20);
+        $goalOwners = array_column($goals, 'owner', 'id');
         $context = new WebExtensionContext(
             organizationId: $tenant->organizationId()->value(),
             role: $tenant->role()->value(),
@@ -82,7 +89,9 @@ final readonly class GoalsWorkspaceController
         $targets = $this->planningTargets($tenant, $metrics);
         $capabilityLabels = [];
         $plansByGoal = [];
-        foreach ($this->goals->listGoalPlans($tenant) as $plan) {
+        $planVersions = [];
+        foreach ($this->goals->listGoalPlans($tenant, 50, $focusedRun !== '' ? (string)$runs[0]['plan_id'] : null) as $plan) {
+            $planVersions[(string)$plan['plan_id']] = $plan['plan_version'];
             foreach ($plan['steps'] as $step) {
                 $capabilityLabels[$step['capability']] = GoalMetricPresentation::capabilityLabel($step['capability']);
             }
@@ -96,12 +105,21 @@ final readonly class GoalsWorkspaceController
             $run['canonical'] = false;
             $run['steps'] = [];
             $run['progress_error'] = false;
+            $run['receipt_state'] = 'unknown';
+            $run['plan_version'] = $planVersions[(string)$run['plan_id']] ?? null;
+            $run['owner_can_advance'] = ($goalOwners[(string)$run['goal_id']] ?? null) === $tenant->userId()->value();
             try {
                 if ($this->canonical->owns($tenant, (string)$run['run_id'])) {
                     $run['canonical'] = true;
                     $status = $this->canonical->status($tenant, (string)$run['run_id']);
                     $run['steps'] = $status['steps'];
                     $run['state'] = $status['state'];
+                    $run['revision'] = $status['revision'];
+                    if ($run['state'] === 'completed') {
+                        try {
+                            $run['receipt_state'] = $this->receiptInspector->inspect($tenant->organizationId()->value(), (string)$run['run_id'])['status'];
+                        } catch (Throwable) { $run['receipt_state'] = 'unavailable'; }
+                    }
                     $run['recovery'] = null; // legacy recovery may never touch canonical Steps
                 } else {
                     $legacy = $this->goals->run($tenant, (string)$run['run_id']);
@@ -149,6 +167,7 @@ final readonly class GoalsWorkspaceController
             $this->twig->render('experience/federation/goals.html.twig', [
                 'shell' => $shell,
                 'goals' => $goals,
+                'focusedRun' => $focusedRun,
                 'metrics' => $metrics,
                 'goalTitles' => $goalTitles,
                 'capabilityLabels' => $capabilityLabels,
@@ -227,8 +246,15 @@ final readonly class GoalsWorkspaceController
 
         $mode = ExperienceMode::tryFrom((string) $request->request->get('mode', ''));
         if ($mode === null) return new Response('Unsupported Experience mode.', 422);
-        $this->experience->saveWorkspace($tenant, 'cos.goals', '', $mode, []);
-        return new RedirectResponse('/workspace/goals', 303);
+        $focus = (string)$request->request->get('run', '');
+        if ($focus !== '' && (!self::validRunReference($focus) || count($this->goals->listRuns($tenant, 1, $focus)) !== 1)) {
+            return new Response('Run not found.', 404);
+        }
+        try {
+            $state = $this->experience->workspace($tenant, 'cos.goals');
+            $this->experience->saveWorkspace($tenant, 'cos.goals', '', $mode, $state['expanded_sections']);
+        } catch (Throwable) { return new Response('Experience preferences unavailable.', 503); }
+        return new RedirectResponse('/workspace/goals' . ($focus !== '' ? '?run='.rawurlencode($focus) : ''), 303);
     }
 
     public function create(Request $request): Response
@@ -502,10 +528,15 @@ final readonly class GoalsWorkspaceController
         };
     }
 
+    private static function validRunReference(string $id): bool
+    {
+        return preg_match('/^[a-z0-9][a-z0-9_:-]{0,63}$/D', $id) === 1;
+    }
+
     private function manager(): ?TenantContext
     {
         $tenant = $this->tenants->current();
-        return $tenant !== null && $tenant->isManager() && $tenant->allows(TenantPermissions::MANAGE)
+        return $tenant !== null && $tenant->isManager() && $tenant->allows(TenantPermissions::ACCESS) && $tenant->allows(TenantPermissions::MANAGE)
             ? $tenant : null;
     }
 

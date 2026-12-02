@@ -54,7 +54,8 @@ final readonly class ProviderBackedShellNavigation
             $contributions[] = new NavigationContribution('unified', 'nav.workspace_home', '/workspace/unified', priority: 10, parentKey: 'workspaces');
             $contributions[] = new NavigationContribution('unified-actions', 'nav.actions', '/workspace/unified/actions', priority: 20, parentKey: 'workspaces');
             $contributions[] = new NavigationContribution('unified-property', 'nav.property_query', '/workspace/unified/property', priority: 30, parentKey: 'workspaces');
-            $contributions[] = new NavigationContribution('operations', 'nav.my_work', '/workspace/operations', 'OP', 1);
+            $contributions[] = new NavigationContribution('operations', 'nav.my_work', '/workspace/my-work', 'OP', 1);
+            $contributions[] = new NavigationContribution('operations-center', 'nav.operations', '/workspace/operations', priority: 10, parentKey: 'operations');
             $contributions[] = new NavigationContribution('goals', 'nav.goals', '/workspace/goals', 'GL', 3);
             $contributions[] = new NavigationContribution('ai-workspace', 'nav.ai', '/workspace/ai?view=workspace', 'AI', 5);
             $contributions[] = new NavigationContribution('capability-library', 'nav.capabilities', '/workspace/capabilities', 'CP', 6);

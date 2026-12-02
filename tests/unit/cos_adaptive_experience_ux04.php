@@ -93,6 +93,14 @@ if ($stored->selectedMode!==ExperienceMode::Result || $stored->expandedSections!
     || $stored->version!==7 || $stored->withSection('ux.trace',true)!==$stored) {
     throw new RuntimeException('Invalid persisted preference fallback or replay.');
 }
+foreach (['{"schema_version":"9.0.0","expanded_sections":["ux.trace"]}', 'not-json', 'null'] as $badState) {
+    $reset=ExperienceState::fromStored('unified.property','asset-1',[
+        'selected_mode'=>'expert','state_version'=>8,'state_json'=>$badState,
+    ]);
+    if ($reset->selectedMode!==ExperienceMode::Result || $reset->expandedSections!==[]) {
+        throw new RuntimeException('Unknown or corrupt UI schema did not safely reset.');
+    }
+}
 $updated=$stored->withSection('ux.trace',false)->withSection('ux.timeline',true);
 if ($updated->expandedSections!==['ux.explicit','ux.timeline'] || $updated->version!==9
     || $updated->workspaceKey!=='unified.property' || $updated->entityKey!=='asset-1') {

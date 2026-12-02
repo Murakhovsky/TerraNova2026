@@ -86,6 +86,12 @@ try {
   assert.deepEqual(serious.map(v => v.id), [], 'Operations has serious accessibility violations');
   findings.push({ case: 'operations_wcag', result: 'PASS' });
 
+  await visit(page, '/workspace/my-work', 200);
+  assert.equal(await page.locator('[data-cos-my-work]').count(),1);
+  assert.ok(await page.locator('a[href="/workspace/operations"]').count());
+  assert.ok(await page.locator('a[href*="source=approval"][href*="status=waiting_approval"]').count());
+  assert.equal(await page.locator('main form[method="post"]').count(),0);
+  findings.push({ case:'my_work_canonical_navigation_read_only',result:'PASS' });
   await visit(page, '/workspace/goals', 200);
   await visit(page, '/workspace/ai?view=workspace', 200);
   findings.push({ case: 'goals_and_ai_manual_read', result: 'PASS' });
@@ -146,14 +152,13 @@ try {
   await page.waitForFunction(() => !document.querySelector('.cos-shell').classList.contains('is-desktop-collapsed'));
   assert.equal(await desktopMenu.getAttribute('aria-expanded'), 'true');
   findings.push({ case: 'tabler_desktop_sidebar_collapse_keyboard', result: 'PASS' });
-  // Actual route coverage. Activity Center is a partial My Work projection; do
-  // not advertise a nonexistent /workspace/my-work destination.
+  // Exact route coverage: full My Work overview plus the separate Activity drawer.
   for (const appearance of ['light', 'dark']) {
     await page.setViewportSize({ width: 1440, height: 900 });
     await selectWorkspaceTheme(page, appearance);
     for (const width of [1440, 390]) {
       await page.setViewportSize({ width, height: 900 });
-      for (const [name, route] of [['home', '/workspace/unified'], ['goals', '/workspace/goals'], ['operations', '/workspace/operations']]) {
+      for (const [name, route] of [['home', '/workspace/unified'], ['my-work', '/workspace/my-work'], ['goals', '/workspace/goals'], ['operations', '/workspace/operations'], ['ai', '/workspace/ai?view=workspace']]) {
         await visit(page, route, 200);
         await page.waitForFunction(value => document.documentElement.dataset.cosTheme === value, appearance);
         const metrics = await workspaceVisualMetrics(page, appearance);
@@ -161,8 +166,7 @@ try {
         await page.screenshot({ path: output + '/' + screenshot });
         visualEvidence.push({ ...metrics, screenshot, result: 'PASS (automated metrics only)' });
       }
-      // Actual Activity Center drawer via the same existing Shell. It is not a
-      // full My Work destination. Capture without mutating any business data.
+      // Actual Activity Center drawer is still a bounded feed, not another My Work destination.
       await page.locator('[data-workspace-shell-target="activityButton"]').click();
       await page.locator('#cos-activity-center-panel').waitFor({ state: 'visible' });
       await page.locator('#cos-activity-center-frame [data-activity-center-meta]').waitFor({ state: 'attached' });
@@ -200,7 +204,7 @@ try {
     serviceWorkers: 'block' });
   const limited = await login(buyer, env.CUW_WAVE2_BUYER_EMAIL, env.CUW_WAVE2_BUYER_PASSWORD);
   await readOnly(buyer);
-  for (const route of ['/workspace/operations', '/workspace/ai?view=workspace', '/workspace/goals']) {
+  for (const route of ['/workspace/my-work', '/workspace/operations', '/workspace/ai?view=workspace', '/workspace/goals']) {
     await visit(limited, route, 403);
     if (route === '/workspace/goals') await limited.screenshot({path: output + '/tabler-goals-denied-390.png'});
   }
@@ -208,7 +212,7 @@ try {
   await visit(limited, '/workspace/navigation', 403);
   for (const q of ['', 'workspace-map', 'operations']) {
     await visit(limited, '/workspace/search?q='+q, 200);
-    assert.equal(await limited.locator('a[href="/workspace/navigation"],a[href="/workspace/operations"]').count(), 0,
+    assert.equal(await limited.locator('a[href="/workspace/navigation"],a[href="/workspace/operations"],a[href="/workspace/my-work"]').count(), 0,
       'Member palette exposed a managed destination');
   }
   findings.push({ case: 'member_navigation_and_palette_denial', result: 'PASS' });

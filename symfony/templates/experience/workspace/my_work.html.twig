@@ -1,0 +1,52 @@
+{% extends 'experience/workspace_shell.html.twig' %}
+{% block title %}My Work | COS{% endblock %}
+{% block workspace_content %}
+<section class="cos-page__stack" data-cos-my-work>
+    <twig:CosPageHeader eyebrow="COS / Workspace" title="Моя робота" subtitle="Робочий огляд організації: недавня активність, повідомлення та рішення, які очікують погодження. Це не персональний список усіх задач." />
+    <nav class="cos-card cos-uw__row" aria-label="Робочі розділи">
+        <twig:CosButton label="Operations" href="{{ path('cos_ux05_operations') }}" variant="ghost" />
+        <twig:CosButton label="Погодження / рішення" href="{{ path('cos_ux05_operations',{source:'approval',status:'waiting_approval'}) }}" variant="ghost" />
+        <twig:CosButton label="Goals" href="{{ path('cos_federation_goals_index') }}" variant="ghost" />
+        <twig:CosButton label="AI / Agents" href="{{ path('cos_web_ai_panel',{view:'workspace'}) }}" variant="ghost" />
+        {% if salesToday %}<twig:CosButton label="Today · Sales" href="/sales/today" variant="ghost" />{% endif %}
+        {% if salesInbox %}<twig:CosButton label="Inbox · Sales" href="/client-case/inbox" variant="ghost" />{% endif %}
+    </nav>
+    <section class="cos-card cos-page__stack" aria-labelledby="my-work-approvals">
+        <h2 id="my-work-approvals">Погодження та рішення</h2>
+        <p class="cos-card__copy">До 10 недавніх записів канонічної черги. Дозволені дії та підтвердження — лише в Operations. Запис у черзі не означає дозвіл вам погодити його.</p>
+        {% if not approvalsAvailable %}
+            <p role="alert">Джерело погоджень недоступне. Наявність рішень невідома.</p>
+        {% else %}
+            {% for item in approvals %}
+                <article class="cos-card" data-my-work-approval="{{ item.id }}">
+                    <p class="text-break"><strong>{{ item.title }}</strong> · {{ item.status.label() }}</p>
+                    <a href="{{ path('cos_ux05_operations',{operation:item.key}) }}">Переглянути рішення</a>
+                </article>
+            {% else %}
+                <twig:CosEmptyState title="Немає записів у поточному знімку" copy="Повну історію та інші статуси можна перевірити в Operations." />
+            {% endfor %}
+        {% endif %}
+    </section>
+    <div class="cos-section-grid">
+        {% for section in [{id:'activity',title:'Активність',items:activity,available:activityAvailable},{id:'notifications',title:'Повідомлення',items:notifications,available:notificationsAvailable}] %}
+            <section class="cos-card cos-page__stack" aria-labelledby="my-work-{{ section.id }}">
+                <h2 id="my-work-{{ section.id }}">{{ section.title }}</h2>
+                <p class="cos-card__copy">До 20 недавніх записів від доступних провайдерів. Статус запису не є доказом бізнес-результату.</p>
+                {% if not section.available %}
+                    <p role="alert">Джерело тимчасово недоступне. Стан невідомий.</p>
+                {% else %}
+                    {% for item in section.items %}
+                        <article class="cos-card">
+                            <p class="text-break"><strong>{{ item.label }}</strong> · {{ item.status }}</p>
+                            {% if item.at %}<time datetime="{{ item.at|date('c') }}">{{ item.at|date('Y-m-d H:i T') }}</time>{% endif %}
+                            {% if item.path %}<a class="d-block text-break" href="{{ item.path }}">Відкрити джерело</a>{% endif %}
+                        </article>
+                    {% else %}
+                        <twig:CosEmptyState title="Записів поки немає" copy="Це лише доступний поточний знімок, не повна історія." />
+                    {% endfor %}
+                {% endif %}
+            </section>
+        {% endfor %}
+    </div>
+</section>
+{% endblock %}

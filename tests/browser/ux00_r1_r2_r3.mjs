@@ -2,6 +2,7 @@ import { chromium } from 'playwright-core';
 import AxeBuilder from '@axe-core/playwright';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
+import { selectWorkspaceTheme, workspaceVisualMetrics } from './tabler_workspace_visual.mjs';
 
 // Isolated COS UX-00 acceptance. This test is deliberately NOT runnable against
 // an arbitrary URL or live tenant, because it performs real Property writes.
@@ -1117,6 +1118,16 @@ try {
       'R3-P: no single pending human approval record: ' + approvalResult);
     const approvalId=approvalParts[0];
     add('R3.plan_policy_pending_human_approval', {action_id:planActionId, approval_id:approvalId});
+    await page.goto(abs('/workspace/my-work'), {waitUntil:'domcontentloaded'});
+    const workApproval=page.locator('[data-my-work-approval="'+approvalId+'"]');
+    assert(await workApproval.count()===1,'G3 My Work lost the real pending approval');
+    assert(await workApproval.locator('form').count()===0,'My Work duplicated decision mutation');
+    const approvalLink=workApproval.locator('a');
+    assert(new URL(await approvalLink.getAttribute('href'),base).searchParams.get('operation')==='approval:'+approvalId,
+      'G3 My Work did not resolve the canonical approval reference');
+    await page.screenshot({path:evidenceDir+'/gate3-my-work-approval.png'});
+    add('G3.my_work_real_pending_approval',{approval_id:approvalId,action_id:planActionId});
+
 
     // Owner cannot self-approve. The database MUST remain pending.
     const ownerControl=await page.goto(abs('/cos/control-center#approval-' + approvalId),
@@ -1296,6 +1307,17 @@ try {
       const overflow=await page.evaluate(()=>Math.max(document.documentElement.scrollWidth,document.body.scrollWidth)-document.documentElement.clientWidth);
       assert(overflow<=2,'CUW-E mobile overflow for '+workspace+': '+overflow);
       await page.screenshot({path:evidenceDir+'/cuw-e-'+workspace.replace('.','-')+'-mobile.png',animations:'disabled'});
+      for(const theme of ['dark','light']){
+        await page.setViewportSize({width:1440,height:1000});
+        await selectWorkspaceTheme(page,theme);
+        for(const width of [1440,390]){
+          await page.setViewportSize({width,height:900});
+          const visual=await workspaceVisualMetrics(page,theme);
+          const screenshot='g3-'+workspace.replace('.','-')+'-'+theme+'-'+width+'.png';
+          await page.screenshot({path:evidenceDir+'/'+screenshot,animations:'disabled'});
+          add('G3.domain_visual.'+workspace+'.'+theme+'.'+width,{...visual,screenshot});
+        }
+      }
       await page.setViewportSize({width:1440,height:1000});
       const unavailable=type+':'+(type==='finance.budget'?'finb-'+'f'.repeat(24):type==='marketing.campaign'?'mkt-'+'f'.repeat(24):'f'.repeat(32));
       const forbidden=await page.goto(abs('/workspace/unified/business/'+workspace+'?q='+encodeURIComponent(query)+'&selected='+encodeURIComponent(unavailable)),{waitUntil:'domcontentloaded'});

@@ -52,7 +52,8 @@ final readonly class CoreCommandCatalog
         }
         if ($this->canOpenOperations($context)) {
             $commands[] = new ShellCommandItem('core.unified', 'nav.workspaces', '/workspace/unified', 'navigation', 'Workspace');
-            $commands[] = new ShellCommandItem('core.operations', 'nav.my_work', '/workspace/operations', 'navigation', 'nav.operations');
+            $commands[] = new ShellCommandItem('core.operations', 'nav.operations', '/workspace/operations', 'navigation', 'Workspace');
+            $commands[] = new ShellCommandItem('core.my-work', 'nav.my_work', '/workspace/my-work', 'navigation', 'Workspace');
         }
 
 

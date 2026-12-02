@@ -36,11 +36,16 @@ final readonly class ExperienceState
     public static function fromStored(string $workspaceKey, string $entityKey, array $row): self
     {
         $state = json_decode((string) ($row['state_json'] ?? ''), true);
-        $expanded = is_array($state['expanded_sections'] ?? null) ? $state['expanded_sections'] : [];
+        // Missing schema_version is the existing legacy v1 form. Unknown or
+        // malformed schemas are not interpreted as current UI state.
+        $schema = is_array($state) && !array_is_list($state)
+            ? (array_key_exists('schema_version', $state) ? $state['schema_version'] : self::SCHEMA_VERSION) : null;
+        $compatible = $schema === self::SCHEMA_VERSION;
+        $expanded = $compatible && is_array($state['expanded_sections'] ?? null) ? $state['expanded_sections'] : [];
         $expanded = array_slice(array_values(array_unique(array_filter($expanded,
             static fn ($id): bool => is_string($id) && preg_match('/^[a-z][a-z0-9_.-]{0,189}$/D', $id) === 1))), 0, 64);
         return new self($workspaceKey, $entityKey,
-            ExperienceMode::tryFrom((string) ($row['selected_mode'] ?? '')) ?? ExperienceMode::Result,
+            $compatible ? (ExperienceMode::tryFrom((string) ($row['selected_mode'] ?? '')) ?? ExperienceMode::Result) : ExperienceMode::Result,
             $expanded, max(1, (int) ($row['state_version'] ?? 1)));
     }
 
