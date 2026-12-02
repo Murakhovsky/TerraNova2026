@@ -25,7 +25,7 @@
     {% elseif section == 'batch' %}
         {% if notice == 'proposed' and batch.plan_id is not empty and batch.goal_id is not empty %}<p class="alert alert-info" role="status">Goal/Plan запропоновано. Потрібні незалежні схвалення Plan та Action.</p>{% endif %}
         <section class="cos-panel" data-pm-csv-batch="{{ batch.batch_id }}" data-pm-csv-state="{{ batch.state }}" data-pm-csv-digest="{{ batch.digest }}" data-pm-csv-rows-digest="{{ batch.rows_digest }}">
-            <h2>Пакет {{ batch.batch_id }}</h2>
+            <h2 class="text-break">Пакет {{ batch.batch_id }}</h2>
             <p>Статус: <strong>{{ batch.state }}</strong></p>
             <p>SHA-256 джерела: <code class="text-break">{{ batch.digest }}</code></p>
             <p>SHA-256 рядків: <code class="text-break">{{ batch.rows_digest }}</code></p>
@@ -38,7 +38,7 @@
         <section class="cos-panel">
             <h2>Результати Preview</h2>
             <p>Показані перші 100 рядків, повні результати доступні через <code class="text-break">product_management.import.batch.get</code>.</p>
-            <div class="table-responsive"><table class="table">
+            <div class="table-responsive" role="region" aria-label="Результати CSV Preview" tabindex="0"><table class="table">
                 <thead><tr><th>№</th><th>SKU</th><th>Статус</th><th>Причина</th><th>Product ID</th></tr></thead>
                 <tbody>{% for row in batch.rows|slice(0,100) %}
                     <tr data-pm-csv-sku="{{ row.sku }}" data-pm-csv-row-status="{{ row.status }}"><td>{{ row.row_no }}</td><td>{{ row.sku }}</td><td>{{ row.status }}</td>

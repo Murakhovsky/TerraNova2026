@@ -464,6 +464,8 @@ try {
     movement_id:movementId,source_ref:source,before,after,replay:'same movement and balance',changed_replay:422,csrf:403,forged_url:'no receipt'},
     csv:{batch_id:csvBatch,digest:csvDigest,rows_digest:rowsDigest,state:'staged',catalog_writes:0,replay:'same batch',changed_replay:422,csrf:403,apply:'NOT_TESTED'},
     access:roles,shopify:{status:'BLOCKED',reason:'Live connection, scope and external readback unverified'},manual_acceptance:'NOT_TESTED'};
+  await writeFile(dir+'/g2-journey-progress.json',JSON.stringify({...sourceProvenance,...g2Evidence,
+    remaining:['visual','Sales/Property regression']},null,2)+'\n');
   const assertMobileFit = async (label) => {
     const dimensions = await page.evaluate(() => ({
       viewport: window.innerWidth, document: document.documentElement.scrollWidth,
@@ -491,7 +493,9 @@ try {
   for (const [label, route] of [
     ['dashboard', '/product-management/dashboard?tab=stock&risk=all&location='+location],
     ['stock', '/product-management/stock?location='+location],
-    ['pricing', path+query+'&tier_history_min=10']
+    ['pricing', path+query+'&tier_history_min=10'],
+    ['product-attributes', path+'/attributes'],
+    ['csv-batch',batchPath]
   ]) {
     await go(route);
     await page.screenshot({path:dir+'/'+label+'-mobile-320.png',fullPage:true});
