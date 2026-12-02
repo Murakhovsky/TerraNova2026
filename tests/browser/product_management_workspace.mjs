@@ -1,5 +1,6 @@
 import { chromium } from 'playwright-core';
-import { mkdir } from 'node:fs/promises';
+import { mkdir, writeFile, readFile } from 'node:fs/promises';
+import { selectWorkspaceTheme, workspaceVisualMetrics } from './tabler_workspace_visual.mjs';
 import { randomBytes } from 'node:crypto';
 
 const base = process.env.PM_E2E_BASE_URL;
@@ -323,6 +324,37 @@ try {
     await page.screenshot({path:dir+'/'+label+'-mobile-320.png',fullPage:true});
     await assertMobileFit('Product '+label+' 320px');
   }
+  // Product rows created by this same disposable fixture are used for visual
+  // checks; not synthetic templates, not real production writes.
+  const visualEvidence = [];
+  await page.setViewportSize({width:1440,height:900});
+  for (const appearance of ['light','dark']) {
+    await page.setViewportSize({width:1440,height:900});
+    await selectWorkspaceTheme(page, appearance);
+    for (const width of [1440,390]) {
+      await page.setViewportSize({width,height:900});
+      for (const [label,route] of [
+        ['dashboard', '/product-management/dashboard?tab=stock&risk=all&location='+location],
+        ['collection','/product-management?q='+p.sku],
+        ['detail-editor',path],
+        ['empty','/product-management?q=QA-NOT-FOUND-'+tag],
+      ]) {
+        await go(route);
+        await page.waitForFunction(value=>document.documentElement.dataset.cosTheme===value,appearance);
+        const metrics = await workspaceVisualMetrics(page, appearance);
+        if(label==='detail-editor') check(await page.locator('form[action="'+path+'/update"]').count()===1,'Native editor missing');
+        if(label==='empty') check((await page.locator('main').innerText()).includes('Нічого не знайдено'),'Product empty state missing');
+        const screenshot='tabler-'+label+'-'+appearance+'-'+width+'.png';
+        await page.screenshot({path:dir+'/'+screenshot});
+        visualEvidence.push({...metrics,screenshot,result:'PASS (automated metrics only)'});
+      }
+    }
+  }
+  const event = process.env.GITHUB_EVENT_PATH ? JSON.parse(await readFile(process.env.GITHUB_EVENT_PATH,'utf8')) : {};
+  await writeFile(dir+'/tabler-visual.json',JSON.stringify({reference:'tabler/core@1.7.5',
+    source_commit_sha:event.pull_request?.head?.sha || process.env.GITHUB_SHA || null,
+    tested_checkout_sha:process.env.GITHUB_SHA || null,run_id:process.env.GITHUB_RUN_ID || null,
+    evidence:visualEvidence,manual_acceptance:'NOT_TESTED'},null,2)+'\n');
   console.log('Product Management authenticated browser journey PASS (approval proposal only; worker admission separately tested).');
 } catch(e) {
   await page.screenshot({path:dir+'/failure.png',fullPage:true}).catch(()=>{});

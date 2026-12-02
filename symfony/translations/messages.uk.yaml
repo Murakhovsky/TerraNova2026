@@ -3,6 +3,7 @@
 "shell.primary_navigation": "Основна навігація"
 "shell.utility_navigation": "Службова навігація"
 "shell.open_navigation": "Відкрити навігацію"
+"shell.toggle_navigation": "Перемкнути навігацію"
 "shell.search_workspace": "Пошук у робочому просторі"
 "shell.realtime_connection_state": "Стан з’єднання в реальному часі"
 "shell.open_ai_assistant": "Відкрити AI-асистента"

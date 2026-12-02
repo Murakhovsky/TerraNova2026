@@ -1,8 +1,11 @@
 {% extends 'base.html.twig' %}
 
 {% block body %}
+{# Explicit portal contracts retain their baseline even if they reuse Shell markup. #}
+{% set workspaceVisual = app.request.attributes.get('_route') not in ['cos_web_account_access', 'cos_web_cabinet', 'cos_web_cabinet_submission_retired'] %}
 <div
     class="cos-shell"
+    {% if workspaceVisual %}data-cos-visual="tabler"{% endif %}
     data-controller="workspace-shell"
     data-workspace-shell-search-url-value="{{ path('cos_web_global_search') }}"
     data-workspace-shell-activity-url-value="{{ path('cos_web_activity_center') }}"
@@ -25,6 +28,8 @@
             <button type="button" class="cos-shell__nav-close" aria-label="{{ 'nav.close'|trans }}" data-action="click->workspace-shell#closeSidebar">×</button>
         </div>
 
+        {# Semantic presentation only: the existing provider owns destinations and visibility. #}
+        {% set navIcons = {'home': 'activity', 'cos': 'settings', 'workspaces': 'document', 'operations': 'activity', 'goals': 'sales', 'ai-workspace': 'ai', 'capability-library': 'document', 'workspace-map': 'menu', 'analytics': 'sales', 'administration': 'settings', 'sales': 'sales', 'finance': 'finance', 'cabinet': 'client', 'access': 'settings'} %}
         <nav class="cos-shell__nav" aria-label="{{ 'shell.primary_navigation'|trans }}">
             {% set current = app.request.pathInfo %}
             {% for item in shell.primaryNavigation %}
@@ -36,7 +41,7 @@
                 {% if item.children is not empty %}
                     <details class="cos-shell__nav-group cos-shell__nav-disclosure"{% if activeGroup %} open{% endif %}>
                         <summary class="cos-shell__nav-item{% if activeGroup %} is-active{% endif %}">
-                            <span class="cos-shell__nav-glyph" aria-hidden="true">{{ item.glyph }}</span>
+                            <span class="cos-shell__nav-glyph" aria-hidden="true">{% if workspaceVisual and navIcons[item.key] is defined %}<twig:CosIcon :name="navIcons[item.key]" size="1.25em" />{% else %}{{ item.glyph }}{% endif %}</span>
                             <span class="cos-shell__nav-label">{{ item.label|trans }}</span>
                             <span class="cos-shell__nav-chevron" aria-hidden="true">⌄</span>
                         </summary>
@@ -56,7 +61,7 @@
                     </details>
                 {% else %}
                     <a class="cos-shell__nav-item{% if activeGroup %} is-active{% endif %}" href="{{ item.path }}"{% if currentRoot %} aria-current="page"{% endif %}>
-                        <span class="cos-shell__nav-glyph" aria-hidden="true">{{ item.glyph }}</span>
+                        <span class="cos-shell__nav-glyph" aria-hidden="true">{% if workspaceVisual and navIcons[item.key] is defined %}<twig:CosIcon :name="navIcons[item.key]" size="1.25em" />{% else %}{{ item.glyph }}{% endif %}</span>
                         <span class="cos-shell__nav-label">{{ item.label|trans }}</span>
                     </a>
                 {% endif %}
@@ -70,7 +75,7 @@
                         class="cos-shell__nav-item{% if item.active %} is-active{% endif %}"
                         href="{{ item.path }}"
                     >
-                        <span class="cos-shell__nav-glyph" aria-hidden="true">{{ item.glyph }}</span>
+                        <span class="cos-shell__nav-glyph" aria-hidden="true">{% if workspaceVisual and navIcons[item.key] is defined %}<twig:CosIcon :name="navIcons[item.key]" size="1.25em" />{% else %}{{ item.glyph }}{% endif %}</span>
                         <span>{{ item.label|trans }}</span>
                     </a>
                 {% endfor %}
@@ -96,7 +101,7 @@
                     type="button"
                     aria-controls="cos-workspace-navigation"
                     aria-expanded="false"
-                    aria-label="{{ 'shell.open_navigation'|trans }}"
+                    aria-label="{{ 'shell.toggle_navigation'|trans }}"
                     data-workspace-shell-target="menuButton"
                     data-action="click->workspace-shell#toggleSidebar"
                 ><twig:CosIcon name="menu" size="1.2em" /></button>
@@ -127,6 +132,7 @@
                     aria-label="{{ 'shell.search_workspace'|trans }}"
                     data-action="click->workspace-shell#openPalette"
                 >
+                    {% if workspaceVisual %}<twig:CosIcon name="search" size="1.25em" />{% endif %}
                     <span>{{ 'shell.search_workspace'|trans }}</span>
                     <kbd>⌘K</kbd>
                 </button>

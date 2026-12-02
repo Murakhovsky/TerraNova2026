@@ -26,6 +26,7 @@
 @import './quality.css';
 
 @import './navigation.css';
+@import './workspace-visual.css';
 
 :root {
   font-family: var(--cos-font-sans);

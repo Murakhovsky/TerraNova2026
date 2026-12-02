@@ -31,10 +31,15 @@ export default class extends Controller {
         this.searchTimer = null;
         this.activeResultIndex = -1;
         document.addEventListener('keydown', this.boundKeydown);
+        this.desktopViewport = window.matchMedia('(min-width: 651px)');
+        this.boundViewportChange = this.syncSidebarViewport.bind(this);
+        this.desktopViewport.addEventListener('change', this.boundViewportChange);
+        this.syncSidebarViewport();
     }
 
     disconnect() {
         document.removeEventListener('keydown', this.boundKeydown);
+        this.desktopViewport?.removeEventListener('change', this.boundViewportChange);
 
         if (this.searchTimer !== null) {
             window.clearTimeout(this.searchTimer);
@@ -47,7 +52,22 @@ export default class extends Controller {
         }
     }
 
+    syncSidebarViewport() {
+        this.sidebarTarget.classList.remove('is-mobile-open');
+        this.sidebarReturnFocus = null;
+        if (this.hasMenuButtonTarget) {
+            const expanded = this.desktopViewport.matches && !this.element.classList.contains('is-desktop-collapsed');
+            this.menuButtonTarget.setAttribute('aria-expanded', String(expanded));
+        }
+        if (this.hasMobileMenuButtonTarget) this.mobileMenuButtonTarget.setAttribute('aria-expanded', 'false');
+    }
+
     toggleSidebar() {
+        if (this.desktopViewport.matches) {
+            const collapsed = this.element.classList.toggle('is-desktop-collapsed');
+            if (this.hasMenuButtonTarget) this.menuButtonTarget.setAttribute('aria-expanded', String(!collapsed));
+            return;
+        }
         const open = !this.sidebarTarget.classList.contains('is-mobile-open');
         this.setSidebarOpen(open);
     }
@@ -61,6 +81,7 @@ export default class extends Controller {
     }
 
     setSidebarOpen(open) {
+        if (this.desktopViewport?.matches) return;
         const wasOpen = this.sidebarTarget.classList.contains('is-mobile-open');
         if (open && !wasOpen) this.sidebarReturnFocus = document.activeElement;
         this.sidebarTarget.classList.toggle('is-mobile-open', open);

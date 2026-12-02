@@ -61,6 +61,8 @@ export default class extends Controller {
 
         if (this.preferenceValue) {
             root.dataset.cosTheme = this.normalizeTheme(this.themeValue);
+            // Tabler production visual must not inherit an Origin/Glass lab visit via Turbo.
+            delete root.dataset.cosStyleLab;
             if (this.hasThemeSelectTarget) this.themeSelectTarget.value = root.dataset.cosTheme;
             return;
         }

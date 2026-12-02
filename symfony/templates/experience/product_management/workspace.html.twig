@@ -10,11 +10,11 @@
         </div>
     </header>
     <nav class="cos-toolbar" aria-label="Product Management">
-        <a class="btn btn-outline-secondary" href="/product-management/dashboard">Dashboard</a>
-        <a class="btn btn-outline-secondary" href="/product-management">Каталог</a>
-        <a class="btn btn-outline-secondary" href="/product-management/categories">Категорії</a>
-        <a class="btn btn-outline-secondary" href="/product-management/price-lists">Прайс-листи</a>
-        <a class="btn btn-outline-secondary" href="/product-management/attributes">Атрибути</a>
+        <a class="btn btn-outline-secondary{% if app.request.pathInfo == '/product-management/dashboard' %} active{% endif %}" href="/product-management/dashboard"{% if app.request.pathInfo == '/product-management/dashboard' %} aria-current="page"{% endif %}>Dashboard</a>
+        <a class="btn btn-outline-secondary{% if app.request.pathInfo == '/product-management' %} active{% endif %}" href="/product-management"{% if app.request.pathInfo == '/product-management' %} aria-current="page"{% endif %}>Каталог</a>
+        <a class="btn btn-outline-secondary{% if app.request.pathInfo == '/product-management/categories' %} active{% endif %}" href="/product-management/categories"{% if app.request.pathInfo == '/product-management/categories' %} aria-current="page"{% endif %}>Категорії</a>
+        <a class="btn btn-outline-secondary{% if app.request.pathInfo == '/product-management/price-lists' %} active{% endif %}" href="/product-management/price-lists"{% if app.request.pathInfo == '/product-management/price-lists' %} aria-current="page"{% endif %}>Прайс-листи</a>
+        <a class="btn btn-outline-secondary{% if app.request.pathInfo == '/product-management/attributes' %} active{% endif %}" href="/product-management/attributes"{% if app.request.pathInfo == '/product-management/attributes' %} aria-current="page"{% endif %}>Атрибути</a>
     </nav>
     {% if notice == 'created' or notice == 'updated' %}
         <p role="status" class="alert alert-success">Операцію збережено. Дані повторно прочитані з Domain.</p>

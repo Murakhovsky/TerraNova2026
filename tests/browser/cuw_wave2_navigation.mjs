@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright-core';
 import AxeBuilder from '@axe-core/playwright';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync, readFileSync } from 'node:fs';
+import { selectWorkspaceTheme, workspaceVisualMetrics } from './tabler_workspace_visual.mjs';
 
 const env = process.env;
 assert.equal(env.CUW_WAVE2_FIXTURE_SAFE, '1', 'Only disposable CI fixtures are supported');
@@ -14,6 +15,7 @@ const url = path => new URL(path, env.CUW_WAVE2_BASE_URL).href;
 const browser = await chromium.launch({ headless: true,
   ...(env.CHROME_PATH ? { executablePath: env.CHROME_PATH } : {}) });
 const findings = [];
+const visualEvidence = [];
 const login = async (context, email, password) => {
   const page = await context.newPage();
   for (let attempt = 0; attempt < 2; attempt++) {
@@ -133,6 +135,48 @@ try {
   await page.waitForFunction(() => document.documentElement.dataset.cosTheme === 'dark');
   await theme.selectOption('light');
   findings.push({ case: 'workspace_theme_light_dark_system', result: 'PASS' });
+  // Desktop sidebar collapse is the existing Shell controller, not a second menu.
+  await page.waitForFunction(() => document.querySelector('.cos-shell__menu').getAttribute('aria-expanded') === 'true');
+  const desktopMenu = page.locator('.cos-shell__menu');
+  await desktopMenu.click();
+  await page.waitForFunction(() => document.querySelector('.cos-shell').classList.contains('is-desktop-collapsed'));
+  assert.equal(await desktopMenu.getAttribute('aria-expanded'), 'false');
+  assert.equal(await page.locator('.cos-shell__sidebar').evaluate(el => getComputedStyle(el).visibility), 'hidden');
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => !document.querySelector('.cos-shell').classList.contains('is-desktop-collapsed'));
+  assert.equal(await desktopMenu.getAttribute('aria-expanded'), 'true');
+  findings.push({ case: 'tabler_desktop_sidebar_collapse_keyboard', result: 'PASS' });
+  // Actual route coverage. Activity Center is a partial My Work projection; do
+  // not advertise a nonexistent /workspace/my-work destination.
+  for (const appearance of ['light', 'dark']) {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await selectWorkspaceTheme(page, appearance);
+    for (const width of [1440, 390]) {
+      await page.setViewportSize({ width, height: 900 });
+      for (const [name, route] of [['home', '/workspace/unified'], ['goals', '/workspace/goals'], ['operations', '/workspace/operations']]) {
+        await visit(page, route, 200);
+        await page.waitForFunction(value => document.documentElement.dataset.cosTheme === value, appearance);
+        const metrics = await workspaceVisualMetrics(page, appearance);
+        const screenshot = 'tabler-'+name+'-'+appearance+'-'+width+'.png';
+        await page.screenshot({ path: output + '/' + screenshot });
+        visualEvidence.push({ ...metrics, screenshot, result: 'PASS (automated metrics only)' });
+      }
+      // Actual Activity Center drawer via the same existing Shell. It is not a
+      // full My Work destination. Capture without mutating any business data.
+      await page.locator('[data-workspace-shell-target="activityButton"]').click();
+      await page.locator('#cos-activity-center-panel').waitFor({ state: 'visible' });
+      await page.locator('#cos-activity-center-frame [data-activity-center-meta]').waitFor({ state: 'attached' });
+      const screenshot = 'tabler-activity-center-'+appearance+'-'+width+'.png';
+      await page.screenshot({ path: output + '/' + screenshot });
+      visualEvidence.push({ route: '/workspace/activity-center', theme: appearance, viewport: width, screenshot, result: 'OBSERVED (partial My Work)' });
+      await page.keyboard.press('Escape');
+      await page.locator('#cos-activity-center-panel').waitFor({ state: 'hidden' });
+    }
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await selectWorkspaceTheme(page, 'light');
+  findings.push({ case: 'tabler_real_home_goals_operations_visual_metrics', result: 'PASS' });
+
   for (const locale of ['en', 'uk']) {
     const actual = page.locator('#cos-shell-locale');
     if (await actual.inputValue() !== locale) {
@@ -158,6 +202,7 @@ try {
   await readOnly(buyer);
   for (const route of ['/workspace/operations', '/workspace/ai?view=workspace', '/workspace/goals']) {
     await visit(limited, route, 403);
+    if (route === '/workspace/goals') await limited.screenshot({path: output + '/tabler-goals-denied-390.png'});
   }
   findings.push({ case: 'non_manager_three_context_denials', result: 'PASS' });
   await visit(limited, '/workspace/navigation', 403);
@@ -176,12 +221,19 @@ try {
     await publicPage.setViewportSize({ width, height: 900 });
     await visit(publicPage, '/sitemap', 200);
     assert.equal(await publicPage.locator('main a[href^="/workspace"],main a[href^="/admin"]').count(), 0);
+    assert.equal(await publicPage.locator('[data-cos-visual="tabler"]').count(), 0, 'Workspace skin leaked into Public');
     await publicPage.screenshot({ path: output + '/public-sitemap-'+width+'.png', fullPage: true });
     findings.push({ case: 'public_navigation_'+width, result: 'PASS' });
   }
   await visitor.close();
 } finally {
   writeFileSync(output + '/checks.json', JSON.stringify(findings, null, 2) + '\n');
+  const event = env.GITHUB_EVENT_PATH ? JSON.parse(readFileSync(env.GITHUB_EVENT_PATH,'utf8')) : {};
+  writeFileSync(output + '/tabler-visual.json', JSON.stringify({
+    source_commit_sha: event.pull_request?.head?.sha || env.GITHUB_SHA || null,
+    tested_checkout_sha: env.GITHUB_SHA || null, reference: 'tabler/core@1.7.5',
+    run_id: env.GITHUB_RUN_ID || null, evidence: visualEvidence, manual_acceptance: 'NOT_TESTED'
+  }, null, 2) + '\n');
   await browser.close();
 }
 console.log('CUW Wave 2 Unified/Operations/Goals/AI 390px manager/member browser acceptance PASS');

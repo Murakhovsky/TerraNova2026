@@ -4,6 +4,7 @@ import { access, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { constants as fsConstants } from 'node:fs';
 import { resolve } from 'node:path';
 import pngjs from 'pngjs';
+import { selectWorkspaceTheme, workspaceVisualMetrics } from './tabler_workspace_visual.mjs';
 
 const { PNG } = pngjs;
 
@@ -77,6 +78,7 @@ const browser = await chromium.launch({ headless: true, executablePath });
 const failures = [];
 let evidenceProvenance = null;
 let evidenceFiles = [];
+const tablerEvidence = [];
 
 try {
   const authContext = await browser.newContext({
@@ -263,6 +265,21 @@ try {
         accessibility: `${profile.name}-${target.name}.axe.json`,
       });
 
+      if (['sales-leads','sales-deal'].includes(target.name)) {
+        try {
+          const lightMetrics = await workspaceVisualMetrics(page,'light');
+          tablerEvidence.push({...lightMetrics,screenshot:profile.name+'-'+target.name+'.png'});
+          await selectWorkspaceTheme(page,'dark');
+          const darkMetrics = await workspaceVisualMetrics(page,'dark');
+          const name = profile.name+'-'+target.name+'-dark';
+          const darkAxe = await new AxeBuilder({ page }).withTags(wcagTags).analyze();
+          await writeFile(resolve(outputDir,name+'.axe.json'), JSON.stringify(darkAxe,null,2));
+          if(darkAxe.violations.length) failures.push(name+' accessibility: '+darkAxe.violations.map(v=>v.id+' '+v.nodes.flatMap(n=>n.target).slice(0,6).join(', ')).join('; '));
+          const darkScreenshot=await page.screenshot({path:resolve(outputDir,name+'.png')});
+          assertVisual(darkScreenshot,name);
+          tablerEvidence.push({...darkMetrics,screenshot:name+'.png',accessibility:name+'.axe.json'});
+        } catch(error) { failures.push(profile.name+'/'+target.name+' Tabler visual checks: '+error.message); }
+      }
       await page.close();
     }
 
@@ -300,6 +317,8 @@ try {
       suite: 'COS Experience V1 Golden Eight browser QA',
       evidence_provenance: evidenceProvenance,
       evidence_files: evidenceFiles,
+      tabler_visual_evidence: tablerEvidence,
+      manual_visual_acceptance: 'NOT_TESTED',
       profiles: profiles.map((profile) => profile.name),
       pages: targets.map((target) => ({
         name: target.name,

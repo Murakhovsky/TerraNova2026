@@ -3,6 +3,7 @@
 "shell.primary_navigation": "Primary navigation"
 "shell.utility_navigation": "Utility navigation"
 "shell.open_navigation": "Open navigation"
+"shell.toggle_navigation": "Toggle navigation"
 "shell.search_workspace": "Search workspace"
 "shell.realtime_connection_state": "Realtime connection state"
 "shell.open_ai_assistant": "Open AI assistant"
