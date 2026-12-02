@@ -10,6 +10,7 @@
 <section class="cos-card cos-page__stack" data-r6-commercial-journey data-r6-campaign="{{ c.id }}" data-r6-scope="{{ r6ScopeAvailable ? 'valid' : 'unavailable' }}" aria-labelledby="r6-title">
     <h3 id="r6-title">{{ 'r6.title'|trans({}, 'cuw_r6') }}</h3>
     <p class="cos-card__copy">{{ 'r6.intro'|trans({}, 'cuw_r6') }}</p>
+    <p data-r6-external-boundary="BLOCKED"><strong>Shopify / Hermes / Meta — BLOCKED.</strong> {{ 'r6.meta_blocked'|trans({}, 'cuw_r6') }}</p>
     <p class="text-break">{{ 'r6.scope'|trans({}, 'cuw_r6') }} <code>{{ c.id }}</code> · r{{ c.revision }}{% if selectedPaidPlan %} · <code>{{ selectedPaidPlan.id }}</code>{% endif %}.</p>
     <details data-r6-disclosure{% if matchedProduct or r6Budget or r6Order or r6BudgetUnavailable or r6OrderUnavailable or not r6ScopeAvailable %} open{% endif %}>
     <summary>{{ 'r6.disclosure'|trans({}, 'cuw_r6') }}</summary>

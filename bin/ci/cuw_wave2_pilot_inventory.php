@@ -122,7 +122,12 @@ final class CuwWave2PilotInventory
                         'sales' => 'Sales',
                         'finance' => 'Finance',
                     ][$domain].'/module.php';
-                    $manifest = require $manifestPath;
+                    // A manifest is executable PHP and may declare its own $id,
+                    // $domain or $capability. Keep its variables out of this
+                    // iteration; otherwise the evidence identity can be corrupt.
+                    $manifest = (static function (string $file): array {
+                        return require $file;
+                    })($manifestPath);
                     $manifests[$domain] = $manifest['contributions']['capabilities'] ?? [];
                 }
                 $declared = in_array($capability, $manifests[$domain], true);
@@ -141,6 +146,17 @@ final class CuwWave2PilotInventory
                 'operator_gate' => $config['gate'],
             ];
         }
+        if (array_column($stages, 'step') !== array_keys(self::R6)) {
+            throw new LogicException('R6 inventory step identities differ from source.');
+        }
+        $projectionPaths = [
+            'symfony/src/Web/Marketing/MarketingPageController.php',
+            'symfony/templates/experience/marketing/commercial_journey.html.twig',
+            'tests/browser/ux00_r1_r2_r3.mjs',
+        ];
+        $projectionPresent = count(array_filter($projectionPaths,
+            static fn (string $file): bool => is_file($root.'/'.$file))) === count($projectionPaths);
+        if (!$projectionPresent) $missing[] = 'native_journey_projection';
         return [
             'schema' => 'cos.cuw.r6_static_inventory.v1',
             'candidate_sha' => $candidateSha,
@@ -148,6 +164,12 @@ final class CuwWave2PilotInventory
             'status' => $missing === [] ? 'STATIC_CONTRACTS_PRESENT_LIVE_UNVERIFIED' : 'MISSING_CODE_CONTRACTS',
             'missing_code_contracts' => $missing,
             'stages' => $stages,
+            'native_journey_projection' => [
+                'contract_present' => $projectionPresent,
+                'source_paths' => $projectionPaths,
+                'expected_runtime_artifact' => 'ux00-r1-r2-r3-evidence/r6-commercial-journey.json',
+                'runtime_evidence' => 'NOT_PROVIDED',
+            ],
             'ac_cases' => array_map(
                 static fn (int $n): array => [
                     'id' => sprintf('AC-%02d', $n),
