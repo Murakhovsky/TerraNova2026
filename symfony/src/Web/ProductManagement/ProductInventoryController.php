@@ -112,6 +112,10 @@ final readonly class ProductInventoryController
                 'Cache-Control'=>'no-store, private',
                 'X-Robots-Tag'=>'noindex, nofollow',
             ]);
+        }catch(DomainException|\InvalidArgumentException){
+            // Known native rejection (unknown/foreign selection, invalid
+            // filter or unavailable binding). Never disclose the tenant data.
+            return new Response('Native stock selection is not available in this tenant.',422);
         }catch(Throwable $e){
             error_log('product_management.stock_workspace.unavailable '.$e::class);
             return new Response('Native stock information unavailable. No external stock fallback.',503);

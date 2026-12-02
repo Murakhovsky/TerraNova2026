@@ -394,13 +394,33 @@ try {
   check(await page.locator('[data-pm-movement-receipt]').count()===0,'Forged URL produced a verified receipt');
   await go(stockPath);
   check(await page.locator('[data-pm-ledger-movement="'+movementId+'"]').isVisible(),'Fresh navigation lost persisted movement');
+  const eventMetadata=process.env.GITHUB_EVENT_PATH?JSON.parse(await readFile(process.env.GITHUB_EVENT_PATH,'utf8')):{};
+  const sourceProvenance={source_commit_sha:eventMetadata.pull_request?.head?.sha||process.env.GITHUB_SHA||null,
+    tested_checkout_sha:process.env.GITHUB_SHA||null,run_id:process.env.GITHUB_RUN_ID||null};
+  await writeFile(dir+'/g2-journey-progress.json',JSON.stringify({...sourceProvenance,
+    native:{product_id:p.productId,variant_id:p.variant,location_id:location,movement_id:movementId,source_ref:source,before,after,
+      receipt:'verified',replay:'same movement and balance',changed_replay:422,csrf:403,forged_url:'no receipt'},
+    csv:{batch_id:csvBatch,digest:csvDigest,rows_digest:rowsDigest,state:'staged',catalog_writes:0,replay:'same batch',changed_replay:422,csrf:403},
+    remaining:['foreign tenant and buyer','visual','Sales/Property regression'],manual_acceptance:'NOT_TESTED'},null,2)+'\n');
   const loginAs=async(client,account)=>{
     const other=await client.newPage();
-    await other.goto(url('/auth/login'));
-    await other.locator('input[name=email]').fill(account);
-    await other.locator('input[name=password]').fill(password);
-    await Promise.all([other.waitForURL(u=>!u.pathname.startsWith('/auth/login')),other.locator('button[type=submit]').click()]);
-    return other;
+    for(let attempt=0;attempt<2;attempt++){
+      await other.goto(url('/auth/login'));
+      await other.locator('input[name=email]').fill(account);
+      await other.locator('input[name=password]').fill(password);
+      const pending=other.waitForResponse(r=>new URL(r.url()).pathname==='/auth/login'&&r.request().method()==='POST');
+      await other.locator('button[type=submit]').click();
+      const response=await pending;
+      if([302,303].includes(response.status())){
+        await other.waitForURL(u=>!u.pathname.startsWith('/auth/login'));
+        return other;
+      }
+      check(response.status()===429,'Disposable role fixture login rejected: HTTP '+response.status());
+      const retry=Number(response.headers()['retry-after']);
+      check(Number.isInteger(retry)&&retry>=1&&retry<=180,'Invalid login rate-limit retry');
+      await new Promise(resolve=>setTimeout(resolve,(retry+1)*1000));
+    }
+    throw new Error('Disposable role fixture login remained rate-limited');
   };
   const foreign=await browser.newContext({serviceWorkers:'block'});
   const buyer=await browser.newContext({serviceWorkers:'block'});
@@ -408,7 +428,9 @@ try {
   try{
     const foreignPage=await loginAs(foreign,foreignEmail);
     const foreignCatalog=await foreignPage.goto(url('/product-management?q='+p.sku));
-    check(foreignCatalog.status()===200,'Foreign manager lacks its own authorized workspace');
+    check(foreignCatalog.status()===200&&new URL(foreignPage.url()).pathname==='/product-management','Foreign manager lacks its own authorized workspace');
+    check((await foreignPage.locator('.cos-shell').innerText()).includes('pm-g2-foreign'),'Foreign fixture did not establish a foreign tenant session');
+    roles.foreignSession='pm-g2-foreign manager; default buyer login membership';
     check(!(await foreignPage.locator('main').innerText()).includes(p.sku),'Foreign catalog leaks SKU');
     const foreignToken=await foreignPage.locator('form[action="/product-management/products"] [name=csrf_token]').getAttribute('value');
     check((await api('product.search',{q:p.sku,limit:10,offset:0},foreign,foreignToken)).items.length===0,'Foreign canonical read leaks SKU');
@@ -418,7 +440,7 @@ try {
     const foreignStock=await foreign.request.get(url(receiptPath),{maxRedirects:0});
     roles.foreignStock=foreignStock.status();
     const foreignBody=await foreignStock.text();
-    check([200,404,422,503].includes(roles.foreignStock)&&!foreignBody.includes(source)&&!foreignBody.includes('data-pm-movement-receipt="'+movementId+'"'),
+    check(roles.foreignStock===422&&!foreignBody.includes(source)&&!foreignBody.includes('data-pm-movement-receipt="'+movementId+'"'),
       'Foreign tenant stock evidence exposed');
     roles.foreignWrite=(await postForm('/product-management/stock/post',{...stockInput,csrf_token:foreignToken,
       idempotency_key:randomBytes(16).toString('hex')},foreign)).status();

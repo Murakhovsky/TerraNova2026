@@ -1135,6 +1135,13 @@ jobs:
             SELECT organization_id,id,role,'ACTIVE' FROM tn_users
             WHERE email IN ('$PM_E2E_FOREIGN_EMAIL','$PM_E2E_BUYER_EMAIL')
             ON DUPLICATE KEY UPDATE role=VALUES(role),status='ACTIVE';
+            -- Public login resolves the configured default membership before
+            -- establishing the user's home-organization session. This fixture
+            -- has only buyer permissions in default, manager in pm-g2-foreign.
+            INSERT INTO cos_organization_memberships (organization_id,user_id,role,status)
+            SELECT 'default',id,'buyer','ACTIVE' FROM tn_users
+            WHERE email='$PM_E2E_FOREIGN_EMAIL' AND organization_id='pm-g2-foreign'
+            ON DUPLICATE KEY UPDATE role='buyer',status='ACTIVE';
           "
           # Only these disposable CI tenants are enabled; restore module visibility after the browser journey.
           docker compose exec -T mysql mysql -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" "$MYSQL_DATABASE" -e "INSERT INTO cos_organization_modules (organization_id,module_id,enabled) VALUES ('default','product_management',1),('pm-g2-foreign','product_management',1) ON DUPLICATE KEY UPDATE enabled=1"
