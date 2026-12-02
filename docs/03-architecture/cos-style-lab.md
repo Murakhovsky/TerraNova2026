@@ -113,6 +113,10 @@ same business UI
 - localStorage;
 - окремого frontend runtime.
 
+## Тема в робочому просторі
+
+Канонічний Workspace Shell використовує Light, Dark та System з чинного контракту AppearanceTheme. Вибір зберігається лише у вкладці браузера (sessionStorage), не змінює tenant, дані доменів або серверний профіль. Origin A/B/C та Glass залишаються експериментами Style Lab без збереження їхнього вибору. System також доступний у лабораторії.
+
 ## Де тестувати
 
 Основні reference surfaces:

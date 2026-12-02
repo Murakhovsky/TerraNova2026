@@ -76,6 +76,16 @@
                 {% endfor %}
             </nav>
         {% endif %}
+        {% if not (app.request.pathInfo starts with '/dev/') %}
+            <div class="cos-shell__appearance" data-controller="appearance" data-appearance-preference-value="true">
+                <label for="cos-shell-theme">{{ 'nav.theme'|trans }}</label>
+                <select id="cos-shell-theme" data-appearance-target="themeSelect" data-action="change->appearance#selectTheme">
+                    <option value="light">{{ 'nav.theme_light'|trans }}</option>
+                    <option value="dark">{{ 'nav.theme_dark'|trans }}</option>
+                    <option value="system">{{ 'nav.theme_system'|trans }}</option>
+                </select>
+            </div>
+        {% endif %}
     </aside>
 
     <div class="cos-shell__main">

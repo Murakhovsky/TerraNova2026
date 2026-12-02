@@ -945,6 +945,10 @@
 "uw.business.ai_workspace": "AI для цього робочого простору"
 
 nav:
+  theme: "Тема"
+  theme_light: "Світла"
+  theme_dark: "Темна"
+  theme_system: "Системна"
   home: "Головна"
   my_work: "Моя робота"
   insights: "Аналітика"

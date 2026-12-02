@@ -924,6 +924,8 @@ jobs:
       - name: Container and routes
         run: |
           set -o pipefail
+          mkdir -p tmp/cuw-gate-runtime
+          printf 'event_head_sha=%s\nchecked_out_commit=%s\nchecked_out_tree=%s\nrun_id=%s\n' "${{ github.event.pull_request.head.sha || github.sha }}" "$(git rev-parse HEAD)" "$(git rev-parse 'HEAD^{tree}')" "$GITHUB_RUN_ID" > tmp/cuw-gate-runtime/provenance.txt
           docker compose exec -T php php bin/console lint:container
           docker compose --profile l2 config --quiet
           # Exercise the exact Compose-managed worker image/CLI without starting a live feed.
@@ -931,7 +933,8 @@ jobs:
             php bin/console cos:capital-markets:l2:stream --help > /tmp/l2-stream-help.txt
           grep -q -- '--venue' /tmp/l2-stream-help.txt
           grep -q -- '--source' /tmp/l2-stream-help.txt
-          docker compose exec -T php php bin/console list --raw | grep -q '^cos:capital-markets:l2:stream '
+          docker compose exec -T php php bin/console list --raw > /tmp/console-commands.txt
+          grep -q '^cos:capital-markets:l2:stream ' /tmp/console-commands.txt
           # The command must be invokable in the real Symfony container, not just PHP linted.
           if docker compose exec -T -e FOS_L2_ENABLED=0 php php bin/console cos:capital-markets:l2:stream \
             --organization=default --source=source:nonexistent --venue=BINANCE_SPOT \
@@ -941,16 +944,26 @@ jobs:
           fi
           docker compose exec -T php php bin/console debug:router > /tmp/routes.txt
           grep -q 'cos_symfony_home' /tmp/routes.txt
-          docker compose exec -T php php bin/console cos:experience:inventory --strict --compile --no-interaction
-          docker compose exec -T php php bin/console cos:experience:coverage --no-interaction
-          docker compose exec -T php php bin/console cos:experience:product-governance --strict --json --no-interaction | tee /tmp/experience-product-governance.json
-          grep -q '"structural_ready": true' /tmp/experience-product-governance.json
-          docker compose exec -T php php bin/console cos:experience:ux-debt --strict --json --no-interaction | tee /tmp/experience-ux-debt.json
-          docker compose exec -T php php bin/console cos:experience:design-system:gaps --strict --json --no-interaction | tee /tmp/experience-design-gaps.json
+          cp /tmp/routes.txt tmp/cuw-gate-runtime/routes.txt
+          docker compose exec -T php php bin/console cos:experience:inventory --strict --compile --no-interaction | tee tmp/cuw-gate-runtime/experience-inventory.txt
+          docker compose cp php:/var/www/html/symfony/var/experience/manifest.json tmp/cuw-gate-runtime/page-contract-manifest.json
+          docker compose exec -T php php bin/console cos:experience:coverage --no-interaction | tee tmp/cuw-gate-runtime/experience-coverage.txt
+          docker compose exec -T php php bin/console cos:experience:product-governance --strict --json --no-interaction | tee tmp/cuw-gate-runtime/experience-product-governance.json
+          grep -q '"structural_ready": true' tmp/cuw-gate-runtime/experience-product-governance.json
+          docker compose exec -T php php bin/console cos:experience:ux-debt --strict --json --no-interaction | tee tmp/cuw-gate-runtime/experience-ux-debt.json
+          docker compose exec -T php php bin/console cos:experience:design-system:gaps --strict --json --no-interaction | tee tmp/cuw-gate-runtime/experience-design-gaps.json
           docker compose exec -T php php bin/console cos:experience:design-system:audit --strict --no-interaction
           docker compose exec -T php php bin/console cos:experience:golden --no-interaction
           docker compose exec -T php php bin/console cos:experience:golden:decisions --no-interaction
           docker compose exec -T php php bin/console cos:experience:golden:structure --strict --no-interaction
+      - name: Upload exact CUW route and governance evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cuw-gate-runtime-inventory
+          path: tmp/cuw-gate-runtime
+          if-no-files-found: warn
+          retention-days: 14
       - name: Health
         run: |
           for i in $(seq 1 30); do

@@ -1,16 +1,33 @@
 import { Controller } from '@hotwired/stimulus';
 
 export default class extends Controller {
-    static targets = ['styleButton', 'densityButton'];
+    static targets = ['styleButton', 'densityButton', 'themeSelect'];
 
     static values = {
         theme: { type: String, default: 'light' },
         density: { type: String, default: 'comfortable' },
         style: { type: String, default: 'base' },
+        preference: { type: Boolean, default: false },
     };
 
     connect() {
+        if (this.preferenceValue) {
+            // Per-tab UI preference only; Style Lab never reads or writes this.
+            try {
+                const saved = window.sessionStorage.getItem('cos.workspace.theme');
+                if (saved) this.themeValue = this.normalizeTheme(saved);
+            } catch { /* browsers may block storage */ }
+        }
         this.apply();
+    }
+
+    selectTheme(event) {
+        const theme = this.normalizeTheme(event.currentTarget.value);
+        this.themeValue = theme;
+        if (this.preferenceValue) {
+            try { window.sessionStorage.setItem('cos.workspace.theme', theme); }
+            catch { /* theme still applies in memory */ }
+        }
     }
 
     setTheme(event) {
@@ -41,6 +58,12 @@ export default class extends Controller {
     apply() {
         const root = document.documentElement;
         const style = this.normalizeStyle(this.styleValue);
+
+        if (this.preferenceValue) {
+            root.dataset.cosTheme = this.normalizeTheme(this.themeValue);
+            if (this.hasThemeSelectTarget) this.themeSelectTarget.value = root.dataset.cosTheme;
+            return;
+        }
 
         root.dataset.cosDensity = this.normalizeDensity(this.densityValue);
 

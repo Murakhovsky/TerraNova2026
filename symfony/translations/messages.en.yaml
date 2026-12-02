@@ -945,6 +945,10 @@
 "uw.business.ai_workspace": "AI for this workspace"
 
 nav:
+  theme: "Theme"
+  theme_light: "Light"
+  theme_dark: "Dark"
+  theme_system: "System"
   home: "Home"
   my_work: "My Work"
   insights: "Insights"

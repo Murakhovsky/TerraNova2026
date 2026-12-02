@@ -665,3 +665,27 @@ turbo-frame[aria-busy="true"] .cos-command__list {
   .cos-shell__topbar { grid-template-columns: auto minmax(0, 1fr); }
   .cos-shell__title-block { display: none; }
 }
+
+/* Workspace appearance uses only the existing production theme tokens. */
+.cos-shell__appearance {
+  display: grid;
+  gap: var(--cos-space-1);
+  padding: var(--cos-space-3);
+  color: var(--cos-color-shell-text);
+  font-size: var(--cos-font-xs);
+}
+.cos-shell__appearance select {
+  min-width: 0;
+  width: 100%;
+  min-height: var(--cos-touch-target-min);
+  padding-inline: var(--cos-space-2);
+  color: var(--cos-color-shell-text);
+  background: var(--cos-color-shell);
+  border: 1px solid var(--cos-color-shell-border);
+  border-radius: var(--cos-radius-sm);
+  font: inherit;
+}
+.cos-shell__appearance select:focus-visible {
+  outline: 2px solid var(--cos-color-primary-strong);
+  outline-offset: 2px;
+}

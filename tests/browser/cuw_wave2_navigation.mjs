@@ -35,9 +35,14 @@ const login = async (context, email, password) => {
   }
   throw new Error('CI login remained rate-limited after one bounded retry');
 };
-const readOnly = async context => {
+const readOnly = async (context, allowLocale = false) => {
   await context.route('**/*', async route => {
-    if (!['GET', 'HEAD', 'OPTIONS'].includes(route.request().method())) {
+    // The only non-read after login is a CSRF-protected session locale preference
+    // in the disposable manager fixture; no domain mutations.
+    const localePreference = allowLocale && route.request().method() === 'POST'
+      && new URL(route.request().url()).origin === new URL(env.CUW_WAVE2_BASE_URL).origin
+      && new URL(route.request().url()).pathname === '/workspace/locale';
+    if (!localePreference && !['GET', 'HEAD', 'OPTIONS'].includes(route.request().method())) {
       await route.abort();
       return;
     }
@@ -53,7 +58,7 @@ try {
   const manager = await browser.newContext({
     viewport: { width: 390, height: 844 }, serviceWorkers: 'block' });
   const page = await login(manager, env.CUW_WAVE2_MANAGER_EMAIL, env.CUW_WAVE2_MANAGER_PASSWORD);
-  await readOnly(manager);
+  await readOnly(manager, true);
   await visit(page, '/workspace/unified', 200);
   assert.ok(await page.locator('a[href="/workspace/operations"]').count(),
     'UX-05 Operations not linked from Unified Home');
@@ -103,6 +108,33 @@ try {
   await page.waitForFunction(() => document.activeElement.matches('[data-workspace-shell-target="mobileMenuButton"]'));
   assert.equal(await more.getAttribute('aria-expanded'), 'false');
   findings.push({ case: 'mobile_navigation_focus_return', result: 'PASS' });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await visit(page, '/workspace/navigation', 200);
+  const theme = page.locator('#cos-shell-theme');
+  for (const value of ['dark', 'system', 'light']) {
+    await theme.selectOption(value);
+    await page.waitForFunction(value => document.documentElement.dataset.cosTheme === value, value);
+    await page.screenshot({ path: output + '/workspace-theme-'+value+'-1440.png', fullPage: true });
+  }
+  await theme.selectOption('dark');
+  await visit(page, '/workspace/navigation', 200);
+  await page.waitForFunction(() => document.documentElement.dataset.cosTheme === 'dark');
+  await theme.selectOption('light');
+  findings.push({ case: 'workspace_theme_light_dark_system', result: 'PASS' });
+  for (const locale of ['en', 'uk']) {
+    const actual = page.locator('#cos-shell-locale');
+    if (await actual.inputValue() !== locale) {
+      const nextPage = page.waitForNavigation({ waitUntil: 'domcontentloaded' });
+      await actual.selectOption(locale);
+      await nextPage;
+    }
+    assert.equal(await page.locator('html').getAttribute('lang'), locale);
+    await page.screenshot({ path: output + '/workspace-locale-'+locale+'-1440.png', fullPage: true });
+    findings.push({ case: 'workspace_locale_'+locale, result: 'PASS' });
+  }
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  assert.equal(await page.locator('.cos-shell__sidebar').evaluate(el => getComputedStyle(el).transitionDuration), '0s');
+  findings.push({ case: 'workspace_reduced_motion', result: 'PASS' });
   await visit(page, '/workspace/search?q=workspace-map', 200);
   assert.ok(await page.locator('a[href="/workspace/navigation"]').count(), 'Reloaded palette omitted workspace map');
   findings.push({ case: 'canonical_palette_reload', result: 'PASS' });
