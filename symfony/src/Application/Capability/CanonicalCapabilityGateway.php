@@ -14,6 +14,8 @@ use Kernel\Tenant\Model\TenantContext;
 use Kernel\Tenant\Model\TenantPermissions;
 use Platform\Orchestration\Goal\CapabilityJsonInputValidator;
 use LogicException;
+use InvalidArgumentException;
+use Symfony\Component\Messenger\Exception\HandlerFailedException;
 
 /** Catalog projection + guarded dispatch to existing Domain Command/Query buses. */
 final class CanonicalCapabilityGateway {
@@ -102,7 +104,26 @@ final class CanonicalCapabilityGateway {
                 $operation=fn()=>$policy->execute($actor,$contract,$input,$next);
             }
         }
-        $result=$operation();
+        try {
+            $result=$operation();
+        } catch (HandlerFailedException $failure) {
+            // Product commands and queries use the native Messenger buses.
+            // A single explicit Domain rejection must remain a known rejection
+            // (422/404 in Product Web), not an uncertain infrastructure failure.
+            // Do not flatten mixed/multiple handler errors or transport failures.
+            if ($info['owner_domain']==='product_management') {
+                $cause=$failure;
+                while ($cause instanceof HandlerFailedException) {
+                    $wrapped=array_values($cause->getWrappedExceptions());
+                    if (count($wrapped)!==1) throw $failure;
+                    $cause=$wrapped[0];
+                }
+                if ($cause instanceof DomainException || $cause instanceof InvalidArgumentException) {
+                    throw $cause;
+                }
+            }
+            throw $failure;
+        }
         if ($contract->kind==='query') foreach ($this->policies as $policy) {
             if ($policy->supports($info['owner_domain'])) $policy->authorize($actor,$contract,$input);
         }

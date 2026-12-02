@@ -537,6 +537,10 @@ try {
     evidence:visualEvidence,manual_acceptance:'NOT_TESTED'},null,2)+'\n');
   console.log('Product Management authenticated browser journey PASS (approval proposal only; worker admission separately tested).');
 } catch(e) {
+  const event = process.env.GITHUB_EVENT_PATH ? JSON.parse(await readFile(process.env.GITHUB_EVENT_PATH,'utf8')) : {};
+  await writeFile(dir+'/failure.json',JSON.stringify({source_commit_sha:event.pull_request?.head?.sha || process.env.GITHUB_SHA || null,
+    tested_checkout_sha:process.env.GITHUB_SHA || null,run_id:process.env.GITHUB_RUN_ID || null,
+    path:new URL(page.url()).pathname,error:String(e.stack||e)},null,2)+'\n').catch(()=>{});
   await page.screenshot({path:dir+'/failure.png',fullPage:true}).catch(()=>{});
   throw e;
 } finally {
