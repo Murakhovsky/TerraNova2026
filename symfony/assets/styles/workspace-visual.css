@@ -326,6 +326,27 @@ html:not([data-cos-style-lab]) .cos-shell[data-cos-visual="tabler"] .btn-outline
   --bs-btn-active-bg: var(--cos-color-surface-subtle);
   --bs-btn-active-border-color: var(--cos-color-control-border);
 }
+/* Native toolbar links can carry legacy Bootstrap button-state colors.
+   Explicit semantic states ensure visible selection and WCAG AA foregrounds
+   in both themes, including when Bootstrap contributes literal active colors. */
+html:not([data-cos-style-lab]) .cos-shell[data-cos-visual="tabler"] .cos-toolbar .btn-outline-secondary:not(:disabled):not(.disabled) {
+  color: var(--cos-color-text-soft);
+  border-color: var(--cos-color-control-border);
+  background-color: var(--cos-color-surface);
+}
+html:not([data-cos-style-lab]) .cos-shell[data-cos-visual="tabler"] .cos-toolbar .btn-outline-secondary:not(:disabled):not(.disabled):hover {
+  color: var(--cos-color-text);
+  background-color: var(--cos-color-surface-subtle);
+}
+html:not([data-cos-style-lab]) .cos-shell[data-cos-visual="tabler"] .cos-toolbar .btn-outline-secondary:not(:disabled):not(.disabled):is(.active,[aria-current="page"]) {
+  color: var(--cos-color-primary-strong);
+  background-color: var(--cos-color-primary-soft);
+  border-color: var(--cos-color-primary);
+  font-weight: 600;
+}
+html:not([data-cos-style-lab]) .cos-shell[data-cos-visual="tabler"] main code {
+  color: var(--cos-color-text-muted);
+}
 html:not([data-cos-style-lab]) .cos-shell[data-cos-visual="tabler"] .btn-outline-danger {
   --bs-btn-color: var(--cos-color-danger);
   --bs-btn-border-color: var(--cos-color-danger);

@@ -342,6 +342,23 @@ try {
         await go(route);
         await page.waitForFunction(value=>document.documentElement.dataset.cosTheme===value,appearance);
         const metrics = await workspaceVisualMetrics(page, appearance);
+        const localNav = await page.locator('nav[aria-label="Product Management"] a').evaluateAll(links => {
+          const lum = color => {
+            const rgb = color.match(/[\d.]+/g).slice(0,3).map(value => Number(value)/255);
+            return rgb.map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4)
+              .reduce((sum,v,i)=>sum+v*[.2126,.7152,.0722][i],0);
+          };
+          return links.map(link=>{
+            const css = getComputedStyle(link);
+            const a=lum(css.color), b=lum(css.backgroundColor);
+            return {text:link.textContent.trim(), selected:link.getAttribute('aria-current')==='page',
+              foreground:css.color, background:css.backgroundColor, ratio:(Math.max(a,b)+.05)/(Math.min(a,b)+.05)};
+          });
+        });
+        check(localNav.length>=5 && localNav.every(link=>link.ratio>=4.5),
+          'Product local navigation contrast below WCAG AA: '+JSON.stringify(localNav));
+        if(label!=='detail-editor') check(localNav.filter(link=>link.selected).length===1,'Missing selected local navigation');
+        metrics.localNavigation = localNav;
         if(label==='detail-editor') check(await page.locator('form[action="'+path+'/update"]').count()===1,'Native editor missing');
         if(label==='empty') check((await page.locator('main').innerText()).includes('Нічого не знайдено'),'Product empty state missing');
         const screenshot='tabler-'+label+'-'+appearance+'-'+width+'.png';
