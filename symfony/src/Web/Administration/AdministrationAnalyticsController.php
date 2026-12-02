@@ -41,7 +41,7 @@ final readonly class AdministrationAnalyticsController
             organizationId: $tenant->organizationId()->value(),
             role: $tenant->role()->value(),
             surface: 'workspace',
-            activeSection: 'administration',
+            activeSection: 'analytics',
             activeItem: 'analytics',
         );
         $shell = $this->shells->create($tenant, $context, 'Analytics', [

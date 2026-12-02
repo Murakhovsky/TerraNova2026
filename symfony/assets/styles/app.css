@@ -25,6 +25,8 @@
 @import './unified-workspace.css';
 @import './quality.css';
 
+@import './navigation.css';
+
 :root {
   font-family: var(--cos-font-sans);
 }

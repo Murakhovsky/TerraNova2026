@@ -119,6 +119,18 @@ $navigation=new ProviderBackedShellNavigation(new WebExtensionCatalog($webRegist
 $hasNavigation=static fn(WebExtensionContext $c):bool=>in_array('operations',array_column($navigation->compose($c)['primary'],'key'),true);
 $hasCommand=static fn(WebExtensionContext $c):bool=>in_array('core.operations',array_column($commands->commands($c),'id'),true);
 check($hasNavigation($context) && $hasCommand($context),'Operations not discoverable independently of modules.');
+$composed=$navigation->compose($context);
+$paths=[];
+foreach ($composed['primary'] as $item) {
+    $paths[]=$item->path;
+    foreach ($item->children as $child) $paths[]=$child->path;
+}
+foreach (['/workspace/navigation','/workspace/unified','/workspace/goals','/workspace/capabilities','/workspace/operations'] as $path) {
+    check(in_array($path,$paths,true),'Missing managed destination: '.$path);
+    check(in_array($path,array_column($composed['commands'],'path'),true),'Destination missing from palette: '.$path);
+}
+check(!in_array('workspace-map',array_column($navigation->compose(new WebExtensionContext('tenant-b','manager'))['primary'],'key'),true),'Foreign tenant map leaked.');
+
 check(!$hasNavigation(new WebExtensionContext('tenant-b','manager')) && !$hasCommand(new WebExtensionContext('tenant-b','manager')),'Foreign tenant navigation leaked.');
 $tenantProvider->actor=$actor('tenant-a',[TenantPermissions::ACCESS]);
 check(!$hasNavigation($context) && !$hasCommand($context),'Manage permission absent but navigation exposed.');

@@ -9,6 +9,7 @@
     data-workspace-shell-ai-url-value="{{ path('cos_web_ai_panel') }}"
     data-action="cos:realtime-update->workspace-shell#refreshActivityCenter"
 >
+    <a class="cos-skip-link" href="#cos-main-content">{{ 'nav.skip'|trans }}</a>
     <aside
         class="cos-shell__sidebar"
         id="cos-workspace-navigation"
@@ -21,32 +22,44 @@
                 <strong>{{ 'shell.brand_name'|trans }}</strong>
                 <small>{{ shell.tenantLabel }}</small>
             </span>
+            <button type="button" class="cos-shell__nav-close" aria-label="{{ 'nav.close'|trans }}" data-action="click->workspace-shell#closeSidebar">×</button>
         </div>
 
         <nav class="cos-shell__nav" aria-label="{{ 'shell.primary_navigation'|trans }}">
+            {% set current = app.request.pathInfo %}
             {% for item in shell.primaryNavigation %}
-                <div class="cos-shell__nav-group">
-                    <a
-                        class="cos-shell__nav-item{% if item.active %} is-active{% endif %}"
-                        href="{{ item.path }}"
-                        {% if item.active %}aria-current="page"{% endif %}
-                    >
-                        <span class="cos-shell__nav-glyph" aria-hidden="true">{{ item.glyph }}</span>
-                        <span>{{ item.label|trans }}</span>
-                    </a>
-
-                    {% if item.children is not empty %}
+                {% set currentRoot = item.path|split('?')|first == current %}
+                {% set activeGroup = item.active or currentRoot %}
+                {% for child in item.children %}
+                    {% if child.path|split('?')|first == current %}{% set activeGroup = true %}{% endif %}
+                {% endfor %}
+                {% if item.children is not empty %}
+                    <details class="cos-shell__nav-group cos-shell__nav-disclosure"{% if activeGroup %} open{% endif %}>
+                        <summary class="cos-shell__nav-item{% if activeGroup %} is-active{% endif %}">
+                            <span class="cos-shell__nav-glyph" aria-hidden="true">{{ item.glyph }}</span>
+                            <span class="cos-shell__nav-label">{{ item.label|trans }}</span>
+                            <span class="cos-shell__nav-chevron" aria-hidden="true">⌄</span>
+                        </summary>
                         <div class="cos-shell__subnav">
+                            {% set rootInChildren = false %}
                             {% for child in item.children %}
-                                <a
-                                    class="{% if child.active %}is-active{% endif %}"
-                                    href="{{ child.path }}"
-                                    {% if child.active %}aria-current="page"{% endif %}
-                                >{{ child.label|trans }}</a>
+                                {% if child.path == item.path %}{% set rootInChildren = true %}{% endif %}
+                            {% endfor %}
+                            {% if not rootInChildren %}
+                                <a href="{{ item.path }}"{% if currentRoot %} aria-current="page" class="is-active"{% endif %}>{{ 'nav.open_section'|trans }}</a>
+                            {% endif %}
+                            {% for child in item.children %}
+                                {% set exact = child.path|split('?')|first == current %}
+                                <a href="{{ child.path }}" class="{% if exact or child.active %}is-active{% endif %}"{% if exact %} aria-current="page"{% endif %}>{{ child.label|trans }}</a>
                             {% endfor %}
                         </div>
-                    {% endif %}
-                </div>
+                    </details>
+                {% else %}
+                    <a class="cos-shell__nav-item{% if activeGroup %} is-active{% endif %}" href="{{ item.path }}"{% if currentRoot %} aria-current="page"{% endif %}>
+                        <span class="cos-shell__nav-glyph" aria-hidden="true">{{ item.glyph }}</span>
+                        <span class="cos-shell__nav-label">{{ item.label|trans }}</span>
+                    </a>
+                {% endif %}
             {% endfor %}
         </nav>
 
@@ -76,7 +89,7 @@
                     aria-label="{{ 'shell.open_navigation'|trans }}"
                     data-workspace-shell-target="menuButton"
                     data-action="click->workspace-shell#toggleSidebar"
-                >☰</button>
+                ><twig:CosIcon name="menu" size="1.2em" /></button>
 
                 <div class="cos-shell__title-block">
                     {% if shell.breadcrumbs is not empty %}
@@ -127,7 +140,7 @@
                         aria-expanded="false"
                         data-workspace-shell-target="aiButton"
                         data-action="click->workspace-shell#openAI"
-                    >AI</button>
+                    ><twig:CosIcon name="ai" size="1.2em" /></button>
                 {% endif %}
 
                 <span
@@ -146,7 +159,7 @@
                     data-workspace-shell-target="notificationButton"
                     data-action="click->workspace-shell#openNotifications"
                 >
-                    NT
+                    <twig:CosIcon name="notification" size="1.2em" />
                     <span
                         class="cos-shell__counter"
                         data-workspace-shell-target="notificationCounter"
@@ -163,7 +176,7 @@
                     data-workspace-shell-target="activityButton"
                     data-action="click->workspace-shell#openActivityCenter"
                 >
-                    <span class="cos-shell__activity-label">AC</span>
+                    <twig:CosIcon name="activity" size="1.2em" />
                     <span
                         class="cos-shell__counter"
                         data-workspace-shell-target="activityCounter"
@@ -181,18 +194,18 @@
             </div>
         </header>
 
-        <main class="cos-shell__content">
+        <main class="cos-shell__content" id="cos-main-content">
             {% block workspace_content %}{% endblock %}
         </main>
     </div>
 
-    <nav class="cos-shell__mobile-nav" aria-label="Mobile Workspace navigation">
+    <nav class="cos-shell__mobile-nav" aria-label="{{ 'nav.mobile'|trans }}">
         {% for item in shell.primaryNavigation|slice(0, 4) %}
             <a
                 class="{% if item.active %}is-active{% endif %}"
                 href="{{ item.path }}"
-                {% if item.active %}aria-current="page"{% endif %}
-            >{{ item.label|trans }}</a>
+                {% if item.path|split('?')|first == app.request.pathInfo %}aria-current="page"{% endif %}
+            >{{ (item.key == "properties" ? "nav.mobile_property" : item.label)|trans }}</a>
         {% endfor %}
         <button
             type="button"

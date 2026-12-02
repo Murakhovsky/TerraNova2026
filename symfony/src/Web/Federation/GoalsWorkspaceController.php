@@ -73,7 +73,7 @@ final readonly class GoalsWorkspaceController
         $context = new WebExtensionContext(
             organizationId: $tenant->organizationId()->value(),
             role: $tenant->role()->value(),
-            surface: 'workspace', activeSection: 'cos', activeItem: 'goals',
+            surface: 'workspace', activeSection: 'goals', activeItem: 'goals',
         );
         $shell = $this->shells->create($tenant, $context, 'Бізнес-цілі',
             [new ShellBreadcrumb('Робочі простори', '/workspace/unified'), new ShellBreadcrumb('Цілі')],

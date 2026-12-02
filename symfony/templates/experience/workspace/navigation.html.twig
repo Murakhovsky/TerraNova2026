@@ -1,0 +1,26 @@
+{% extends 'experience/workspace_shell.html.twig' %}
+{% block title %}{{ 'nav.map'|trans }} · COS{% endblock %}
+{% block meta %}<meta name="robots" content="noindex,nofollow">{% endblock %}
+{% block workspace_content %}
+    <div class="cos-page cos-page__stack">
+        <div class="cos-nav-intro"><twig:CosPageHeader eyebrow="COS" title="{{ 'nav.map'|trans }}" subtitle="{{ 'nav.map_description'|trans }}" /></div>
+        <div class="cos-navigation-grid">
+            {% for item in shell.primaryNavigation %}
+                <section class="cos-navigation-card">
+                    <h2><span class="cos-navigation-mark" aria-hidden="true">{{ item.glyph }}</span><a href="{{ item.path }}">{{ item.label|trans }}</a></h2>
+                    {% if item.children is not empty %}
+                        <ul>
+                            {% for child in item.children %}
+                                {% if child.path != item.path %}<li><a href="{{ child.path }}">{{ child.label|trans }}</a></li>{% endif %}
+                            {% endfor %}
+                        </ul>
+                    {% endif %}
+                </section>
+            {% endfor %}
+            <section class="cos-navigation-card">
+                <h2>{{ 'shell.utility_navigation'|trans }}</h2>
+                <ul>{% for item in shell.utilityNavigation %}<li><a href="{{ item.path }}">{{ item.label|trans }}</a></li>{% endfor %}</ul>
+            </section>
+        </div>
+    </div>
+{% endblock %}
