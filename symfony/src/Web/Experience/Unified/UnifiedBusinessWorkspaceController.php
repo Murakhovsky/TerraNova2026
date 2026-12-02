@@ -10,6 +10,7 @@ use App\Application\Experience\Business\Contract\BusinessEntitySummaryReadInterf
 use App\Web\Experience\Extension\EntityLinkResolver;
 use App\Web\Experience\Extension\Model\SearchResult;
 use App\Web\Experience\Extension\Model\WebExtensionContext;
+use App\Web\Experience\Extension\Model\WorkspaceDefinition;
 use App\Web\Experience\Model\EntityRef;
 use App\Web\Experience\Workspace\WorkspaceCompositionResolver;
 use App\Web\Experience\Unified\Business\BusinessRecordProvider;
@@ -85,13 +86,20 @@ final readonly class UnifiedBusinessWorkspaceController {
         // Use only the registered active provider that owns this Workspace;
         // unrelated Domain search failures must not hide a valid business list.
         $owner=null;
+        $localWorkspaces=[];
         foreach ($catalog->providers()->workspaces() as $provider) {
-            foreach ($provider->workspaces($context) as $definition) {
+            $definitions=$provider->workspaces($context);
+            foreach ($definitions as $definition) {
                 if ($definition->id!==$workspaceId) continue;
                 if ($owner!==null) return new Response('Ambiguous business context.',503);
                 $owner=$provider;
+                // Local tabs belong to this already-authorized owner provider,
+                // not the complete cross-domain catalog. The directory remains global.
+                $localWorkspaces=$definitions;
             }
         }
+        usort($localWorkspaces,static fn(WorkspaceDefinition $left,WorkspaceDefinition $right):int
+            => [$left->priority,$left->id]<=>[$right->priority,$right->id]);
         $nativeRecords=$owner instanceof BusinessRecordProvider && $owner->supportsRecords($workspaceId);
         try {
             if ($nativeRecords) {
@@ -245,7 +253,7 @@ final readonly class UnifiedBusinessWorkspaceController {
             new ShellBreadcrumb($workspace->definition->label),
         ],aiAvailable:false,connectionState:ShellConnectionState::Stale);
         return new Response($this->twig->render('experience/unified/business.html.twig',[
-            'adaptive'=>$adaptive,'shell'=>$shell,'workspace'=>$workspace,'workspaces'=>$catalog->workspaces(),
+            'adaptive'=>$adaptive,'shell'=>$shell,'workspace'=>$workspace,'workspaces'=>$localWorkspaces,
             'query'=>$query,'view'=>$view,'sort'=>$sort,'results'=>$results,
             'nativeRecords'=>$nativeRecords,'page'=>$page,'hasMore'=>$hasMore,'readNotice'=>$readNotice,'detailTables'=>$tables,
             'searchAvailable'=>$searchAvailable,

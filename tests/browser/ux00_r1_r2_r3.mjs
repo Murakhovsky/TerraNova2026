@@ -570,6 +570,28 @@ try {
   add('UX02.english_property_query_and_restore_uk',{locales:['en','uk']});
   await page.goto(abs('/workspace/capabilities'), { waitUntil: 'networkidle' });
 
+  const checkLocalWorkspaceNavigation=async(workspace,expectedCount)=>{
+    const nav=page.locator('[data-cos-local-workspaces]');
+    assert(await nav.count()===1,'Local Domain navigation missing: '+workspace);
+    const ids=await nav.locator('[data-cos-local-workspace]').evaluateAll(links=>links.map(a=>a.dataset.cosLocalWorkspace));
+    const prefix=workspace.split('.')[0]+'.';
+    assert(ids.length===expectedCount&&new Set(ids).size===ids.length&&ids.every(id=>id.startsWith(prefix)),
+      'Unscoped/duplicate Domain tabs: '+workspace+' '+ids.join(','));
+    assert(await nav.locator('[aria-current="page"][data-cos-local-workspace="'+workspace+'"]').count()===1,
+      'Local navigation current page missing: '+workspace);
+    const directory=page.locator('[data-cos-unified-business] header a[href="/workspace/unified"]');
+    assert(await directory.count()===1,'Global context directory inaccessible: '+workspace);
+    const disclosure=page.locator('[data-cos-local-workspaces-disclosure]');
+    if(expectedCount>8){
+      assert(await disclosure.count()===1&&!(await nav.isVisible()),'Long Domain index must be collapsed: '+workspace);
+      await disclosure.locator('summary').click();
+      assert(await nav.isVisible(),'Domain index cannot be opened: '+workspace);
+      await disclosure.locator('summary').click();
+      assert(!(await nav.isVisible()),'Domain index cannot be collapsed: '+workspace);
+    }else assert(await nav.isVisible(),'Short local navigation is hidden: '+workspace);
+    add('G3.local_domain_navigation.'+workspace,{workspaces:ids,collapsed:expectedCount>8});
+  };
+
   // UX-03: registered provider composed Sales and Property, no entity
   // accepted from client until a tenant-bound SearchResult proves ownership.
   const business = await page.goto(abs('/workspace/unified/business/property.asset?q=' + assetId),
@@ -577,6 +599,7 @@ try {
   assert(business?.status() === 200
       && await page.locator('[data-cos-unified-business][data-workspace-id="property.asset"]').count() === 1,
       'UX03: Property provider composition unavailable');
+  await checkLocalWorkspaceNavigation('property.asset',4);
   const nativeEntity = page.locator('[data-entity-ref="property.asset:' + assetId + '"]');
   assert(await nativeEntity.count() === 1,
       'UX03: canonical tenant-bound Property EntityRef missing');
@@ -1299,6 +1322,7 @@ try {
       const locator='[data-entity-ref="'+type+':'+id+'"]';
       const search=await page.goto(abs('/workspace/unified/business/'+workspace+'?q='+encodeURIComponent(query)),{waitUntil:'domcontentloaded'});
       assert(search?.status()===200&&await page.locator(locator).count()===1,'CUW-E native list unavailable: '+workspace);
+      await checkLocalWorkspaceNavigation(workspace,{'pm.catalog':7,'marketing.campaigns':5,'finance.budget':2,'sales.order':4,'finance.payments':2}[workspace]);
       const selected=await page.goto(abs('/workspace/unified/business/'+workspace+'?q='+encodeURIComponent(query)+'&selected='+encodeURIComponent(type+':'+id)),{waitUntil:'domcontentloaded'});
       assert(selected?.status()===200&&await page.locator('[data-cos-selected-entity="'+type+':'+id+'"] [data-cos-business-summary] .cos-entity-summary__item').count()>0,
         'CUW-E exact detail unavailable: '+workspace);
@@ -1324,6 +1348,18 @@ try {
       assert(forbidden?.status()===200&&await page.locator('[data-cos-selected-entity]').count()===0&&await page.locator('[data-cos-order-confirm]').count()===0,
         'CUW-E unavailable selection exposed detail or mutation: '+workspace);
       add('CUWE.native_list_detail_mobile.'+workspace,{entity_id:id,document_overflow:overflow,unavailable_selection:'denied'});
+    }
+    // Regression of the remaining active provider groups; no cross-domain
+    // mega-menu or hidden global context directory.
+    for(const [workspace,count] of [['growth.overview',10],['capital_markets.overview',23]]){
+      const result=await page.goto(abs('/workspace/unified/business/'+workspace),{waitUntil:'domcontentloaded'});
+      assert(result?.status()===200,'Active Domain overview unavailable: '+workspace);
+      await checkLocalWorkspaceNavigation(workspace,count);
+      await page.setViewportSize({width:390,height:900});
+      const overflow=await page.evaluate(()=>Math.max(document.documentElement.scrollWidth,document.body.scrollWidth)-document.documentElement.clientWidth);
+      assert(overflow<=2,'Domain navigation mobile overflow: '+workspace);
+      await page.screenshot({path:evidenceDir+'/g3-local-'+workspace.replace('.','-')+'-390.png',animations:'disabled'});
+      await page.setViewportSize({width:1440,height:1000});
     }
     // Explicit human confirmation, not payment, stock/fulfillment or provider execution.
     await page.goto(abs('/workspace/unified/business/sales.order?q='+orderId+'&selected=sales.order:'+orderId),{waitUntil:'domcontentloaded'});

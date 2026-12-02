@@ -26,6 +26,18 @@ kind: implementation
 | AI | Наявний tenant-scoped UIContext, HermesWorkspaceAdapter, сервіси власника Marketing, policy та approval, обмежена конфігурація readiness; наявний браузерний fixture свіжого tenant. | Нативна історія лише для читання й ручний fallback; живі виклики Hermes/provider, ліміти токенів за фактичною конфігурацією, скасування та зовнішній ефект приймаються окремо, BLOCKED. |
 | Connections | Наявні контракти Platform Integration Connection/Connector/Credential, EnvironmentCredentialVault, нативне адміністрування Sales та LLM Settings. | Міжпровайдерний інвентар / owner/scope/last-verified read model відсутній. Див. підзадачу нижче. Без другого сховища з'єднань або розв'язання облікових даних у frontend. |
 
+## Локальна доменна навігація
+
+Unified Business Workspace використовує лише визначення того активного
+провайдера, який володіє поточним workspace, з тим самим tenant/role context.
+Глобальний каталог доступний через «Усі контексти» та навігацію Shell.
+Довгі локальні індекси (понад вісім пунктів) згортаються у нативний
+`details`, без нового CSS, каталогу або зміни авторизації.
+UX-00 перевіряє локальні посилання, поточну сторінку, відсутність дублікатів
+і доступність глобального каталогу для Sales, Marketing, Finance, Product,
+Property, Growth та Capital Markets; для довгих індексів — відкриття,
+закриття й мобільну геометрію. Фактичний статус — лише за exact-SHA CI.
+
 ## Точний інженерний доказ
 
 Новий браузерний тест CI повторно використовує наявний канонічний MySQL fixture
