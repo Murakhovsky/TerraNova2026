@@ -2,7 +2,7 @@
 title: CUW UX-08/09 — комерційний пілот і кероване приймання
 description: Контрольоване продовження спільної гілки A–F, доказові межі UX-08 та безпечна підготовка UX-09.
 status: implementing
-updated: 2026-11-29
+updated: 2026-12-02
 kind: implementation
 ---
 
@@ -37,6 +37,39 @@ kind: implementation
 | Goals | CODE_ONLY | Вимірюваний target, baseline, доказ і збережена trusted evaluation |
 
 Межі `CODE_ONLY` та `READ_ONLY` не є сертифікацією живих API. Якщо Meta не готова, пілот зупиняється на read-only/approved draft; жоден екран не має називати кампанію «активованою».
+
+## Gate 4: спільний контекст кампанії
+
+Згідно з COS UI/UX Consolidated Roadmap v1.3, Gate 4 / FE-08, незалежне приймання #525 залишається окремим від P0 Product і P1 Workspace. В одній чинній сторінці `/marketing/campaigns/{id}` додано огляд кроків R6. Він відображає лише прочитані нативні записи та прогалини. Не створено альтернативного каталогу, реєстру кореляції, командного шлюзу, таблиць, маршрутів або механізму дозволів. Жоден запис не змінюється під час звіряння.
+
+| Крок / власник | Повторне використання / адаптація | Межа та невстановлене |
+| --- | --- | --- |
+| Shopify / Product, Sales | Чинні read-only Shopify адаптери, окремі інтеграційні моки та перевірка власника Product; огляд R6 не викликає провайдера | LIVE магазину, свіжа відповідь і зв'язок того самого зовнішнього Product/Order не встановлені; BLOCKED |
+| Product Management | Нативний `MarketingProductDraftCheckService`; точні Product/Variant ID, ревізія та належність до списку посилань кампанії; відкриття наявної картки | READ_ONLY нативної чернетки; ціна, склад, URL, доступність для реклами не випливають з посилання. Зв'язок рядка Order з активним Product не доведено |
+| Growth / Marketing | Чинна Campaign Workspace, нативний Campaign ID, owner і ревізія | READ_ONLY кампанії; зв'язок конкретної Growth opportunity із джерелом магазину BLOCKED |
+| Ручна Creative / Proposal; Hermes | Чинні форми нативної Creative і Proposal та самостійне рішення іншого менеджера; окремий контракт агентного approved Goal | Ручний сценарій у CI — SIMULATED, Hermes LIVE BLOCKED. Прийнята рекомендація не є дозволом на рекламний запуск |
+| Finance | `finance.budget.envelope.get` через CanonicalCapabilityGateway; точний tenant / source_domain / source_ref, валюта вибраного Paid Plan, ліміт/reserved/committed у minor units | READ_ONLY нативного бюджету; чернетка не означає ACTIVE, reservation чи незалежний paid approval. Різні валюти не агрегуються |
+| Meta / виконання | Чинні сервіси Paid Plan, Policy/Approval, worker, native operation journal; окремі інтеграційні тести із fake provider | LIVE, worker admission, витрати і зовнішній ефект BLOCKED. За невизначеного ефекту потрібна звірка, а не автоматичний повтор |
+| Sales | `marketing.attribution.commerce.inspect` через канонічний шлюз; точний Campaign/Plan/Order/UTM, дата нативного placement, канал, джерело, event ID і SHA-256 доказу | READ_ONLY факту placement; operator-recorded UTM не є провайдерським attribution або доказом причинності |
+| Marketing / Finance результат | Перехід до чинного `/marketing/performance` з точним Campaign/Plan, датою та Order; нативний capture receipt і independently queried commerce report | SIMULATED захоплення доказу у CI; collected cash, recognized revenue, ROAS та net profit не випливають з вартості placement |
+| Operations / Goals | Наявні журнали тільки вибраного Paid Plan, посилання на справжні Action ID і чинний Goals workspace | READ_ONLY журналу за наявності; кореляцію всього R6 з одним Goal/Run, live receipt і trusted outcome не підтверджено |
+
+Вибір чужої кампанії або недоступного плану не може змішувати докази. Невалідний явний Paid Plan не перетворюється на ширший Campaign-only звіт; оператор бачить блокування та явне повернення до кампанії. Нативний Product і бюджет/замовлення звіряють власні дозволи; приховане або відсутнє джерело не підмінюється нульовим показником. Різні бюджети й валюти не сумуються, до зовнішніх API не надсилаються запити.
+
+### Автоматичний доказ на одній кампанії
+
+Чинний браузерний сценарій `tests/browser/ux00_r1_r2_r3.mjs` розширено, а не створено другу QA-базу. У disposable MySQL tenant створюються реальні нативні Product/Variant, Campaign, Finance draft і Sales Order, в якому оператор записує точний UTM цієї кампанії. Перевірки: нативна Creative, ручна Proposal і заборона самопогодження — окремий менеджер із тієї ж організації приймає рекомендацію; незалежне читання записаного reviewer; атрибуція та повтор із тим самим receipt; сума placement у EUR без підтвердженого платежу, revenue/ROAS і причинності; бюджет залишається DRAFT із нульовими reservation та commitment; чужа кампанія, недоступний plan і buyer відхиляються. Це не є тестом того самого Shopify-замовлення або незалежним операторським погодженням.
+
+Артефакт наявного Runtime workflow — `ux00-r1-r2-r3-evidence`: файл `r6-commercial-journey.json` із SHA голови PR, commit і tree checkout, run ID, tenant, actor/reviewer, нативними ID, event ID, SHA-256 доказу, часом, валютами та межами; чотири знімки панелі (390/1440, light/dark) і знімок receipt. Його успіх можна зафіксувати лише після отримання та перевірки exact-SHA CI-артефакту. Доменні MySQL перевірки Shopify, Product, Marketing analyst, paid lifecycle та settlement, Sales→Marketing залишаються окремими контрактами, не доказом одного LIVE ланцюга.
+
+### Незалежні прогалини та порядок дозволів
+
+- #525, Product/Sales/Integration owners: окремо звірити дозволений Shopify test store, tenant, scopes, source time, native Product/Variant і Order ID; не підставляти UTM з іншого джерела.
+- #525, Growth/Marketing owners: перевірити зв'язок source observation → конкретна Opportunity → Campaign/Proposal; за відсутності погодженого Hermes маршруту — ручна пропозиція з явним джерелом.
+- #525, Finance/Marketing owners: погоджений Paid Plan, валютне вікно, ліміт, незалежний reviewer, reservation, one-shot Action і невід'ємні caps. Не виконувати provider write, доки не сертифікований live адаптер і не видано окреме операторське погодження.
+- #525, Sales/Finance owners: точне нативне замовлення, окремий платіж або settlement receipt, перевірений фінансовий період та джерело; recognized revenue/ROAS потребують належного обліку й достатньої атрибуції.
+- #518/#524/#526: evidence graph від Goal/Run/Action до нативного результату лише там, де справді встановлений зв'язок. Незалежний reviewer і #431 staging S0–S5 залишаються NOT_TESTED до фактичного приймання.
+- **Gate 4 LIVE / release: BLOCKED.** Немає дозволу на live credentials, витрати, activation, запуска зовнішнього worker, rollout чи merge. Незалежний статус фіксується у чинній Manual QA Matrix; не переносити попередній CI PASS на новий SHA.
 
 ## Контроль незалежних доказів UX-09
 

@@ -421,6 +421,7 @@ final readonly class MarketingPageController
         if($actor instanceof Response)return $actor;
         try {
             $paidPlans=[];$selectedPaidPlan=null;$paidStatus=null;$paidFunding=null;$paidSpend=null;$paidError=null;$settlementPreview=null;$settlementCandidate=null;$settlementReceipt=null;$settlementError=null;
+            $r6Budget=null;$r6Order=null;$r6BudgetUnavailable=false;$r6OrderUnavailable=false;$r6ScopeAvailable=true;
             $creatives=[];$proposals=[];$audiences=[];$adsets=[];$analystRuns=[];$analystOffset=0;$analystRuntime=null;$productCheck=null;$productCheckError=null;$productPage=null;$productSearchError=null;
             if($section==='campaign'&&is_array($selected)&&is_string($selected['id']??null)){
                 $paidPlans=$this->paidPlans->listForCampaign($actor,$selected['id']);
@@ -480,6 +481,46 @@ final readonly class MarketingPageController
                     }catch(DomainException){
                         $productCheckError='Product check unavailable: verify Product module activation, reference and tenant permissions.';
                     }
+                }
+                // R6 is a read-only projection over the existing owner queries.
+                // Explicitly selected invalid paid scope must never fall back to a campaign-only match.
+                $r6ScopeAvailable=!$request->query->has('paid_plan')||$selectedPaidPlan!==null;
+                if($request->query->has('r6_budget')){
+                    try{
+                        $id=MarketingWorkspacePlanningInput::field($request->query->all(),'r6_budget');
+                        if($id!==''){
+                            if(!$r6ScopeAvailable||!preg_match('/^finb-[a-f0-9]{24}$/D',$id))throw new DomainException('Invalid budget scope.');
+                            $result=$this->capabilityGateway->invoke($actor,'finance.budget.envelope.get',
+                                ['id'=>$id],'human_ui','','r6-budget-'.bin2hex(random_bytes(12)));
+                            $envelope=$result['envelope']??null;
+                            $source=$selectedPaidPlan['id']??$selected['id'];
+                            if(!is_array($envelope)||($envelope['id']??null)!==$id
+                                ||($envelope['source_domain']??null)!=='marketing'||($envelope['source_ref']??null)!==$source
+                                ||($selectedPaidPlan!==null&&($envelope['currency']??null)!==$selectedPaidPlan['currency']))
+                                throw new DomainException('Budget does not belong to the selected campaign or paid plan.');
+                            // Only bounded financial facts: never credentials or arbitrary source metadata.
+                            $r6Budget=array_intersect_key($envelope,array_flip(['id','state','revision','source_ref','currency',
+                                'period_start','period_end','limit_minor','reserved_minor','committed_minor','owner_id','updated_at']));
+                        }
+                    }catch(Throwable){$r6BudgetUnavailable=true;}
+                }
+                if($request->query->has('r6_order')){
+                    try{
+                        $id=MarketingWorkspacePlanningInput::field($request->query->all(),'r6_order');
+                        if($id!==''){
+                            if(!$r6ScopeAvailable||!preg_match('/^[a-f0-9]{32}$/D',$id))throw new DomainException('Invalid order scope.');
+                            $result=$this->capabilityGateway->invoke($actor,'marketing.attribution.commerce.inspect',
+                                ['campaign_id'=>$selected['id'],'plan_id'=>$selectedPaidPlan['id']??null,'order_id'=>$id],
+                                'human_ui','','r6-order-'.bin2hex(random_bytes(12)));
+                            $evidence=$result['evidence']??null;
+                            if(($result['state']??null)!=='MATCHED'||!is_array($evidence)||($evidence['order_id']??null)!==$id
+                                ||($evidence['utm_campaign']??null)!==($selectedPaidPlan['id']??$selected['id'])
+                                ||($evidence['plan_id']??null)!==($selectedPaidPlan['id']??null))
+                                throw new DomainException('Order attribution unavailable for this scope.');
+                            $r6Order=array_intersect_key($evidence,array_flip(['order_id','placement_event_id','channel','basis','occurred_at',
+                                'journey_hash','visit_at','utm_campaign','currency','placed_total_minor','evidence_hash']));
+                        }
+                    }catch(Throwable){$r6OrderUnavailable=true;}
                 }
             }
             $accounts=$this->paid->accounts($actor);
@@ -598,6 +639,8 @@ final readonly class MarketingPageController
                 'analystRuns'=>$analystRuns,'analystOffset'=>$analystOffset,'analystRuntime'=>$analystRuntime,
                 'productCheck'=>$productCheck,'productCheckError'=>$productCheckError,
                 'productPage'=>$productPage,'productSearchError'=>$productSearchError,
+                'r6Budget'=>$r6Budget,'r6Order'=>$r6Order,'r6BudgetUnavailable'=>$r6BudgetUnavailable,
+                'r6OrderUnavailable'=>$r6OrderUnavailable,'r6ScopeAvailable'=>$r6ScopeAvailable,
                 'currentUserId'=>$actor->userId()->value(),
                 'planningKey'=>'mktplan-'.bin2hex(random_bytes(12)),
                 'planningEvidenceRef'=>'human-note-'.bin2hex(random_bytes(10)),

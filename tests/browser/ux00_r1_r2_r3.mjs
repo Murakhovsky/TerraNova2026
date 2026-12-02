@@ -1,7 +1,7 @@
 import { chromium } from 'playwright-core';
 import AxeBuilder from '@axe-core/playwright';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { selectWorkspaceTheme, workspaceVisualMetrics } from './tabler_workspace_visual.mjs';
 
 // Isolated COS UX-00 acceptance. This test is deliberately NOT runnable against
@@ -1064,6 +1064,7 @@ try {
   const reviewerEmail = process.env.UX00_E2E_REVIEWER_EMAIL || '';
   const reviewerPassword = process.env.UX00_E2E_REVIEWER_PASSWORD || '';
   assert(reviewerEmail && reviewerPassword, 'R3-P needs independent CI manager identity');
+  let r6ReviewerStorage, r6ReviewerId;
   const reviewerCtx = await browser.newContext({ viewport: { width: 1200, height: 900 } });
   try {
     const reviewerPage = await login(reviewerCtx, reviewerEmail, reviewerPassword);
@@ -1221,6 +1222,8 @@ try {
       'R3-P: unadmitted external Property writes escaped after Plan approval');
     add('R3.approved_plan_external_workflow_still_fail_closed',
       {plan_id:planId,run_count:0,native_writes:0});
+    r6ReviewerStorage=await reviewerCtx.storageState();
+    r6ReviewerId=reviewerId;
   } finally {
     await reviewerCtx.close();
   }
@@ -1307,10 +1310,218 @@ try {
       'CUW-E Finance duplicate budget draft or invalid submission wrote');
     add('CUWE.finance_human_draft_and_receipt',{budget_id:budgetId,revision:1,csrf:'denied',invalid:'denied',replay:'verified',reserved:0,committed:0});
     const order=await invoke(admin,'sales.order.create',
-      {currency:'EUR',lines:[{sku:'CUWE-'+uid,title:'CI native order',quantity:1,unit_price:'12.00'}],total:'12.00'},
+      {currency:'EUR',lines:[{sku:'CUWE-'+uid,title:'CI native order',quantity:1,unit_price:'12.00'}],total:'12.00',
+        attribution:{utm_source:'website',utm_medium:'organic',utm_campaign:campaignId}},
       csrf,'cuwe-order-'+uid);
     const orderId=order.data?.order?.order_id;
     assert(order.ok&&/^[a-f0-9]{32}$/.test(orderId||''),'CUW-E native order draft missing');
+    // R6 bounded, same-Campaign native journey. The Shopify/Meta/Hermes
+    // live edges and actual business outcome remain BLOCKED. Never assert
+    // a SKU-only native Order proves provider or Product-line identity.
+    const variantId=product.data.product.variants?.[0]?.variant_id;
+    assert(/^[a-f0-9]{32}$/.test(variantId||''),'R6 native Product variant missing');
+    const campaignPath='/marketing/campaigns/'+campaignId;
+    const r6Query=new URLSearchParams({product_id:productId,variant_id:variantId,currency:'EUR',r6_budget:budgetId,r6_order:orderId});
+    const r6Path=campaignPath+'?'+r6Query;
+    const r6Visit=async (p,path=r6Path)=>{
+      const response=await p.goto(abs(path),{waitUntil:'domcontentloaded'});
+      assert(response?.status()===200,'R6 native Campaign read failed HTTP '+response?.status());
+    };
+    const stage=(p,name)=>p.locator('[data-r6-commercial-journey] [data-r6-stage="'+name+'"]');
+    const boundary=async(p,name,status,reference=null)=>{
+      const el=stage(p,name);
+      assert(await el.count()===1&&await el.getAttribute('data-r6-boundary')===status
+        &&await el.getAttribute('data-r6-reference')===reference,'R6 wrong boundary/reference: '+name);
+      return el;
+    };
+    const formValues=async(form,keys)=>Object.fromEntries(await Promise.all(keys.map(async k=>[
+      k,await form.locator('input[name="'+k+'"]').inputValue()
+    ])));
+    await r6Visit(page);
+    assert(await page.locator('[data-r6-commercial-journey][data-r6-campaign="'+campaignId+'"]').count()===1,
+      'R6 same Campaign projection missing');
+    await boundary(page,'product','READ_ONLY',productId);
+    const financeStage=await boundary(page,'finance','READ_ONLY',budgetId);
+    assert(await financeStage.getAttribute('data-r6-budget-state')==='DRAFT','R6 budget not draft');
+    const salesStage=await boundary(page,'sales','READ_ONLY',orderId);
+    const evidenceHash=await salesStage.getAttribute('data-r6-evidence');
+    assert(await salesStage.getAttribute('data-r6-basis')==='OPERATOR_RECORDED_UTM'
+      &&/^[a-f0-9]{64}$/.test(evidenceHash||''),'R6 native placement evidence not exact');
+    for(const name of ['shopify','growth','proposal','meta','outcome','operations'])await boundary(page,name,'BLOCKED');
+    const inspect=await invoke(admin,'marketing.attribution.commerce.inspect',
+      {campaign_id:campaignId,plan_id:null,order_id:orderId},csrf);
+    const placement=inspect.data?.evidence;
+    assert(inspect.data?.state==='MATCHED'&&placement?.evidence_hash===evidenceHash
+      &&placement.order_id===orderId&&placement.utm_campaign===campaignId
+      &&placement.currency==='EUR'&&placement.placed_total_minor===1200,
+      'R6 independent canonical Sales evidence readback mismatch');
+    for(const [name,prefix,selection] of [
+      ['product','/product-management/products/',productId],
+      ['finance','/workspace/unified/business/finance.budget','finance.budget:'+budgetId],
+      ['sales','/workspace/unified/business/sales.order','sales.order:'+orderId]
+    ]){
+      const destination=await stage(page,name).locator('a[href^="'+prefix+'"]').getAttribute('href');
+      const destUrl=new URL(destination,base);
+      assert(name==='product'?destUrl.pathname===prefix+selection:destUrl.searchParams.get('selected')===selection,
+        'R6 wrong owner deep link: '+name);
+      const evidencePage=await admin.newPage();
+      try{
+        const detailResponse=await evidencePage.goto(destUrl.toString(),{waitUntil:'domcontentloaded'});
+        assert(detailResponse?.status()===200,'R6 owner link failed '+name);
+        if(name!=='product')assert(await evidencePage.locator('[data-cos-selected-entity="'+selection+'"]').count()===1,
+          'R6 owner link did not open exact record '+name);
+      }finally{await evidencePage.close();}
+    }
+    add('R6.native_same_campaign_readbacks',{product_id:productId,variant_id:variantId,campaign_id:campaignId,
+      budget_id:budgetId,order_id:orderId,placement_event_id:placement.placement_event_id,evidence_hash:evidenceHash,
+      source:'native_operator',currency:'EUR',provider_execution:'BLOCKED'});
+
+    const creativeForm=page.locator('form[action="'+campaignPath+'/creatives"]');
+    const creativePost=await formValues(creativeForm,['csrf_token','idempotency_key']);
+    const creativeResponse=await admin.request.post(abs(campaignPath+'/creatives'),{form:{...creativePost,
+      headline:'R6 local creative '+uid,primary_text:'Manual bounded draft for native CI review.',
+      call_to_action:'Learn more',destination_url:'https://example.com/item',language:'uk',
+      product_ref:productId,variant_ref:variantId},maxRedirects:0});
+    assert(creativeResponse.status()===303,'R6 native creative failed '+creativeResponse.status());
+    await r6Visit(page);
+    const proposalForm=page.locator('form[action="'+campaignPath+'/proposals"]');
+    const proposalPost=await formValues(proposalForm,['csrf_token','idempotency_key','campaign_revision','creative_id','creative_revision','evidence_ref']);
+    const proposalResponse=await admin.request.post(abs(campaignPath+'/proposals'),{form:{...proposalPost,
+      recommendation:'Review a bounded native draft only.',rationale:'No media or commercial outcome is verified.',
+      evidence_note:'CI manual hypothesis, not a provider fact.'},maxRedirects:0});
+    assert(proposalResponse.status()===303,'R6 native human proposal failed '+proposalResponse.status());
+    await r6Visit(page);
+    const proposal=page.locator('[data-r6-proposal]');
+    const proposalId=await proposal.getAttribute('data-r6-proposal');
+    assert(proposalId&&await proposal.getAttribute('data-r6-proposal-state')==='PROPOSED','R6 proposal not persisted');
+    const reviewPath=campaignPath+'/proposals/'+proposalId+'/review';
+    assert(await page.locator('form[action="'+reviewPath+'"]').count()===0,'R6 self-review enabled in UI');
+    const selfReview=await admin.request.post(abs(reviewPath),{form:{
+      csrf_token:creativePost.csrf_token,idempotency_key:'r6-self-'+uid,expected_revision:'1',
+      decision:'ACCEPT',reason:'Forbidden author review.'},maxRedirects:0});
+    assert(selfReview.status()===422,'R6 self-review not denied: '+selfReview.status());
+    await r6Visit(page);
+    assert(await proposal.getAttribute('data-r6-proposal-state')==='PROPOSED','R6 denied review changed proposal');
+    const independent=await browser.newContext({storageState:r6ReviewerStorage});
+    try{
+      const reviewerPage=await independent.newPage();
+      await r6Visit(reviewerPage,campaignPath);
+      const reviewForm=reviewerPage.locator('form[action="'+reviewPath+'"]');
+      assert(await reviewForm.count()===1,'R6 independent reviewer UI unavailable');
+      const reviewPost=await formValues(reviewForm,['csrf_token','idempotency_key','expected_revision']);
+      const reviewed=await independent.request.post(abs(reviewPath),{form:{...reviewPost,
+        decision:'ACCEPT',reason:'Independent CI manager accepts recommendation only.'},maxRedirects:0});
+      assert(reviewed.status()===303,'R6 independent review failed '+reviewed.status());
+    }finally{await independent.close();}
+    await r6Visit(page);
+    assert(await proposal.getAttribute('data-r6-proposal-state')==='ACCEPTED','R6 accepted proposal readback missing');
+    await boundary(page,'proposal','READ_ONLY');
+    const nativeReview=sqlExecute("SELECT CONCAT(status,'|',reviewed_by) FROM marketing_analyst_proposals WHERE organization_id='default' AND id='"+proposalId+"'");
+    assert(nativeReview==='ACCEPTED|'+r6ReviewerId,'R6 native reviewer not independently recorded');
+    const latestCampaign=await invoke(admin,'marketing.campaign.get',{id:campaignId},csrf);
+    assert(latestCampaign.data?.campaign?.status===campaign.data.campaign.status,
+      'R6 recommendation acceptance changed Campaign activation');
+    add('R6.human_creative_independent_review',{campaign_id:campaignId,creative_id:proposalPost.creative_id,
+      proposal_id:proposalId,reviewer_id:r6ReviewerId,self_review:'denied',proposal_state:'ACCEPTED',activation:'BLOCKED'});
+
+    // Capture native screenshots of the selected read-only evidence, not
+    // fabricated design mockups, with both persisted shell themes.
+    for(const theme of ['dark','light']){
+      await page.setViewportSize({width:1440,height:1000});
+      await selectWorkspaceTheme(page,theme);
+      await r6Visit(page);
+      for(const width of [1440,390]){
+        await page.setViewportSize({width,height:900});
+        const panel=page.locator('[data-r6-commercial-journey]');
+        assert(await panel.locator('[data-r6-disclosure]').getAttribute('open')!==null,'R6 evidence disclosure closed');
+        const overflow=await panel.evaluate(el=>el.scrollWidth-el.clientWidth);
+        assert(overflow<=2,'R6 evidence panel overflow '+width+': '+overflow);
+        const screenshot='g4-r6-'+theme+'-'+width+'.png';
+        await panel.screenshot({path:evidenceDir+'/'+screenshot,animations:'disabled'});
+        add('R6.native_visual.'+theme+'.'+width,{screenshot,document_width:width,panel_overflow:overflow});
+      }
+    }
+    await page.setViewportSize({width:1440,height:1000});
+    const analyticsHref=await page.locator('[data-r6-analytics-link]').getAttribute('href');
+    const analyticsUrl=new URL(analyticsHref,base);
+    assert(analyticsUrl.pathname==='/marketing/performance'&&analyticsUrl.searchParams.get('analytics_campaign')===campaignId
+      &&analyticsUrl.searchParams.get('commerce_order_id')===orderId,'R6 incorrect analytics link scope');
+    const analyticsResponse=await page.goto(analyticsUrl.toString(),{waitUntil:'domcontentloaded'});
+    assert(analyticsResponse?.status()===200
+      &&await page.locator('[data-r6-order-inspection="MATCHED"]').count()===1
+      &&await page.locator('[data-r6-commerce-report="'+campaignId+'"]').count()===1,'R6 exact analytics scope unavailable');
+    const captureForm=page.locator('form[action^="/marketing/attribution/commerce/capture?"]');
+    const capturePost={...await formValues(captureForm,['csrf_token','idempotency_key','campaign_id','plan_id']),order_ids:orderId};
+    const captureUrl=new URL(await captureForm.getAttribute('action'),base).toString();
+    await captureForm.locator('textarea[name="order_ids"]').fill(orderId);
+    const [captureResponse]=await Promise.all([
+      page.waitForResponse(r=>r.request().method()==='POST'&&r.url()===captureUrl),
+      captureForm.locator('button').click()
+    ]);
+    assert(captureResponse.status()===200,'R6 native attribution capture HTTP '+captureResponse.status());
+    const captured=page.locator('[data-r6-commerce-capture="'+orderId+'"]');
+    await captured.waitFor({state:'visible'});
+    const captureId=await captured.getAttribute('data-r6-capture-evidence');
+    assert(captureId&&await captured.getAttribute('data-r6-capture-state')==='RECORDED','R6 attribution receipt missing');
+    const r6Replay=await admin.request.post(captureUrl,{form:capturePost,maxRedirects:0});
+    assert(r6Replay.status()===200&&(await r6Replay.text()).includes('data-r6-capture-evidence="'+captureId+'"'),
+      'R6 capture replay did not reconcile same evidence');
+    const reportInput={campaign_id:campaignId,plan_id:null,window_start:analyticsUrl.searchParams.get('analytics_from'),
+      window_end:analyticsUrl.searchParams.get('analytics_to')};
+    const report=await invoke(admin,'marketing.analytics.commerce.report',reportInput,csrf);
+    const commerce=report.data;
+    assert(commerce?.placed_orders===1&&commerce.placed_order_value?.length===1
+      &&commerce.placed_order_value[0].currency==='EUR'&&commerce.placed_order_value[0].minor===1200
+      &&commerce.net_cash_received===null&&commerce.recognized_revenue===null&&commerce.roas===null
+      &&commerce.causal_attribution===false&&commerce.financial_evidence_status==='NO_EVIDENCE',
+      'R6 report invented money, causality or incomplete source scope');
+    await page.screenshot({path:evidenceDir+'/g4-r6-attribution-receipt.png',fullPage:true,animations:'disabled'});
+    const latestBudget=await invoke(admin,'finance.budget.envelope.get',{id:budgetId},csrf);
+    assert(latestBudget.data?.envelope?.state==='DRAFT'&&latestBudget.data.envelope.reserved_minor===0
+      &&latestBudget.data.envelope.committed_minor===0,'R6 evidence or review moved money');
+    add('R6.native_attribution_capture_replay_no_money',{campaign_id:campaignId,order_id:orderId,
+      capture_id:captureId,financial_evidence_status:commerce.financial_evidence_status,
+      placed_orders:1,placed_total_minor:1200,currency:'EUR',causal_attribution:false});
+
+    // A same-tenant but different Campaign must not expose evidence as
+    // related; a non-existent paid plan must not fall back to Campaign.
+    await page.goto(abs('/marketing/campaigns'),{waitUntil:'domcontentloaded'});
+    const otherForm=page.locator('form[action="/marketing/campaigns"]');
+    const otherPost=await formValues(otherForm,['csrf_token','idempotency_key']);
+    const otherCreate=await admin.request.post(abs('/marketing/campaigns'),{form:{...otherPost,
+      name:'R6 unrelated campaign '+uid,business_objective:'Scope isolation',brief:'No external work'},maxRedirects:0});
+    const otherId=(otherCreate.headers()['location']||'').match(/campaigns\/(mkt-[a-f0-9]{24})/)?.[1];
+    assert(otherCreate.status()===303&&otherId&&otherId!==campaignId,'R6 unrelated native Campaign missing');
+    await r6Visit(page,'/marketing/campaigns/'+otherId+'?'+r6Query);
+    for(const name of ['product','finance','sales'])await boundary(page,name,'BLOCKED');
+    await r6Visit(page,r6Path+'&paid_plan=mkpl-'+'f'.repeat(24));
+    for(const name of ['finance','sales'])await boundary(page,name,'BLOCKED');
+    assert(await page.locator('[data-r6-analytics-link]').count()===0
+      &&await page.locator('[data-r6-scope-form]').count()===0,'R6 invalid plan silently fell back to Campaign');
+    const r6Buyer=await browser.newContext({storageState:restrictedStorage});
+    try{
+      const denied=await r6Buyer.request.get(abs(r6Path),{maxRedirects:0});
+      assert(denied.status()===403,'R6 buyer was not denied: '+denied.status());
+    }finally{await r6Buyer.close();}
+    add('R6.scope_and_role_negative',{unrelated_campaign:'denied',invalid_paid_plan:'denied',buyer:403});
+    const sourceHead=JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH,'utf8')).pull_request?.head?.sha||process.env.GITHUB_SHA;
+    assert(/^[a-f0-9]{40}$/.test(sourceHead||''),'R6 exact CI source missing');
+    const r6Evidence={schema:1,environment:'disposable GitHub Actions tenant',tenant:'default',
+      source_head_sha:sourceHead,checkout_commit:execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim(),
+      checkout_tree:execFileSync('git',['rev-parse','HEAD^{tree}'],{encoding:'utf8'}).trim(),run_id:process.env.GITHUB_RUN_ID,
+      tested_at:new Date().toISOString(),actor_id:sqlExecute("SELECT id FROM tn_users WHERE organization_id='default' AND email='"+email+"'"),
+      reviewer_id:r6ReviewerId,product_id:productId,variant_id:variantId,campaign_id:campaignId,
+      creative_id:proposalPost.creative_id,proposal_id:proposalId,budget_id:budgetId,order_id:orderId,
+      placement_event_id:placement.placement_event_id,evidence_hash:evidenceHash,capture_id:captureId,
+      occurred_at:placement.occurred_at,currency:'EUR',placed_total_minor:1200,
+      boundaries:{shopify:'BLOCKED',product:'READ_ONLY',growth:'BLOCKED',marketing:'READ_ONLY',manual_proposal:'SIMULATED',
+        hermes:'BLOCKED',budget_draft:'SIMULATED',external_provider:'BLOCKED',native_sales_placement:'SIMULATED',
+        attribution_capture:'SIMULATED',finance_actual_payment:'BLOCKED',operations_goal_correlation:'BLOCKED',business_outcome:'BLOCKED'},
+      budget:{state:'DRAFT',reserved_minor:0,committed_minor:0},financial_evidence_status:'NO_EVIDENCE',
+      causal_attribution:false,recognized_revenue:null,roas:null,manual_acceptance:'NOT_TESTED',
+      gaps:['Shopify store and Product/Order provider provenance','Growth opportunity correlation','native Product-line activation and identity',
+        'certified live Hermes/Meta worker and independent paid approval','actual Finance payment/settlement','same journey Goal/Run correlation','independent staging review']};
+    writeFileSync(evidenceDir+'/r6-commercial-journey.json',JSON.stringify(r6Evidence,null,2)+'\n');
     const samples=[
       ['pm.catalog','product_management.product',productId,'CUWE-'+uid],
       ['marketing.campaigns','marketing.campaign',campaignId,'CUW E Campaign '+uid],

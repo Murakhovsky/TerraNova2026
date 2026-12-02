@@ -68,13 +68,19 @@
     <p>Native Orders only. Exact UTM source observations are not causal proof. Order placement amounts are not accounting revenue. Orders and Deals are not added together.</p>
     {% if commerceError %}<p role="alert">{{ commerceError }}</p>{% endif %}
     {% if commerceInspect %}
-        <p>Order inspection: {{ commerceInspect.state }}.{% if commerceInspect.evidence %} {{ commerceInspect.evidence.basis }} · {{ commerceInspect.evidence.utm_source }}/{{ commerceInspect.evidence.utm_medium }} · {{ commerceInspect.evidence.placed_total_minor }} minor units {{ commerceInspect.evidence.currency }}.{% endif %}</p>
+        <p data-r6-order-inspection="{{ commerceInspect.state }}">Order inspection: {{ commerceInspect.state }}.{% if commerceInspect.evidence %} {{ commerceInspect.evidence.basis }} · {{ commerceInspect.evidence.utm_source }}/{{ commerceInspect.evidence.utm_medium }} · {{ commerceInspect.evidence.placed_total_minor }} minor units {{ commerceInspect.evidence.currency }}.{% endif %}</p>
     {% endif %}
     {% if commerceReceipt %}
         <h4>Order capture receipt</h4>
-        {% for item in commerceReceipt.results %}<p>Order {{ item.order_id }} · {{ item.state }} · {{ item.evidence_id|default('no evidence') }}</p>{% endfor %}
+        {% for item in commerceReceipt.results %}<p data-r6-commerce-capture="{{ item.order_id }}" data-r6-capture-state="{{ item.state }}"{% if item.evidence_id %} data-r6-capture-evidence="{{ item.evidence_id }}"{% endif %}>Order {{ item.order_id }} · {{ item.state }} · {{ item.evidence_id|default('no evidence') }}</p>{% endfor %}
     {% endif %}
     {% if commerceReport %}
+        {% set r6Back = {} %}
+        {% if commerceReport.plan_id %}{% set r6Back = r6Back|merge({paid_plan:commerceReport.plan_id}) %}{% endif %}
+        {% if commerceInspect and commerceInspect.state == 'MATCHED' %}{% set r6Back = r6Back|merge({r6_order:commerceInspect.evidence.order_id}) %}{% endif %}
+        <p data-r6-commerce-report="{{ commerceReport.campaign_id }}" data-r6-financial-coverage="{{ commerceReport.financial_evidence_status }}">
+            <a href="/marketing/campaigns/{{ commerceReport.campaign_id|url_encode }}{% if r6Back is not empty %}?{{ r6Back|url_encode }}{% endif %}">{{ 'r6.back'|trans({}, 'cuw_r6') }}</a>
+        </p>
         <p>{{ commerceReport.window_start }}–{{ commerceReport.window_end }} · {{ commerceReport.coverage }} · {{ commerceReport.placed_orders }} attributed placed Orders · {{ commerceReport.unresolved_captured_orders }} unresolved captured Orders.</p>
         {% for v in commerceReport.placed_order_value %}<p>Placed order value: {{ v.minor }} minor units {{ v.currency }} (not collected cash).</p>{% endfor %}
         <table class="table"><thead><tr><th>Channel</th><th>UTM</th><th>Basis</th><th>Placed Orders</th></tr></thead><tbody>
