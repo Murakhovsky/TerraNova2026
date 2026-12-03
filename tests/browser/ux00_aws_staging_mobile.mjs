@@ -29,5 +29,20 @@ try {
    await page.screenshot({path:dir+'/'+marker+'-'+mode+'.png',fullPage:true,animations:'disabled'});
   }
  }
+ // AI is not available on this read surface. Manual access must still work.
+ assert((await page.goto(base+'/workspace/unified/property?reference='+ref))?.status()===200,'manual entity available without AI');
+ assert(await page.locator('[data-workspace-shell-target="aiButton"]').count()===0,'AI unavailable without false affordance');
+ const operation='workflow:run-e13ef0d171502e1cd3861db1';
+ assert((await page.goto(base+'/workspace/operations?operation='+encodeURIComponent(operation)+'&mode=expert'))?.status()===200,'actual canonical Run operation deep link');
+ const detail=page.locator('[data-ux05-detail]');
+ assert(await detail.getAttribute('data-ux05-detail')===operation,'actual canonical operation identity');
+ const original=await detail.locator('[data-operation-status]').getAttribute('data-operation-status');
+ await ctx.setOffline(true);
+ await page.waitForFunction(()=>document.querySelector('[data-operations-snapshot-target=state]')?.dataset.connection==='offline');
+ assert(await detail.locator('[data-operation-status]').getAttribute('data-operation-status')===original,'offline preserves authoritative status');
+ await ctx.setOffline(false);
+ await page.waitForFunction(()=>['stale','reconnecting','live'].includes(document.querySelector('[data-operations-snapshot-target=state]')?.dataset.connection));
+ assert(await detail.locator('[data-operation-status]').getAttribute('data-operation-status')===original,'reconnect does not mutate status');
+ await page.screenshot({path:dir+'/operation-reconnected.png',fullPage:true,animations:'disabled'});
  await ctx.close();
 }finally{await browser.close();}
