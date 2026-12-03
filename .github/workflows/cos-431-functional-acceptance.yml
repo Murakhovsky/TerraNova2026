@@ -9,6 +9,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: cos-431-functional-acceptance
@@ -19,10 +20,27 @@ jobs:
     if: github.ref == 'refs/heads/integration/cuw-wave2-unified-20261127'
     environment: AWS TN2026
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - name: S3 resume exact canonical Run with two synthetic test actors
+      - name: Wait for exact approval-fence staging deployment
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -Eeuo pipefail
+          run=47207831247
+          for _ in $(seq 1 120); do
+            result="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" --jq '.conclusion // ""')"
+            if [[ "$result" == success ]]; then break; fi
+            if [[ -n "$result" ]]; then echo "BLOCKED: deployment $result"; exit 2; fi
+            sleep 10
+          done
+          [[ "$result" == success ]]
+          gh run download "$run" --name cos-431-upgrade-correlation --dir staging-upgrade-evidence
+          sha="$(python3 -c 'import json; print(next(x["checkout"] for x in (json.loads(l) for l in open("staging-upgrade-evidence/upgrade.jsonl")) if x.get("check")=="upgrade exact candidate ready" and x.get("source")=="46e09e230018c80367bd83f77bcdd0e37cd91f8b"))')"
+          [[ "$sha" =~ ^[a-f0-9]{40}$ ]]
+          echo "STAGING_CHECKOUT_SHA=$sha" >> "$GITHUB_ENV"
+      - name: Test historical Action rejection and fresh S3 independent approval
         env:
           DEV_HOST: ${{ secrets.DEV_HOST }}
           DEV_USER: ${{ secrets.DEV_USER }}
@@ -58,7 +76,7 @@ jobs:
             -o UserKnownHostsFile="$HOME/.ssh/cos_staging_known_hosts"
             -i "$HOME/.ssh/cos_staging_preflight" -p "$DEV_PORT" "$DEV_USER@$DEV_HOST")
           mkdir -p tmp/431-functional
-          "${SSH[@]}" python3 - < deploy/staging/acceptance-431-bulk-execution.py | tee tmp/431-functional/evidence.jsonl
+          "${SSH[@]}" "python3 - '$STAGING_CHECKOUT_SHA'" < deploy/staging/acceptance-431-bulk-execution.py | tee tmp/431-functional/evidence.jsonl
       - name: Upload actual functional evidence
         if: always()
         uses: actions/upload-artifact@v4
