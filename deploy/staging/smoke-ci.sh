@@ -30,10 +30,16 @@ sample_memory() {
   done
 }
 cleanup() {
+  local result=$?
   if [[ -n "$sampler_pid" ]]; then kill "$sampler_pid" 2>/dev/null || true; wait "$sampler_pid" 2>/dev/null || true; fi
   mkdir -p tmp/staging-smoke
   cp "$metrics" tmp/staging-smoke/docker-stats.jsonl
   rm -f "$metrics"
+  if (( result != 0 )); then
+    for id in $(docker ps -aq --filter label=com.docker.compose.project=cos-federation-staging); do
+      docker inspect --format '{{.Name}} status={{.State.Status}} oom={{.State.OOMKilled}} exit={{.State.ExitCode}}' "$id" || true
+    done
+  fi
   "${compose[@]}" down --volumes
 }
 trap cleanup EXIT
