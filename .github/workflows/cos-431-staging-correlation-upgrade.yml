@@ -47,7 +47,7 @@ jobs:
           echo "Exact smoke artifact verified: source=$source_sha checkout=$checkout_sha tree=$tree_sha"
           echo "STAGING_CHECKOUT_SHA=$checkout_sha" >> "$GITHUB_ENV"
           echo "STAGING_TREE_SHA=$tree_sha" >> "$GITHUB_ENV"
-      - name: Upgrade existing isolated staging images and verify exact correlation
+      - name: Upgrade isolated staging approval fence and verify exact correlation
         env:
           DEV_HOST: ${{ secrets.DEV_HOST }}
           DEV_USER: ${{ secrets.DEV_USER }}
