@@ -65,6 +65,9 @@ jobs:
           ram="$(free -m | awk '/^Mem:/ {print $7}')"
           disk="$(df -Pm "$root" | awk 'NR==2 {print $4}')"
           echo "available_memory_mib: $ram"
+          free -m | awk '/^Swap:/ {printf "swap_total_mib: %s\nswap_used_mib: %s\nswap_free_mib: %s\n", $2, $3, $4}'
+          awk 'NR>1 {printf "active_swap_type: %s, size_kib: %s, priority: %s\n", $2,$3,$5}' /proc/swaps
+          if [[ -r /proc/pressure/memory ]]; then cat /proc/pressure/memory; fi
           echo "available_disk_mib: $disk"
           port="$(ss -H -ltn 'sport = :18081')"
           [[ -z "$port" ]] && echo 'loopback_18081: free' || echo 'loopback_18081: occupied'
