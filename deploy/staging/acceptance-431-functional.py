@@ -3,7 +3,7 @@
 import subprocess as sp,json,os,re,uuid,secrets,urllib.request as u,urllib.parse as p,urllib.error as e,http.cookiejar as cj
 from html.parser import HTMLParser
 from datetime import datetime,timezone
-P="cos-federation-staging"; ORG="federation-staging"; FOREIGN="431-foreign"; SHA="02841f5243373982f789d3bfe180fd3273e24705"; BASE="http://127.0.0.1:18081"
+P="cos-federation-staging"; ORG="federation-staging"; FOREIGN="431-foreign"; SHA="63c168c138b0ad03b286287635dda9df68e64300"; BASE="http://127.0.0.1:18081"
 def run(args,stdin=None):
     r=sp.run(args,input=stdin,text=True,stdout=sp.PIPE,stderr=sp.PIPE,timeout=150)
     if r.returncode: raise RuntimeError("Command failed: "+str(args[-1])[:80]+" exit="+str(r.returncode))
@@ -106,12 +106,25 @@ def block(name,fn):
         print(json.dumps({"status":"FAIL","check":name,"reason":str(exc)[:180]}),flush=True)
 def sales():
     own="431 Sales "+uid; other="431 Foreign "+uid
-    sql(f"INSERT INTO tn_leads(organization_id,full_name,role,deal_type,status,assigned_user_id) SELECT '{ORG}','{own}','buyer','sale','new',id FROM tn_users WHERE email='{admin[0]}'; INSERT INTO tn_leads(organization_id,full_name,role,deal_type,status) VALUES ('{FOREIGN}','{other}','buyer','sale','new');")
-    st,_,html=a.req("/sales/leads?status=new&q="+p.quote(uid))
-    check(st==200 and own in html and other not in html,"S1 Sales actual Query/readmodel local lead and foreign denial")
-    st,_,html=a.req("/sales/leads?q="+p.quote("no-"+uid))
-    check(st==200 and own not in html,"S1 Sales empty filter")
-    check(b.req("/sales/leads")[0] in (403,404),"S1 Sales buyer denial")
+    sql(f"INSERT INTO tn_leads(organization_id,full_name,role,deal_type,status,assigned_user_id,source_page,email) SELECT '{ORG}','{own}','buyer','sale','new',id,'staging-431','lead-{uid}@example.test' FROM tn_users WHERE email='{admin[0]}'; INSERT INTO tn_leads(organization_id,full_name,role,deal_type,status,source_page) VALUES ('{FOREIGN}','{other}','buyer','sale','new','staging-431');")
+    print("Sales fixture rows "+sql(f"SELECT organization_id,id,COALESCE(assigned_user_id,0) FROM tn_leads WHERE full_name IN ('{own}','{other}');"),flush=True)
+    print("Sales activation "+sql(f"SELECT m.module_id,m.enabled,i.status,i.installed_version,i.schema_version FROM cos_organization_modules m JOIN cos_module_installations i ON m.organization_id=i.organization_id AND m.module_id=i.module_id WHERE m.organization_id='{ORG}' AND m.module_id='sales';"),flush=True)
+    failed=False
+    for scope in ("self","tenant"):
+        path="?status=new&scope="+scope+"&q="+p.quote(uid)
+        st,_,body=a.req("/api/v1/sales/leads"+path)
+        x=json.loads(body) if st==200 else {}
+        names=[i["name"] for i in x.get("data",{}).get("items",[])]
+        check(st==200 and own in names and other not in names,"S1 Sales API tenant query "+scope)
+        st,_,html=a.req("/sales/leads"+path)
+        print(json.dumps({"check":"Sales web diagnostic","scope":scope,"http":st,"own":own in html,"foreign":other in html,"read_error":"тимчасово недоступний" in html,"page_state":re.findall(r'data-cos-page-state="([^"]+)"',html)[:3]}),flush=True)
+        if st==200 and own in html and other not in html: check(True,"S1 Sales "+scope+" query/readmodel")
+        else: raise RuntimeError("Sales scope "+scope)
+    check(b.req("/sales/leads")[0] in (403,404),"S1 Sales buyer denied")
+    st,_,body=a.req("/api/v1/sales/leads?q="+p.quote("no-"+uid))
+    check(st==200 and not json.loads(body)["data"]["items"],"S1 Sales empty response")
+    foreign_id=sql(f"SELECT id FROM tn_leads WHERE organization_id='{FOREIGN}' AND full_name='{other}';")
+    check(a.req("/api/v1/sales/leads/"+foreign_id)[0]==404,"S1 Sales foreign direct denial")
 def modes():
     path="/workspace/unified/property?reference="+ref
     for mode in ("result","process","expert","result"):
@@ -166,5 +179,5 @@ def observe():
     rows=sql(f"SELECT COUNT(*) FROM cos_audit_log WHERE organization_id='{ORG}' AND subject_id='{ref}';")
     print(json.dumps({"status":"EVIDENCE","check":"S5 native audit subject count","asset":ref,"rows":int(rows)}),flush=True)
 for name,fn in (("S1 Sales",sales),("S4 Entity modes",modes),("S3/S4 bulk",bulk),("S5 correlation",observe)): block(name,fn)
-print(json.dumps({"status":"PARTIAL","failed":failures,"remaining":["S1/S4 mobile browser and screenshots","S3 named independent approval and worker admission","S5 full workflow and operator sign-off"],"utc":datetime.now(timezone.utc).isoformat()}),flush=True)
+print(json.dumps({"status":"COMPONENT_EVIDENCE","failed":failures,"remaining":["independent operator sign-off","full completion evidence in separate bounded worker runs"],"utc":datetime.now(timezone.utc).isoformat()}),flush=True)
 if failures: raise SystemExit(2)
