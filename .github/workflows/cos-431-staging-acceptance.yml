@@ -1,5 +1,5 @@
 name: COS 431 isolated staging acceptance
-# Explicit operator-authorized entrypoint. Retrigger #431 with corrected browser asset URL parser.
+# Explicit operator-authorized entrypoint. Retrigger #431 at measured 496 MiB container budget; preserve 256 MiB host reserve.
 on:
   push:
     branches: [integration/cuw-wave2-unified-20261127]
@@ -77,10 +77,15 @@ jobs:
           # Read-only capacity check before transferring any bytes.
           "${SSH[@]}" bash -s <<'REMOTE'
           set -Eeuo pipefail
-          ram="$(free -m | awk '/^Mem:/ {print $7}')"
+          for attempt in $(seq 1 12); do
+            ram="$(free -m | awk '/^Mem:/ {print $7}')"
+            if (( ram >= 752 )); then break; fi
+            echo "Waiting for safe available RAM: $ram MiB (requires 752)"
+            sleep 5
+          done
           disk="$(df -Pm "$HOME" | awk 'NR==2 {print $4}')"
           echo "Pre-transfer: RAM=$ram MiB / disk=$disk MiB"
-          (( ram >= 768 && disk >= 12288 ))
+          (( ram >= 752 && disk >= 12288 )) || { echo 'BLOCKED: insufficient safe host capacity'; exit 2; }
           [[ -z "$(ss -H -ltn 'sport = :18081')" ]]
           REMOTE
           remote_dir="$("${SSH[@]}" 'umask 077; mktemp -d "$HOME/cos-staging-431.XXXXXX"')"
