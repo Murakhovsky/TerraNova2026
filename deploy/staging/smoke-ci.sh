@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+# Disposable GitHub-hosted CI only: verify real isolated Compose and static assets.
+set -Eeuo pipefail
+[[ "${GITHUB_ACTIONS:-}" == true && "${RUNNER_ENVIRONMENT:-}" == github-hosted ]] || {
+  echo 'BLOCKED: staging smoke is only for disposable GitHub-hosted CI'; exit 2;
+}
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+cd "$ROOT"
+export COS_FED_STAGING_SHA="$(git rev-parse HEAD)"
+# Test-only secrets never shared with a server.
+export COS_FED_STAGING_DB_PASSWORD=staging-ci-db-password
+export COS_FED_STAGING_ROOT_PASSWORD=staging-ci-root-password
+export COS_FED_STAGING_APP_SECRET=staging-ci-app-secret-0123456789abcdef
+export COS_FED_STAGING_SPATIAL_SECRET=staging-ci-spatial-secret-0123456789abcdef
+export COS_FED_STAGING_MERCURE_SECRET=staging-ci-mercure-secret-0123456789abcdef
+export COS_FED_STAGING_SECRET_MASTER_KEY="$(openssl rand -hex 32)"
+compose=(docker compose -p cos-federation-staging --env-file /dev/null -f deploy/staging/federation-compose.yml)
+docker tag cos-symfony-php:local "cos-fed-staging-php:$COS_FED_STAGING_SHA"
+docker tag cos-nginx:latest "cos-fed-staging-nginx:$COS_FED_STAGING_SHA"
+cleanup() {
+  "${compose[@]}" down --volumes
+}
+trap cleanup EXIT
+"${compose[@]}" config --quiet
+"${compose[@]}" up -d --wait --no-build mysql redis mercure
+"${compose[@]}" run --rm --no-deps php php bin/console cos:schema:migrate
+"${compose[@]}" run --rm --no-deps php php bin/console doctrine:migrations:migrate --no-interaction --allow-no-migration
+"${compose[@]}" up -d --wait --no-build php nginx
+curl --fail --silent --show-error --max-time 10 http://127.0.0.1:18081/health
+html="$(curl --fail --silent --show-error --max-time 20 http://127.0.0.1:18081/auth/login)"
+grep -q 'data-cos-public="auth-login"' <<<"$html"
+# Prove that actual login CSS and JS URLs exist and are not routed to Twig HTML.
+mapfile -t assets < <(grep -oE '/assets/[^"[:space:]<>]+\.(css|js)' <<<"$html" | sort -u)
+test "${#assets[@]}" -gt 0
+css=0
+js=0
+for asset in "${assets[@]}"; do
+  content_type="$(curl --fail --silent --show-error --max-time 10 -o /dev/null -w '%{content_type}' "http://127.0.0.1:18081$asset")"
+  case "$asset" in
+    *.css) [[ "$content_type" == text/css* ]]; css=$((css + 1));;
+    *.js) [[ "$content_type" == *javascript* ]]; js=$((js + 1));;
+  esac
+done
+(( css > 0 && js > 0 ))
+echo "Isolated staging smoke PASS: css=$css javascript=$js; no operator acceptance"

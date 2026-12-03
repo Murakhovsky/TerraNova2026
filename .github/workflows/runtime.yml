@@ -573,6 +573,8 @@ jobs:
         run: |
           docker image inspect cos-symfony-php:local >/dev/null
           docker image inspect cos-nginx:latest >/dev/null
+      - name: Disposable isolated staging boot and asset smoke
+        run: bash deploy/staging/smoke-ci.sh
       - name: Start dependencies
         run: docker compose up -d --wait mysql redis mercure
       - name: Apply schema
