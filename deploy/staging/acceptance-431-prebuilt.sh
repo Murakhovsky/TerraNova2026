@@ -29,12 +29,12 @@ capacity() {
   echo "available_memory_mib=$available available_disk_mib=$disk"
   (( available >= min && disk >= 12288 )) || { echo 'BLOCKED: host reserve'; return 2; }
 }
-capacity 768
+capacity 752
 # Load only CI smoke-tested images; no AWS build or production tags.
 "${D[@]}" load -i "$bundle/images.tar.gz" >/dev/null
 "${D[@]}" image inspect "cos-fed-staging-php:$checkout_sha" >/dev/null
 "${D[@]}" image inspect "cos-fed-staging-nginx:$checkout_sha" >/dev/null
-capacity 768
+capacity 752
 env_file="$ROOT/.staging.env"
 for key in DB_PASSWORD ROOT_PASSWORD APP_SECRET SPATIAL_SECRET MERCURE_SECRET SECRET_MASTER_KEY; do
   printf 'COS_FED_STAGING_%s=%s\n' "$key" "$(openssl rand -hex 32)" >> "$env_file"
@@ -43,9 +43,9 @@ cat >> "$env_file" <<ENV
 COS_FED_STAGING_SHA=$checkout_sha
 COS_FED_STAGING_MYSQL_MEM_LIMIT=300m
 COS_FED_STAGING_REDIS_MEM_LIMIT=16m
-COS_FED_STAGING_MERCURE_MEM_LIMIT=32m
+COS_FED_STAGING_MERCURE_MEM_LIMIT=20m
 COS_FED_STAGING_PHP_MEM_LIMIT=144m
-COS_FED_STAGING_NGINX_MEM_LIMIT=20m
+COS_FED_STAGING_NGINX_MEM_LIMIT=16m
 ENV
 # Exact Compose project, explicit isolated environment, no inherited production .env.
 C=("${D[@]}" compose -p cos-federation-staging --env-file "$env_file" -f "$ROOT/deploy/staging/federation-compose.yml")
@@ -54,7 +54,7 @@ import json,sys
 v=json.load(sys.stdin); s=v["services"]
 assert v["name"]=="cos-federation-staging"
 assert set(s)=={"mysql","redis","mercure","php","nginx"}
-assert sum(int(x["mem_limit"]) for x in s.values())==512*1024*1024
+assert sum(int(x["mem_limit"]) for x in s.values())==496*1024*1024
 assert v["networks"]["staging_internal"]["internal"] is True
 for name,x in s.items():
     assert set(x["networks"])==({"staging_internal","staging_ingress"} if name=="nginx" else {"staging_internal"})
@@ -81,7 +81,7 @@ cleanup() {
   fi
 }
 trap cleanup EXIT
-capacity 768
+capacity 752
 started=1
 "${C[@]}" up -d --wait --wait-timeout 150 --no-build mysql redis mercure
 capacity 256
