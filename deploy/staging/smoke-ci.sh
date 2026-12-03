@@ -59,7 +59,20 @@ sampler_pid=$!
 "${compose[@]}" run --rm --no-deps php php bin/console doctrine:migrations:migrate --no-interaction --allow-no-migration
 "${compose[@]}" up -d --wait --no-build php nginx
 curl --fail --silent --show-error --max-time 10 http://127.0.0.1:18081/health
-html="$(curl --fail --silent --show-error --max-time 20 http://127.0.0.1:18081/auth/login)"
+echo
+echo "Checking login route"
+"${compose[@]}" exec -T php php bin/console router:match /auth/login --method=GET
+login_file="$(mktemp)"
+login_status="$(curl --silent --show-error --max-time 20 -o "$login_file" -w '%{http_code}' http://127.0.0.1:18081/auth/login)"
+echo "Login HTTP status=$login_status"
+if [[ "$login_status" != 200 ]]; then
+  head -c 1000 "$login_file"; echo
+  "${compose[@]}" logs --no-color --tail=20 nginx php
+  rm -f "$login_file"
+  exit 1
+fi
+html="$(cat "$login_file")"
+rm -f "$login_file"
 grep -q 'data-cos-public="auth-login"' <<<"$html"
 # Prove that actual login CSS and JS URLs exist and are not routed to Twig HTML.
 mapfile -t assets < <(grep -oE '/assets/[^"[:space:]<>]+\.(css|js)' <<<"$html" | sort -u)
@@ -67,6 +80,7 @@ test "${#assets[@]}" -gt 0
 css=0
 js=0
 for asset in "${assets[@]}"; do
+  echo "Checking asset $asset"
   content_type="$(curl --fail --silent --show-error --max-time 10 -o /dev/null -w '%{content_type}' "http://127.0.0.1:18081$asset")"
   case "$asset" in
     *.css) [[ "$content_type" == text/css* ]]; css=$((css + 1));;
