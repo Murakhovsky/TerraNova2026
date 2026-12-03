@@ -168,6 +168,9 @@ try {
   await form.locator('input[name="address"]').fill(address);
   await form.locator('input[name="region"]').fill(input.region);
   await form.locator('input[name="area_total"]').fill(input.area_total);
+  const nativeCommandResponse = page.waitForResponse(r =>
+    new URL(r.url()).pathname === '/workspace/capabilities/property/create'
+    && r.request().method() === 'POST');
   await Promise.all([
     page.waitForURL((url) => url.pathname === '/workspace/capabilities'
       && url.searchParams.has('reference'), { timeout: 30000 }),
@@ -180,6 +183,11 @@ try {
   assert(read.ok === true && read.data?.property?.asset_id === assetId
     && read.data.property.type_code === 'house', 'R2: independent native readback failed');
   assert(sqlCount(assetId) === 1, 'R2: initial create produced !=1 native Property row');
+  const httpCorrelation=(await nativeCommandResponse).headers()['x-correlation-id'] || '';
+  assert(/^[a-f0-9]{32}$/.test(httpCorrelation),'S5: missing command request correlation');
+  assert(Number(sqlExecute("SELECT COUNT(*) FROM cos_audit_log WHERE organization_id='default' AND subject_id='"+assetId+"' AND correlation_id='"+httpCorrelation+"'"))>=1,
+    'S5: HTTP command correlation did not reach native audit');
+  add('S5.http_command_native_audit_correlation',{asset_id:assetId,correlation_id:httpCorrelation});
   add('R2.browser_create_native_readback', { asset_id: assetId });
 
   // Same idempotency key MUST NOT create a second row and must keep visible
