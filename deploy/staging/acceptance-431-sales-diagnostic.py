@@ -87,3 +87,9 @@ for scope in ("self","tenant"):
     if st==200 and own in html and other not in html: check(True,"S1 Sales "+scope+" query/readmodel")
     else: print("FAIL Sales scope "+scope,flush=True)
 check(b.req("/sales/leads")[0] in (403,404),"S1 Sales buyer denied")
+
+# Only this application's exact error category, not raw request/session logs.
+r=sp.run(D+["logs","--since","10m",php],stdout=sp.PIPE,stderr=sp.STDOUT,text=True,timeout=30)
+for line in r.stdout.splitlines():
+    if "sales.leads.read_failed" in line:
+        print(line.split("sales.leads.read_failed",1)[1][:500],flush=True)
