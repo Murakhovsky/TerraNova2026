@@ -23,9 +23,11 @@ final readonly class FederationPlanApprovalAuthority implements \Kernel\Approval
         Approval $approval,
         Action $action,
     ): void {
-        // Independently approved canonical Product Actions use the same
-        // membership and self-approval fence as their Plan.
-        if ($action->type !== 'cos.federation.plan.approval'
+        // Canonical Workflow Actions carry a reserved wf: idempotency key.
+        // Apply the same independent human gate before a decision is persisted,
+        // not only later at worker admission. Product-specific gates stay intact.
+        if (!str_starts_with($action->idempotencyKey ?? '', 'wf:')
+            && $action->type !== 'cos.federation.plan.approval'
             && !in_array($action->type, \Domains\ProductManagement\Automation\Action\ProductGovernedOperationHandler::types(),true)
             && !in_array($action->type,['product_management.stock.count.apply','product_management.stock.count.session.apply','product_management.import.apply','product_management.shopify.import.apply','product_management.shopify.draft.writeback','product_management.shopify.channel.publish'],true)) return;
 
@@ -36,7 +38,7 @@ final readonly class FederationPlanApprovalAuthority implements \Kernel\Approval
             || $approval->approverType !== 'ROLE'
             || $approval->approverId !== 'manager'
         ) {
-            throw new DomainException('Approved Plan or Product Action requires an independent tenant manager.');
+            throw new DomainException('Approved Plan, Workflow or Product Action requires an independent tenant manager.');
         }
 
         $query = $this->connection->prepare(
