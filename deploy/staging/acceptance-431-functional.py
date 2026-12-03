@@ -97,4 +97,74 @@ check(st==303 and re.fullmatch(r"PROP-[A-F0-9]{20}",ref) and count()==before+1,"
 x=invoke(a,csrf,"property.asset.get",{"reference":ref}); check(x.get("ok") and x["data"]["property"]["asset_id"]==ref,"S2 independent readback")
 st,hr,_=a.req("/workspace/capabilities/property/create",form=form)
 check(st==303 and p.parse_qs(p.urlsplit(hr.get("Location","")).query).get("reference")==[ref] and count()==before+1,"S2 same-key replay exactly once",asset=ref)
-print(json.dumps({"status":"PARTIAL","remaining":["S1 Sales actual read/mobile","S3 independent approval and worker","S4 modes/browser","S5 correlation and operator witness"],"utc":datetime.now(timezone.utc).isoformat()}),flush=True)
+
+failures=[]
+def block(name,fn):
+    try: fn()
+    except Exception as exc:
+        failures.append(name)
+        print(json.dumps({"status":"FAIL","check":name,"reason":str(exc)[:180]}),flush=True)
+def sales():
+    own="431 Sales "+uid; other="431 Foreign "+uid
+    sql(f"INSERT INTO tn_leads(organization_id,full_name,role,deal_type,status,assigned_user_id) SELECT '{ORG}','{own}','buyer','sale','new',id FROM tn_users WHERE email='{admin[0]}'; INSERT INTO tn_leads(organization_id,full_name,role,deal_type,status) VALUES ('{FOREIGN}','{other}','buyer','sale','new');")
+    st,_,html=a.req("/sales/leads?status=new&q="+p.quote(uid))
+    check(st==200 and own in html and other not in html,"S1 Sales actual Query/readmodel local lead and foreign denial")
+    st,_,html=a.req("/sales/leads?q="+p.quote("no-"+uid))
+    check(st==200 and own not in html,"S1 Sales empty filter")
+    check(b.req("/sales/leads")[0] in (403,404),"S1 Sales buyer denial")
+def modes():
+    path="/workspace/unified/property?reference="+ref
+    for mode in ("result","process","expert","result"):
+        st,_,_=a.req(path,form={"csrf_token":csrf,"mode":mode})
+        check(st==303,"S4 mode selection "+mode)
+        st,_,page=a.req(path)
+        check(st==200 and 'data-experience-mode="'+mode+'"' in page and 'data-cos-native-property="'+ref+'"' in page and count()==before+1,"S4 same native Entity "+mode)
+    check(b.req(path)[0] in (403,404),"S4 buyer cannot gain Entity access")
+def bulk():
+    sql(f"""INSERT INTO cos_policies(id,organization_id,code,name,action_type,conditions,decision,priority,version,status) VALUES ('policy-431-plan-approval','{ORG}','431-plan-approval','431 isolated approval','cos.federation.plan.approval',JSON_ARRAY(),'APPROVAL_REQUIRED',10,1,'ACTIVE') ON DUPLICATE KEY UPDATE status='ACTIVE';""")
+    check(a.req("/workspace/property/bulk")[0]==200,"S3 bulk UI available")
+    def upload(csv):
+        boundary="cos431"+uuid.uuid4().hex
+        raw=(f"--{boundary}\r\nContent-Disposition: form-data; name=\"csrf_token\"\r\n\r\n{csrf}\r\n--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"431.csv\"\r\nContent-Type: text/csv\r\n\r\n{csv}\r\n--{boundary}--\r\n").encode()
+        return a.req("/workspace/property/bulk/upload",raw=raw,headers={"Content-Type":"multipart/form-data; boundary="+boundary})
+    header="type_code,city,address,area_total\n"; one="house,Lviv,431 bulk "+uid+" A,100\n"; two="apartment,Lviv,431 bulk "+uid+" B,60\n"
+    check(upload(header+one+one)[0]==422,"S3 duplicate CSV rejected")
+    check(upload(header+"unknown,Lviv,invalid,abc\n")[0]==422,"S3 invalid CSV rejected")
+    st,hr,_=upload(header+one+two); batch=p.parse_qs(p.urlsplit(hr.get("Location","")).query).get("batch",[""])[0]
+    check(st==303 and re.fullmatch(r"bulk-[a-f0-9]{24}",batch),"S3 valid CSV staged",batch=batch)
+    api="/api/v1/property/bulk/"+batch
+    st,_,body=a.req(api); x=json.loads(body)
+    check(st==200 and x["state"]=="staged" and x["count"]==2 and all(i["native_asset_id"] is None for i in x["items"]),"S3 preview unexecuted")
+    check(Session().req(api)[0] in (401,403,404),"S3 anonymous denied")
+    propose="/workspace/property/bulk/"+batch+"/propose"
+    check(a.req(propose,form={"csrf_token":csrf,"digest":"0"*64})[0]==422,"S3 forged digest denied")
+    st,hr,_=a.req(propose,form={"csrf_token":csrf,"digest":x["digest"]})
+    check(st==303 and "notice=planned" in hr.get("Location",""),"S3 canonical proposal")
+    st,_,body=a.req(api); x=json.loads(body); plan=x["plan_id"]
+    check(st==200 and x["state"]=="planned" and re.fullmatch(r"plan-[a-z0-9]{24}",plan) and all(i["native_asset_id"] is None for i in x["items"]),"S3 planned no native execution",batch=batch,plan=plan)
+    st,hr,_=a.req("/workspace/goals/plans/"+plan+"/start",form={"csrf_token":csrf})
+    check(st==303 and "blocker=" in hr.get("Location","") and count()==before+1,"S3 unapproved start denied no native write")
+    st,hr,_=a.req("/workspace/goals/plans/"+plan+"/request-approval",form={"csrf_token":csrf})
+    check(st==303 and "approval_requested" in hr.get("Location",""),"S3 approval requested")
+    action=sql(f"SELECT id FROM cos_actions WHERE organization_id='{ORG}' AND type='cos.federation.plan.approval' AND target_id='{plan}' AND status='PENDING_APPROVAL';")
+    check(bool(re.fullmatch(r"[a-f0-9]{32}",action)),"S3 canonical pending Action",action=action)
+    approval=sql(f"SELECT id FROM cos_approvals WHERE organization_id='{ORG}' AND action_id='{action}' AND status='PENDING';")
+    check(bool(re.fullmatch(r"[a-f0-9]{32}",approval)),"S3 independent approval pending",approval=approval)
+    path="/workspace/property/bulk?batch="+batch
+    for mode in ("result","process","expert","result"):
+        st,_,_=a.req(path,form={"csrf_token":csrf,"mode":mode})
+        check(st==303,"S4 batch mode "+mode)
+        st,_,page=a.req(path)
+        check(st==200 and 'data-experience-mode="'+mode+'"' in page and 'data-property-bulk-operation="'+batch+'"' in page and 'data-cos-adaptive-trigger="approval_required"' in page and 'data-cos-adaptive-trigger="external_outcome_unknown"' in page,"S4 truthful pending batch "+mode)
+    st,_,body=a.req(api); x=json.loads(body)
+    check(st==200 and x["state"]=="planned" and x["plan_id"]==plan and all(i["native_asset_id"] is None for i in x["items"]) and count()==before+1,"S4 modes did not execute batch")
+    print(json.dumps({"status":"BLOCKED","check":"S3 independent human approval and worker not admitted","batch":batch,"plan":plan,"approval":approval}),flush=True)
+def observe():
+    st,h,_=a.req("/api/v1/properties/"+ref)
+    corr=h.get("X-Correlation-ID","")
+    check(st==200 and bool(re.fullmatch(r"[A-Za-z0-9_-]{8,80}",corr)),"S5 HTTP correlation header",correlation=corr,asset=ref)
+    rows=sql(f"SELECT COUNT(*) FROM cos_audit_log WHERE organization_id='{ORG}' AND subject_id='{ref}';")
+    print(json.dumps({"status":"EVIDENCE","check":"S5 native audit subject count","asset":ref,"rows":int(rows)}),flush=True)
+for name,fn in (("S1 Sales",sales),("S4 Entity modes",modes),("S3/S4 bulk",bulk),("S5 correlation",observe)): block(name,fn)
+print(json.dumps({"status":"PARTIAL","failed":failures,"remaining":["S1/S4 mobile browser and screenshots","S3 named independent approval and worker admission","S5 full workflow and operator sign-off"],"utc":datetime.now(timezone.utc).isoformat()}),flush=True)
+if failures: raise SystemExit(2)
