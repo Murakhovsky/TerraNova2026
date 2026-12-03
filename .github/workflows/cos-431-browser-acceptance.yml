@@ -26,7 +26,7 @@ jobs:
         with:
           node-version: '24'
       - run: npm ci --ignore-scripts
-      - name: Final SHA mobile browser through isolated SSH tunnel
+      - name: Final SHA mobile, offline and AI-unavailable staging browser
         env:
           DEV_HOST: ${{ secrets.DEV_HOST }}
           DEV_USER: ${{ secrets.DEV_USER }}
