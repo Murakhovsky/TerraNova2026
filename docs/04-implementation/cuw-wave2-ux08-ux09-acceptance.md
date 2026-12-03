@@ -2,7 +2,7 @@
 title: CUW UX-08/09 — комерційний пілот і кероване приймання
 description: Контрольоване продовження спільної гілки A–F, доказові межі UX-08 та безпечна підготовка UX-09.
 status: implementing
-updated: 2026-12-02
+updated: 2026-12-03
 kind: implementation
 ---
 
@@ -66,6 +66,19 @@ kind: implementation
 
 ### Незалежні прогалини та порядок дозволів
 
+На основі `1de6ee7952f2004ad3d9df971fc539be05703ff1` усі п'ять workflow
+завершились успішно. [R6 архів](https://github.com/Murakhovsky/TerraNova2026/actions/runs/47051717687/artifacts/15692883842)
+перевірено за SHA-256 `75e9fa380a712d6283ae22ad1a33f092134880964df5c4d44b088990f432ab22`;
+`r6-commercial-journey.json` пов'язаний із тим самим checkout/tree, що й
+[інвентар](https://github.com/Murakhovsky/TerraNova2026/actions/runs/47051717687/artifacts/15692919708).
+Native capture `mkat-c8b499764f7850f54fea5e4b`, бюджет DRAFT, reserved/committed 0,
+placement 1200 EUR minor units, `NO_EVIDENCE` finance, recognized revenue/ROAS null.
+Це лише disposable CI, не LIVE R6. [G2 Product](https://github.com/Murakhovsky/TerraNova2026/actions/runs/47051717687/artifacts/15692578556)
+містить нативний stock 5→7, replay без дублювання, CSV staged без catalog writes;
+CSV apply, Shopify та ручне приймання не доведені цим браузерним сценарієм.
+Інвентар: 158 HTML, 151 PageContract, 7 exemptions, 0 V1-ready. Ці моменти
+не переносяться як результат на наступний SHA.
+
 - #525, Product/Sales/Integration owners: окремо звірити дозволений Shopify test store, tenant, scopes, source time, native Product/Variant і Order ID; не підставляти UTM з іншого джерела.
 - #525, Growth/Marketing owners: перевірити зв'язок source observation → конкретна Opportunity → Campaign/Proposal; за відсутності погодженого Hermes маршруту — ручна пропозиція з явним джерелом.
 - #525, Finance/Marketing owners: погоджений Paid Plan, валютне вікно, ліміт, незалежний reviewer, reservation, one-shot Action і невід'ємні caps. Не виконувати provider write, доки не сертифікований live адаптер і не видано окреме операторське погодження.
@@ -78,6 +91,38 @@ kind: implementation
 Команда `php bin/ci/cuw_wave2_release_review.php <SHA> [operator-evidence.json]` перевіряє **формат пакета** за точним комітом: усі 5 workflows, 18 AC, staging tenant, незалежного reviewer, підтверджений відкат, нативний бізнес-результат, рішення щодо Meta. Вхідний JSON не замінює особисту перевірку квитанцій. Навіть повний пакет отримує `EVIDENCE_PACKET_READY_FOR_MANUAL_REVIEW`, **ніколи** `release_authorized=true`.
 
 Без operator-пакета (звичайний CI) команда повертає `BLOCKED`. Runtime CI перевіряє саме це та публікує `release-review.json` поряд із `source-inventory.json`. Для ручної перевірки застосовувати `--strict`, тоді блокування повертає exit code 2. Жодна команда цього пакета не активує worker, Meta/Shopify write, feature flag чи deployment.
+
+### Gate 5: окреме приймання першого нативного Product Workspace (Roadmap v1.3)
+
+Два незалежні обсяги UX-приймання не потребують LIVE R6, Shopify або AI:
+
+| Обсяг | Потрібний ручний доказ на staging | Не входить до обсягу |
+| --- | --- | --- |
+| `P0_NATIVE_PRODUCT_READ` | G1 Shell, навігація й Tabler-огляд; нативний Product list/detail/variants/pricing/inventory; дозволи й чужий tenant; порожні/помилкові стани, AI-down; мобільність, клавіатура, локаль, теми, Sales/Property read regression; #431 S0/S1/S4/S5 | Усі нативні мутації, worker admission, зовнішні ефекти; не закриває #431 S2/S3 |
+| `P0_NATIVE_PRODUCT_WRITE` | Усі read-сценарії, #431 S2/S3, CSV preview, одна дозволена нативна команда Product з незалежним readback, CSRF/replay без дублювання, Sales/Property mutation regression, підтверджений окремий нативний worker gate | Зовнішні ефекти, LIVE Hermes/Meta, Shopify write, ширший P1/GA |
+
+В обох випадках межа Shopify — тільки `READ_ONLY` з доказом або `BLOCKED`; Hermes і Meta залишаються `BLOCKED`. Невідомий результат не переходить у PASS. Сценарії — підмножина ручної QA Matrix за G1/G2, а не новий Page Registry або нова модель дозволів. Незалежний reviewer звіряє #431, фактичні PageContracts, склад pilot tenant, усі маршрутні рядки обраного обсягу, мінімальну оцінку кожної з шести людських категорій **≥4/5**, відсутність P0/P1 дефектів і Tabler reference review; посилання на єдину [Manual QA Matrix](https://docs.google.com/spreadsheets/d/1pvykTCpAPjbAmCrQB0Uzu2-NMrteDeJTzXWbAAr2nTw/edit) є обов'язковим джерелом, не заміною доказів.
+
+Новий явний параметр `--scope` обирається незалежно від JSON. Без параметра працює незмінений повний контракт UX-09 (18 AC та R6). Вивід `SCOPED_EVIDENCE_READY_FOR_MANUAL_REVIEW` **лише** означає достатню структуру обмеженого пакета; `full_ux09_acceptance` і `domain_release_readiness` залишаються `NOT_ASSESSED`. Це не обходить чинні Golden Eight gates, Product P7/DAS-001, #431, не оновлює PageContract/readiness і не дає дозволу на merge, прапорець або деплой. Повний P1, R6 LIVE і GA не отримують статус з цього пакета.
+
+```bash
+php bin/ci/cuw_wave2_release_review.php <40-hex-source-SHA> operator-evidence.json \
+  --scope=P0_NATIVE_PRODUCT_READ --strict
+# Після окремого дозволу й реального нативного readback:
+php bin/ci/cuw_wave2_release_review.php <40-hex-source-SHA> operator-evidence.json \
+  --scope=P0_NATIVE_PRODUCT_WRITE --strict
+```
+
+Формат `cos.cuw.wave2.scoped_operator_evidence.v1`:
+
+- `scope`, `candidate_sha`, `candidate_tree_sha`: повний SHA голови джерела та дерева. Усі п'ять `pipelines` (`name`, `source_sha`, `tested_checkout_sha`, `tested_tree_sha`, `conclusion`, `evidence_url`, `performed_at`) повинні мати успіх і те саме дерево. PR merge checkout не видається за deployed commit; reviewer перевіряє оригінали CI та дерево. Якщо дерева різні — потрібен новий точний запуск.
+- `operator_witness`: `source_sha`, `deployed_sha` (точна кандидатна ревізія), `deployed_tree_sha`, `environment: staging`, ізольований `tenant` (не `default`), `operator`, `operator_role: manager`, відмінний `independent_reviewer`, `rollback_exercised`, `feature_flag_default_off`, `tenant_override_only` (усі true), `evidence_url`, `performed_at`. Прапорці використовують чинні `WebFeatureFlags` / `FeatureFlagResolver`, не записи цього валідатора.
+- `boundaries`: `shopify: READ_ONLY|BLOCKED`, `meta: BLOCKED`, `hermes_live: BLOCKED`, `external_writes: false`, `external_worker_admission: false`, `native_mutations` (false для read, true для write), `native_worker: DISABLED|OBSERVED_AUTHORIZED` відповідно до обсягу, `evidence_url`, `performed_at`. Комерційний пакет R6 тут неприпустимий.
+- `qa_matrix_review`: `scope`, `source_sha`, `tenant`, `independent_reviewer`, `scope_route_count`, `reviewed_route_count` (однакові додатні числа за фактичною матрицею), `open_p0_p1_defects: 0`, `tabler_visual_reviewed: true`, `minimum_page_scores` (`functionality`, `ux`, `visual`, `responsive`, `accessibility`, `content`, кожне 4 або 5; мінімум для всіх рядків, не середнє), `evidence_url`, `performed_at`.
+- `scenario_evidence`: усі `required_scenarios` із порожнього звіту відповідного обсягу рівно по одному; кожен має `id`, `result: PASS`, `source_sha`, `environment: staging`, `tenant`, `independent_reviewer`, `evidence_type: NATIVE_READBACK|BROWSER_E2E|HUMAN_OBSERVATION`, `evidence_url`, `performed_at`. Скриншот та нативний receipt звіряються за матрицею; запис тестового fixture не можна переносити у staging.
+- Тільки write: `native_readback` з `source_sha`, `tenant`, `independent_reviewer`, `capability_id`, `authority_receipt_id`, `native_record_id`, `replay_no_duplicate: true`, `evidence_url`, `performed_at`. Не зберігати секрети, приватні дані покупців або повний payload.
+
+Час доказу: ISO 8601 із часовою зоною, посилання HTTPS. Валідатор не завантажує посилання і не підписує приймання. Runtime публікує окремий звіт **BLOCKED** для кожного обсягу без ручного пакета. Неповний, дубльований, іншої ревізії, самооцінений або зовнішній пакет не проходить навіть структурну перевірку. Незалежний reviewer має підтвердити всі записи, повний обсяг IA та оригінальні джерела. Наступні P1/R6/GA залишаються під чинним повним UX-09 контрактом до власного окремого приймання.
 
 ## UX-09: маршрутний cutover і критерії GO/NO-GO
 

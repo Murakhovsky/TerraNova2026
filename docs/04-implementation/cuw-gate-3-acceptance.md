@@ -2,7 +2,7 @@
 title: CUW Gate 3 — інженерне приймання
 description: Обсяг My Work, Goals, Operations, доменів та AI, докази виконання й обмеження релізу.
 status: active
-updated: 2026-12-02
+updated: 2026-12-03
 kind: implementation
 ---
 
@@ -78,6 +78,21 @@ viewport і viewport з фокусом на proof, без повторного f
 дедлайни браузера, кроку CI та окремий тест paused CSS transition не
 змінюють assertions Goal/Run/ACL/SQL/контрасту. Невдала фаза дає nonzero exit.
 Ремонт вважається кандидатом до отримання нового exact-SHA артефакту.
+
+03.12.2026: у [Runtime #47051717687](https://github.com/Murakhovsky/TerraNova2026/actions/runs/47051717687)
+для джерела `1de6ee7952f2004ad3d9df971fc539be05703ff1` усі кроки завершились
+успішно. Checkout `b3f244c3e9c3cf7ae24719723e451fcd7e4ceffb`, дерево
+`d39ac8cf499ec1ef114361eb9449a9a7c3228f98` збігається з деревом джерела.
+[Архів G3](https://github.com/Murakhovsky/TerraNova2026/actions/runs/47051717687/artifacts/15692938692)
+перевірено за SHA-256 `4685187ffb41a59275886ecf0c07cbef3db249947b1232e1f13f6ba1d06b0132`:
+`ok=true`, фаза `complete`, 8 перевірок, 12 візуальних профілів, однакові
+проєкції Expert/Process/Result, незмінний незалежний SQL-стан до та після,
+ізоляція акторів/tenant, заборона CSRF та buyer, 28 PNG, порожній список
+Axe violations. Це доказ у тестовому середовищі MySQL, не ручне приймання.
+Окремий [AI read-only артефакт](https://github.com/Murakhovsky/TerraNova2026/actions/runs/47051717687/artifacts/15693294910)
+містить 6/6 перевірок, але не LIVE Hermes. Ручний огляд `NOT_TESTED`;
+незалежний staging і зовнішні ефекти залишаються заблокованими.
+
 Наявні Product P7, Property UX-00, Sales, AI та Golden Eight залишаються
 регресійними перевірками. Без нового виконавця або другого каталогу.
 
