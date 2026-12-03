@@ -94,11 +94,14 @@ capacity 256
 curl -fsS --max-time 15 http://127.0.0.1:18081/health
 html="$(curl -fsS --max-time 20 http://127.0.0.1:18081/auth/login)"
 grep -q 'data-cos-public="auth-login"' <<< "$html"
-mapfile -t assets < <(grep -oE '/assets/[^"[:space:]<>]+\.(css|js)' <<< "$html" | sort -u)
+python3 deploy/staging/browser-asset-urls.py --self-test
+asset_urls="$(python3 deploy/staging/browser-asset-urls.py <<<"$html")"
+mapfile -t assets <<<"$asset_urls"
+test "${#assets[@]}" -gt 0
 css=0; js=0
 for asset in "${assets[@]}"; do
   mime="$(curl -fsS --max-time 10 -o /dev/null -w '%{content_type}' "http://127.0.0.1:18081$asset")"
-  case "$asset" in
+  case "${asset%%\?*}" in
     *.css) [[ "$mime" == text/css* ]]; css=$((css+1));;
     *.js) [[ "$mime" == *javascript* ]]; js=$((js+1));;
   esac
