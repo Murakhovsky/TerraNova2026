@@ -22,7 +22,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-      - name: Retry exact staging PHP environment diff then retest Sales
+      - name: Verify end-to-end native command correlation
         env:
           DEV_HOST: ${{ secrets.DEV_HOST }}
           DEV_USER: ${{ secrets.DEV_USER }}
@@ -58,8 +58,7 @@ jobs:
             -o UserKnownHostsFile="$HOME/.ssh/cos_staging_known_hosts"
             -i "$HOME/.ssh/cos_staging_preflight" -p "$DEV_PORT" "$DEV_USER@$DEV_HOST")
           mkdir -p tmp/431-functional
-          "${SSH[@]}" python3 - < deploy/staging/acceptance-431-repair-sales-env.py | tee tmp/431-functional/repair.jsonl
-          "${SSH[@]}" python3 - < deploy/staging/acceptance-431-sales-diagnostic.py | tee tmp/431-functional/evidence.jsonl
+          "${SSH[@]}" python3 - < deploy/staging/acceptance-431-correlation.py | tee tmp/431-functional/evidence.jsonl
       - name: Upload actual functional evidence
         if: always()
         uses: actions/upload-artifact@v4
