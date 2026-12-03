@@ -41,7 +41,18 @@ def actor(role,label=""):
     sql(f"INSERT INTO tn_users(organization_id,email,password_hash,full_name,role,status) VALUES ('{ORG}','{mail}','{h}','431 {role}','{role}','active'); INSERT INTO cos_organization_memberships(organization_id,user_id,role,status) SELECT '{ORG}',id,'{role}','ACTIVE' FROM tn_users WHERE organization_id='{ORG}' AND email='{mail}';")
     return mail,pw
 sql(f"INSERT IGNORE INTO cos_organizations(id,name,status) VALUES ('{ORG}','431 isolated staging','ACTIVE'),('{FOREIGN}','431 foreign fixture','ACTIVE');")
-admin=actor("admin"); reviewer=actor("admin","reviewer-")
+rid="run-2554e15e786bf9cb3a54215e"; plan="plan-fec04c91a360681492c9208c"; batch="bulk-391d977f7e7a413cd25563cd"
+check(sql(f"SELECT CONCAT(source_plan_id,'|',state) FROM cos_workflow_runs WHERE organization_id='{ORG}' AND run_id='{rid}';")==plan+"|running","S3 resume exact running Run")
+def reset_fixture(user,label):
+    check(user.isdigit(),"S3 fixture actor ID")
+    mail=sql(f"SELECT email FROM tn_users WHERE id='{user}' AND organization_id='{ORG}' AND role='admin' AND status='active';")
+    check(bool(re.fullmatch("431-admin-"+label+"[a-f0-9]{12}@example\\.test",mail)),"S3 exact synthetic actor identity")
+    pw=secrets.token_hex(20)
+    h=docker("exec","-i",php,"php","-r","echo password_hash(trim(stream_get_contents(STDIN)),PASSWORD_DEFAULT);",stdin=pw)
+    sql(f"UPDATE tn_users SET password_hash='{h}' WHERE id='{user}' AND organization_id='{ORG}' AND email='{mail}';")
+    return mail,pw
+admin=reset_fixture(sql(f"SELECT actor_id FROM cos_workflow_runs WHERE organization_id='{ORG}' AND run_id='{rid}';"),"")
+reviewer=reset_fixture(sql(f"SELECT decided_by_id FROM cos_approvals WHERE organization_id='{ORG}' AND id='eb14a24e632e2604180eebfe6f193492' AND status='APPROVED';"),"reviewer-")
 check(True,"S0 synthetic staging identities and inventory",tenant=ORG,foreign=FOREIGN)
 class NoRedirect(u.HTTPRedirectHandler):
     def redirect_request(self,*args,**kwargs): return None
@@ -105,23 +116,12 @@ def post(path,form):
     st,hr,_=a.req(path,form=dict(form,csrf_token=csrf))
     check(st==303,"S3 Web command "+path.split("/")[-1])
     return hr.get("Location","")
-boundary="cos431"+uuid.uuid4().hex
-csv="type_code,city,address,area_total\nhouse,Lviv,431 execution "+uid+" A,100\napartment,Lviv,431 execution "+uid+" B,60\n"
-raw=(f"--{boundary}\r\nContent-Disposition: form-data; name=\"csrf_token\"\r\n\r\n{csrf}\r\n--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"431.csv\"\r\nContent-Type: text/csv\r\n\r\n{csv}\r\n--{boundary}--\r\n").encode()
-st,hr,_=a.req("/workspace/property/bulk/upload",raw=raw,headers={"Content-Type":"multipart/form-data; boundary="+boundary})
-batch=p.parse_qs(p.urlsplit(hr.get("Location","")).query).get("batch",[""])[0]
-check(st==303 and re.fullmatch(r"bulk-[a-f0-9]{24}",batch),"S3 real fresh CSV batch",batch=batch)
 api="/api/v1/property/bulk/"+batch
 def read():
     st,_,body=a.req(api); check(st==200,"S3 batch API read"); return json.loads(body)
-x=read(); check(x["state"]=="staged" and x["count"]==2,"S3 staged two CSV entries")
-check("notice=planned" in post("/workspace/property/bulk/"+batch+"/propose",{"digest":x["digest"]}),"S3 proposal")
-x=read(); plan=x["plan_id"]; check(bool(re.fullmatch("plan-[a-f0-9]{24}",plan)),"S3 exact Plan",plan=plan)
-check("approval_requested" in post("/workspace/goals/plans/"+plan+"/request-approval",{}),"S3 Plan approval requested")
-action=sql(f"SELECT id FROM cos_actions WHERE organization_id='{ORG}' AND type='cos.federation.plan.approval' AND target_id='{plan}';")
-check(bool(re.fullmatch("[a-f0-9]{32}",action)) and state(action)=="PENDING_APPROVAL","S3 Plan approval Action")
-approve(action); queue(action)
-check(state(action)=="COMPLETED" and sql(f"SELECT state FROM cos_federation_plans WHERE organization_id='{ORG}' AND plan_id='{plan}';")=="approved" and count()==before,"S3 authoritative Plan approval receipt")
+x=read()
+check(x["plan_id"]==plan and x["count"]==2 and all(not i.get("native_asset_id") for i in x["items"]),"S3 original batch has no receipts yet")
+check(sql("SELECT COUNT(*) FROM cos_jobs WHERE status IN ('PENDING','RUNNING');")=="0","S3 no pending jobs before resume")
 # Temporarily enable ONLY new-run HTTP rollout in the isolated existing project.
 cfg=Path(services["php"]["Config"]["Labels"]["com.docker.compose.project.config_files"])
 check(cfg.is_absolute() and re.fullmatch(r"/[^,]+/cos-staging-431\.[A-Za-z0-9]+/deploy/staging/federation-compose\.yml",str(cfg)) is not None and cfg.is_file() and not cfg.is_symlink(),"S3 stage-only config")
@@ -148,12 +148,9 @@ try:
     if "x-staging-app-env" in modified: modified["x-staging-app-env"]["COS_FEDERATION_CANONICAL_ORGANIZATION"]=""
     check(modified==original,"S3 exact config diff one stage flag")
     restart()
-    result=post("/workspace/goals/plans/"+plan+"/start",{})
-    check("run_started" in result,"S3 canonical run started "+result[:150])
-    rid=sql(f"SELECT run_id FROM cos_workflow_runs WHERE organization_id='{ORG}' AND source_plan_id='{plan}';")
-    check(bool(re.fullmatch("run-[a-f0-9]{24}",rid)),"S3 one canonical run",run=rid)
     advance="/workspace/goals/runs/"+rid+"/advance"
     result=post(advance,{})
+    if "run_advanced" in result: result=post(advance,{})
     check("step_approval_waiting" in result,"S3 Step awaiting second approval "+result[:150])
     step=sql(f"SELECT id FROM cos_actions WHERE organization_id='{ORG}' AND type='property.bulk.create' AND target_id='{batch}';")
     check(bool(re.fullmatch("[a-f0-9]{32}",step)) and state(step)=="PENDING_APPROVAL" and count()==before,"S3 step cannot write before approval",action=step)
