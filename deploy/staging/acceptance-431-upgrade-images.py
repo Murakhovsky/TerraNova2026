@@ -3,7 +3,7 @@
 import subprocess as sp,json,os,re,uuid,secrets,sys,urllib.request as u,urllib.parse as p,urllib.error as e,http.cookiejar as cj
 from html.parser import HTMLParser
 from datetime import datetime,timezone
-P="cos-federation-staging"; ORG="federation-staging"; FOREIGN="431-foreign"; SHA="02841f5243373982f789d3bfe180fd3273e24705"; BASE="http://127.0.0.1:18081"
+P="cos-federation-staging"; ORG="federation-staging"; FOREIGN="431-foreign"; SHA="681c40e45ac21f3e5b08f1aba53153f311f13332"; BASE="http://127.0.0.1:18081"
 def run(args,stdin=None):
     r=sp.run(args,input=stdin,text=True,stdout=sp.PIPE,stderr=sp.PIPE,timeout=150)
     if r.returncode: raise RuntimeError("Command failed: "+str(args[-1])[:80]+" exit="+str(r.returncode))
