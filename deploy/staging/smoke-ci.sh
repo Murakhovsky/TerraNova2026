@@ -17,10 +17,28 @@ export COS_FED_STAGING_SECRET_MASTER_KEY="$(openssl rand -hex 32)"
 compose=(docker compose -p cos-federation-staging --env-file /dev/null -f deploy/staging/federation-compose.yml)
 docker tag cos-symfony-php:local "cos-fed-staging-php:$COS_FED_STAGING_SHA"
 docker tag cos-nginx:latest "cos-fed-staging-nginx:$COS_FED_STAGING_SHA"
+metrics="$(mktemp)"
+sampler_pid=""
+sample_memory() {
+  while true; do
+    ids="$(docker ps -q --filter label=com.docker.compose.project=cos-federation-staging)"
+    if [[ -n "$ids" ]]; then
+      # Docker stats strips inactive file cache; report observed usage, not a hard safety ceiling.
+      docker stats --no-stream --format '{{json .}}' $ids >> "$metrics" || true
+    fi
+    sleep 1
+  done
+}
 cleanup() {
+  if [[ -n "$sampler_pid" ]]; then kill "$sampler_pid" 2>/dev/null || true; wait "$sampler_pid" 2>/dev/null || true; fi
+  mkdir -p tmp/staging-smoke
+  cp "$metrics" tmp/staging-smoke/docker-stats.jsonl
+  rm -f "$metrics"
   "${compose[@]}" down --volumes
 }
 trap cleanup EXIT
+sample_memory &
+sampler_pid=$!
 "${compose[@]}" config --quiet
 "${compose[@]}" up -d --wait --no-build mysql redis mercure
 "${compose[@]}" run --rm --no-deps php php bin/console cos:schema:migrate
