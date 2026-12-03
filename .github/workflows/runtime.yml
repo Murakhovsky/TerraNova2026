@@ -486,9 +486,12 @@ jobs:
               config=json.load(f)
           assert config['name']=='cos-federation-staging'
           assert set(config['services'])=={'mysql','redis','mercure','php','nginx'}
+          assert set(config['networks']) == {'staging_internal','staging_ingress'}
           assert config['networks']['staging_internal'].get('internal') is True
+          assert not config['networks']['staging_ingress'].get('external', False)
           for name, service in config['services'].items():
-              assert set(service['networks'])=={'staging_internal'}, name
+              expected = {'staging_internal','staging_ingress'} if name == 'nginx' else {'staging_internal'}
+              assert set(service['networks'])==expected, name
               assert 'privileged' not in service or service['privileged'] is False
               assert 'network_mode' not in service
           ports=config['services']['nginx'].get('ports',[])
