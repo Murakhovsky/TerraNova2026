@@ -3,7 +3,7 @@
 import subprocess as sp,json,os,re,uuid,secrets,sys,urllib.request as u,urllib.parse as p,urllib.error as e,http.cookiejar as cj
 from html.parser import HTMLParser
 from datetime import datetime,timezone
-P="cos-federation-staging"; ORG="federation-staging"; FOREIGN="431-foreign"; SHA="681c40e45ac21f3e5b08f1aba53153f311f13332"; BASE="http://127.0.0.1:18081"
+P="cos-federation-staging"; ORG="federation-staging"; FOREIGN="431-foreign"; SHA=sys.argv[1]; assert re.fullmatch("[a-f0-9]{40}",SHA); BASE="http://127.0.0.1:18081"
 def run(args,stdin=None):
     r=sp.run(args,input=stdin,text=True,stdout=sp.PIPE,stderr=sp.PIPE,timeout=150)
     if r.returncode: raise RuntimeError("Command failed: "+str(args[-1])[:80]+" exit="+str(r.returncode))
@@ -22,7 +22,7 @@ for n,x in services.items():
 php=services["php"]["Id"]; db=services["mysql"]["Id"]
 env=dict(z.split("=",1) for z in services["php"]["Config"]["Env"] if "=" in z)
 check(services["php"]["Config"]["Image"]=="cos-fed-staging-php:"+SHA and services["nginx"]["Config"]["Image"]=="cos-fed-staging-nginx:"+SHA,"S0 exact image SHA",sha=SHA)
-check(env["COS_ORGANIZATION_ID"]==ORG and re.match(r"mysql://fed_staging:[^@]+@mysql:3306/fed_staging\?",env["DATABASE_URL"]) and env["REDIS_URL"]=="redis://redis:6379" and env["COS_AGENT_LLM_MODE"]=="fixture" and env["COS_WORKFLOW_ACTION_WORKER_ORGANIZATION"]=="" and all(env.get(k)=="0" for k in ("COS_SHOPIFY_WRITEBACK_ENABLED","COS_SHOPIFY_PUBLICATION_ENABLED","COS_MARKETING_META_ACTIVATION_ENABLED","COS_OPENCODE_ENABLED")),"S0 tenant/database and external effects fenced")
+check(env["COS_ORGANIZATION_ID"]==ORG and re.match(r"mysql://fed_staging:[^@]+@mysql:3306/fed_staging\?",env["DATABASE_URL"]) and env["REDIS_URL"]=="redis://redis:6379" and env["COS_AGENT_LLM_MODE"]=="fixture" and env["COS_WORKFLOW_ACTION_WORKER_ORGANIZATION"]==env["COS_FEDERATION_CANONICAL_ORGANIZATION"]=="" and all(env.get(k)=="0" for k in ("COS_SHOPIFY_WRITEBACK_ENABLED","COS_SHOPIFY_PUBLICATION_ENABLED","COS_MARKETING_META_ACTIVATION_ENABLED","COS_OPENCODE_ENABLED")),"S0 tenant/database and external effects fenced")
 check(services["nginx"]["HostConfig"]["PortBindings"]=={"80/tcp":[{"HostIp":"127.0.0.1","HostPort":"18081"}]},"S0 loopback binding")
 for n,x in services.items():
     check(all(m["Type"]=="volume" and m["Name"].startswith(P+"_") for m in x["Mounts"]),"S0 "+n+" owned volumes")
@@ -41,18 +41,7 @@ def actor(role,label=""):
     sql(f"INSERT INTO tn_users(organization_id,email,password_hash,full_name,role,status) VALUES ('{ORG}','{mail}','{h}','431 {role}','{role}','active'); INSERT INTO cos_organization_memberships(organization_id,user_id,role,status) SELECT '{ORG}',id,'{role}','ACTIVE' FROM tn_users WHERE organization_id='{ORG}' AND email='{mail}';")
     return mail,pw
 sql(f"INSERT IGNORE INTO cos_organizations(id,name,status) VALUES ('{ORG}','431 isolated staging','ACTIVE'),('{FOREIGN}','431 foreign fixture','ACTIVE');")
-rid="run-2554e15e786bf9cb3a54215e"; plan="plan-fec04c91a360681492c9208c"; batch="bulk-391d977f7e7a413cd25563cd"
-check(sql(f"SELECT CONCAT(source_plan_id,'|',state) FROM cos_workflow_runs WHERE organization_id='{ORG}' AND run_id='{rid}';")==plan+"|running","S3 resume exact running Run")
-def reset_fixture(user,label):
-    check(user.isdigit(),"S3 fixture actor ID")
-    mail=sql(f"SELECT email FROM tn_users WHERE id='{user}' AND organization_id='{ORG}' AND role='admin' AND status='active';")
-    check(bool(re.fullmatch("431-admin-"+label+"[a-f0-9]{12}@example\\.test",mail)),"S3 exact synthetic actor identity")
-    pw=secrets.token_hex(20)
-    h=docker("exec","-i",php,"php","-r","echo password_hash(trim(stream_get_contents(STDIN)),PASSWORD_DEFAULT);",stdin=pw)
-    sql(f"UPDATE tn_users SET password_hash='{h}' WHERE id='{user}' AND organization_id='{ORG}' AND email='{mail}';")
-    return mail,pw
-admin=reset_fixture(sql(f"SELECT actor_id FROM cos_workflow_runs WHERE organization_id='{ORG}' AND run_id='{rid}';"),"")
-reviewer=reset_fixture(sql(f"SELECT decided_by_id FROM cos_approvals WHERE organization_id='{ORG}' AND id='eb14a24e632e2604180eebfe6f193492' AND status='APPROVED';"),"reviewer-")
+admin=actor("admin"); reviewer=actor("admin","reviewer-")
 check(True,"S0 synthetic staging identities and inventory",tenant=ORG,foreign=FOREIGN)
 class NoRedirect(u.HTTPRedirectHandler):
     def redirect_request(self,*args,**kwargs): return None
@@ -96,7 +85,7 @@ before=count()
 sql(f"""INSERT INTO cos_policies(id,organization_id,code,name,action_type,conditions,decision,priority,version,status) VALUES ('policy-431-bulk-step','{ORG}','431-bulk-step','431 isolated native batch step','property.bulk.create',JSON_ARRAY(),'APPROVAL_REQUIRED',1,1,'ACTIVE') ON DUPLICATE KEY UPDATE status='ACTIVE';""")
 def queue(action,admit=False):
     # Queue worker is global to its DB; refuse unrelated pending/running jobs before EVERY bounded invocation.
-    rows=sql("SELECT CONCAT(organization_id,'|',type,'|',JSON_UNQUOTE(JSON_EXTRACT(payload,'$.action_id'))) FROM cos_jobs WHERE status IN ('PENDING','RUNNING');").splitlines()
+    rows=sql("SELECT CONCAT(organization_id,'|',type,'|',JSON_UNQUOTE(JSON_EXTRACT(payload,'$.action_id'))) FROM cos_jobs WHERE status IN ('PENDING','RUNNING','FAILED');").splitlines()
     check(rows==[ORG+"|ACTION_EXECUTION|"+action],"S3 queue only expected isolated Action",action=action)
     opts=["-e","COS_WORKFLOW_ACTION_WORKER_ORGANIZATION="+ORG] if admit else []
     result=json.loads(docker("exec",*opts,php,"php","bin/console","cos:queue:run","--worker-id=431-"+uid,"--limit=1"))
@@ -116,12 +105,34 @@ def post(path,form):
     st,hr,_=a.req(path,form=dict(form,csrf_token=csrf))
     check(st==303,"S3 Web command "+path.split("/")[-1])
     return hr.get("Location","")
+# Preserve invalid historical approval and close its sole job through the canonical
+# fail-closed execution gate. Never enable worker admission for this Action.
+bad="b4c467475ed58e07ed30fe56601da70b"
+bad_batch="bulk-391d977f7e7a413cd25563cd"
+check(sql(f"SELECT COUNT(*) FROM cos_actions a JOIN cos_approvals p ON p.organization_id=a.organization_id AND p.action_id=a.id WHERE a.organization_id='{ORG}' AND a.id='{bad}' AND a.target_id='{bad_batch}' AND a.type='property.bulk.create' AND a.idempotency_key LIKE 'wf:%' AND a.status='QUEUED' AND p.status='APPROVED' AND p.decided_by_id=a.source_id AND p.decided_by_type='USER';")=="1","S3 exact historical self-approved Action")
+check(sql(f"SELECT COUNT(*) FROM cos_action_attempts WHERE organization_id='{ORG}' AND action_id='{bad}';")=="0","S3 historical Action never attempted")
+check(sql(f"SELECT COUNT(*) FROM cos_property_bulk_items WHERE organization_id='{ORG}' AND batch_id='{bad_batch}' AND native_asset_id IS NOT NULL;")=="0","S3 historical batch no receipts")
+queue(bad)
+check(state(bad)=="FAILED" and count()==before,"S3 fail-closed worker refused old Action with zero native writes")
+check(sql(f"SELECT CONCAT(status,'|',attempts) FROM cos_jobs WHERE organization_id='{ORG}' AND JSON_UNQUOTE(JSON_EXTRACT(payload,'$.action_id'))='{bad}';")=="DEAD|1","S3 invalid Action terminal job, no retry")
+check(sql(f"SELECT COUNT(*) FROM cos_action_attempts WHERE organization_id='{ORG}' AND action_id='{bad}' AND status='FAILED' AND error LIKE '%disabled pending canonical worker cutover%';")=="1","S3 explicit closed gate receipt")
+boundary="cos431"+uuid.uuid4().hex
+csv="type_code,city,address,area_total\nhouse,Lviv,431 execution "+uid+" A,100\napartment,Lviv,431 execution "+uid+" B,60\n"
+raw=(f"--{boundary}\r\nContent-Disposition: form-data; name=\"csrf_token\"\r\n\r\n{csrf}\r\n--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"431.csv\"\r\nContent-Type: text/csv\r\n\r\n{csv}\r\n--{boundary}--\r\n").encode()
+st,hr,_=a.req("/workspace/property/bulk/upload",raw=raw,headers={"Content-Type":"multipart/form-data; boundary="+boundary})
+batch=p.parse_qs(p.urlsplit(hr.get("Location","")).query).get("batch",[""])[0]
+check(st==303 and re.fullmatch(r"bulk-[a-f0-9]{24}",batch),"S3 real fresh CSV batch",batch=batch)
 api="/api/v1/property/bulk/"+batch
 def read():
     st,_,body=a.req(api); check(st==200,"S3 batch API read"); return json.loads(body)
-x=read()
-check(x["plan_id"]==plan and x["count"]==2 and all(not i.get("native_asset_id") for i in x["items"]),"S3 original batch has no receipts yet")
-check(sql("SELECT COUNT(*) FROM cos_jobs WHERE status IN ('PENDING','RUNNING');")=="0","S3 no pending jobs before resume")
+x=read(); check(x["state"]=="staged" and x["count"]==2,"S3 staged two CSV entries")
+check("notice=planned" in post("/workspace/property/bulk/"+batch+"/propose",{"digest":x["digest"]}),"S3 proposal")
+x=read(); plan=x["plan_id"]; check(bool(re.fullmatch("plan-[a-f0-9]{24}",plan)),"S3 exact Plan",plan=plan)
+check("approval_requested" in post("/workspace/goals/plans/"+plan+"/request-approval",{}),"S3 Plan approval requested")
+action=sql(f"SELECT id FROM cos_actions WHERE organization_id='{ORG}' AND type='cos.federation.plan.approval' AND target_id='{plan}';")
+check(bool(re.fullmatch("[a-f0-9]{32}",action)) and state(action)=="PENDING_APPROVAL","S3 Plan approval Action")
+approve(action); queue(action)
+check(state(action)=="COMPLETED" and sql(f"SELECT state FROM cos_federation_plans WHERE organization_id='{ORG}' AND plan_id='{plan}';")=="approved" and count()==before,"S3 authoritative Plan approval receipt")
 # Temporarily enable ONLY new-run HTTP rollout in the isolated existing project.
 cfg=Path(services["php"]["Config"]["Labels"]["com.docker.compose.project.config_files"])
 check(cfg.is_absolute() and re.fullmatch(r"/[^,]+/cos-staging-431\.[A-Za-z0-9]+/deploy/staging/federation-compose\.yml",str(cfg)) is not None and cfg.is_file() and not cfg.is_symlink(),"S3 stage-only config")
@@ -148,6 +159,10 @@ try:
     if "x-staging-app-env" in modified: modified["x-staging-app-env"]["COS_FEDERATION_CANONICAL_ORGANIZATION"]=""
     check(modified==original,"S3 exact config diff one stage flag")
     restart()
+    result=post("/workspace/goals/plans/"+plan+"/start",{})
+    check("run_started" in result,"S3 canonical run started "+result[:150])
+    rid=sql(f"SELECT run_id FROM cos_workflow_runs WHERE organization_id='{ORG}' AND source_plan_id='{plan}';")
+    check(bool(re.fullmatch("run-[a-f0-9]{24}",rid)),"S3 one canonical run",run=rid)
     advance="/workspace/goals/runs/"+rid+"/advance"
     result=post(advance,{})
     if "run_advanced" in result: result=post(advance,{})
@@ -165,6 +180,18 @@ try:
     check(sql(f"SELECT state FROM cos_workflow_runs WHERE organization_id='{ORG}' AND run_id='{rid}';")=="completed","S3 canonical Run completed")
     post(advance,{})
     check(count()==before+2 and sql(f"SELECT COUNT(*) FROM cos_action_attempts WHERE organization_id='{ORG}' AND action_id='{step}';")=="1","S3 replay no extra writes or attempts")
+    check(sql(f"SELECT COUNT(*) FROM cos_federation_runs WHERE organization_id='{ORG}' AND plan_id='{plan}';")=="0","S3 no legacy execution writer")
+    corr=sql(f"SELECT correlation_id FROM cos_workflow_runs WHERE organization_id='{ORG}' AND run_id='{rid}';")
+    check(bool(re.fullmatch("[A-Za-z0-9_.:-]{1,40}",corr)) and sql(f"SELECT correlation_id FROM cos_actions WHERE organization_id='{ORG}' AND id='{step}';")==corr,"S5 Workflow to Action correlation")
+    for item in x["items"]:
+        asset=item["native_asset_id"]
+        check(bool(re.fullmatch("PROP-[A-F0-9]{20}",asset)),"S5 exact native Asset ID")
+        check(int(sql(f"SELECT COUNT(*) FROM cos_audit_log WHERE organization_id='{ORG}' AND subject_id='{asset}' AND correlation_id='{corr}';"))>=1,"S5 native audit correlation",asset=asset)
+    for mode in ("result","process","expert"):
+        st,hr,_=a.req("/workspace/goals/mode",form={"csrf_token":csrf,"mode":mode,"run":rid})
+        check(st==303,"S4 selected "+mode)
+        st,_,html=a.req("/workspace/goals?run="+rid)
+        check(st==200 and 'data-run-id="'+rid+'"' in html and 'data-experience-mode="'+mode+'"' in html,"S4 same completed Run "+mode)
     print(json.dumps({"status":"EVIDENCE","check":"S3 synthetic two-actor functional acceptance; independent operator sign-off still required","batch":batch,"plan":plan,"run":rid,"action":step}),flush=True)
 finally:
     save(old)
