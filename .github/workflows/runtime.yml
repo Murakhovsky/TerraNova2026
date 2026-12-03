@@ -576,6 +576,36 @@ jobs:
           docker image inspect cos-nginx:latest >/dev/null
       - name: Disposable isolated staging boot and asset smoke
         run: bash deploy/staging/smoke-ci.sh
+      - name: Export staging memory observations
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: isolated-staging-memory
+          path: tmp/staging-smoke/docker-stats.jsonl
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Package smoke-tested staging images without AWS build
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'integration/cuw-wave2-unified-20261127'
+        env:
+          SOURCE_SHA: ${{ github.event.pull_request.head.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p tmp/staging-image-bundle
+          checkout_sha="$(git rev-parse HEAD)"
+          tree_sha="$(git rev-parse HEAD^{tree})"
+          docker save "cos-fed-staging-php:$checkout_sha" "cos-fed-staging-nginx:$checkout_sha" | gzip -1 > tmp/staging-image-bundle/images.tar.gz
+          printf 'source_sha=%s\ncheckout_sha=%s\ntree_sha=%s\n' "$SOURCE_SHA" "$checkout_sha" "$tree_sha" > tmp/staging-image-bundle/revision.txt
+          (cd tmp/staging-image-bundle && sha256sum images.tar.gz revision.txt > SHA256SUMS)
+      - name: Upload smoke-tested staging images
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'integration/cuw-wave2-unified-20261127'
+        uses: actions/upload-artifact@v4
+        with:
+          name: isolated-staging-image-bundle
+          path: tmp/staging-image-bundle/
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 3
       - name: Start dependencies
         run: docker compose up -d --wait mysql redis mercure
       - name: Apply schema
