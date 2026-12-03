@@ -1,3 +1,8 @@
+---
+title: "UX-00 · Протокол приймання AWS staging #431"
+description: "Технічні докази приймання ізольованого стенда, перевірки S0–S5 та вимоги до незалежного погодження оператором."
+---
+
 # UX-00 · Протокол приймання AWS staging #431
 
 Date: 2026-12-03 UTC. Status: **TECHNICAL STAGING PREACCEPTANCE — operator witness pending**.

@@ -33,6 +33,12 @@ permissions:
   contents: read
   actions: read
 
+# Superseded PR checks may stop; keep the candidate head fixed while exact-SHA
+# staging acceptance consumes its Runtime artifact. Main/manual deployment is isolated.
+concurrency:
+  group: cos-runtime-pr-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   federation-mysql:
     name: Federation MySQL

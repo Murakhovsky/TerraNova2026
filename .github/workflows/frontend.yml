@@ -20,6 +20,11 @@ on:
 permissions:
   contents: read
 
+# Cancel superseded PR checks only; push and manual runs remain independent.
+concurrency:
+  group: cos-frontend-pr-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   build:
     runs-on: ubuntu-24.04
