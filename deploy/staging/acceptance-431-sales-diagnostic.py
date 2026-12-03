@@ -78,18 +78,27 @@ own="431 Sales "+uid; other="431 Foreign "+uid
 sql(f"INSERT INTO tn_leads(organization_id,full_name,role,deal_type,status,assigned_user_id,source_page,email) SELECT '{ORG}','{own}','buyer','sale','new',id,'staging-431','lead-{uid}@example.test' FROM tn_users WHERE email='{admin[0]}'; INSERT INTO tn_leads(organization_id,full_name,role,deal_type,status,source_page) VALUES ('{FOREIGN}','{other}','buyer','sale','new','staging-431');")
 print("Sales fixture rows "+sql(f"SELECT organization_id,id,COALESCE(assigned_user_id,0) FROM tn_leads WHERE full_name IN ('{own}','{other}');"),flush=True)
 print("Sales activation "+sql(f"SELECT m.module_id,m.enabled,i.status,i.installed_version,i.schema_version FROM cos_organization_modules m JOIN cos_module_installations i ON m.organization_id=i.organization_id AND m.module_id=i.module_id WHERE m.organization_id='{ORG}' AND m.module_id='sales';"),flush=True)
+failed=False
 for scope in ("self","tenant"):
     path="?status=new&scope="+scope+"&q="+p.quote(uid)
     st,_,body=a.req("/api/v1/sales/leads"+path)
-    print(json.dumps({"check":"Sales API diagnostic","scope":scope,"http":st,"body":body[:1800]},ensure_ascii=False),flush=True)
+    x=json.loads(body) if st==200 else {}
+    names=[i["name"] for i in x.get("data",{}).get("items",[])]
+    check(st==200 and own in names and other not in names,"S1 Sales API tenant query "+scope)
     st,_,html=a.req("/sales/leads"+path)
     print(json.dumps({"check":"Sales web diagnostic","scope":scope,"http":st,"own":own in html,"foreign":other in html,"read_error":"тимчасово недоступний" in html,"page_state":re.findall(r'data-cos-page-state="([^"]+)"',html)[:3]}),flush=True)
     if st==200 and own in html and other not in html: check(True,"S1 Sales "+scope+" query/readmodel")
-    else: print("FAIL Sales scope "+scope,flush=True)
+    else: failed=True; print("FAIL Sales scope "+scope,flush=True)
 check(b.req("/sales/leads")[0] in (403,404),"S1 Sales buyer denied")
 
+st,_,body=a.req("/api/v1/sales/leads?q="+p.quote("no-"+uid))
+check(st==200 and not json.loads(body)["data"]["items"],"S1 Sales empty response")
+foreign_id=sql(f"SELECT id FROM tn_leads WHERE organization_id='{FOREIGN}' AND full_name='{other}';")
+check(a.req("/api/v1/sales/leads/"+foreign_id)[0]==404,"S1 Sales foreign direct denial")
 # Only this application's exact error category, not raw request/session logs.
 r=sp.run(D+["logs","--since","10m",php],stdout=sp.PIPE,stderr=sp.STDOUT,text=True,timeout=30)
 for line in r.stdout.splitlines():
     if "sales.leads.read_failed" in line:
         print(line.split("sales.leads.read_failed",1)[1][:500],flush=True)
+
+if failed: raise SystemExit(2)
