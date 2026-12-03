@@ -14,6 +14,12 @@ export COS_FED_STAGING_APP_SECRET=staging-ci-app-secret-0123456789abcdef
 export COS_FED_STAGING_SPATIAL_SECRET=staging-ci-spatial-secret-0123456789abcdef
 export COS_FED_STAGING_MERCURE_SECRET=staging-ci-mercure-secret-0123456789abcdef
 export COS_FED_STAGING_SECRET_MASTER_KEY="$(openssl rand -hex 32)"
+# Rehearse the AWS-sized envelope (512 MiB aggregate + at least 256 MiB host reserve).
+export COS_FED_STAGING_MYSQL_MEM_LIMIT=300m
+export COS_FED_STAGING_REDIS_MEM_LIMIT=16m
+export COS_FED_STAGING_MERCURE_MEM_LIMIT=32m
+export COS_FED_STAGING_PHP_MEM_LIMIT=144m
+export COS_FED_STAGING_NGINX_MEM_LIMIT=20m
 compose=(docker compose -p cos-federation-staging --env-file /dev/null -f deploy/staging/federation-compose.yml)
 docker tag cos-symfony-php:local "cos-fed-staging-php:$COS_FED_STAGING_SHA"
 docker tag cos-nginx:latest "cos-fed-staging-nginx:$COS_FED_STAGING_SHA"
@@ -34,6 +40,8 @@ cleanup() {
   if [[ -n "$sampler_pid" ]]; then kill "$sampler_pid" 2>/dev/null || true; wait "$sampler_pid" 2>/dev/null || true; fi
   mkdir -p tmp/staging-smoke
   cp "$metrics" tmp/staging-smoke/docker-stats.jsonl
+  echo "Staging Docker memory observations (redacted stats only):"
+  tail -n 25 "$metrics"
   rm -f "$metrics"
   if (( result != 0 )); then
     for id in $(docker ps -aq --filter label=com.docker.compose.project=cos-federation-staging); do
@@ -66,4 +74,4 @@ for asset in "${assets[@]}"; do
   esac
 done
 (( css > 0 && js > 0 ))
-echo "Isolated staging smoke PASS: css=$css javascript=$js; no operator acceptance"
+echo "Isolated staging smoke PASS: css=$css javascript=$js; 512 MiB aggregate hard limits; no operator acceptance"
