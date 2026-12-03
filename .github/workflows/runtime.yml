@@ -473,6 +473,7 @@ jobs:
           COS_FED_STAGING_ROOT_PASSWORD: ci-staging-only-root-password
           COS_FED_STAGING_SPATIAL_SECRET: ci-staging-only-spatial-secret
           COS_FED_STAGING_MERCURE_SECRET: ci-staging-only-mercure-secret
+          COS_FED_STAGING_SECRET_MASTER_KEY: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef'
           COS_FED_STAGING_SHA: ${{ github.sha }}
         shell: bash
         run: |
