@@ -1278,9 +1278,17 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
+      - name: Bounded visual settlement regression
+        timeout-minutes: 2
+        run: |
+          CHROME_BIN="$(command -v google-chrome || command -v chromium || command -v chromium-browser || true)"
+          test -n "$CHROME_BIN"
+          CHROME_PATH="$CHROME_BIN" timeout --signal=TERM --kill-after=5s 60s node tests/browser/cuw_visual_settle_regression.mjs
+
       # G3 completes one test-local, native MySQL Sales action via the existing
       # execution fixture, then reads its actual identity/receipt/outcome in SSR.
       - name: Gate 3 canonical completed Goal and three-mode UI acceptance
+        timeout-minutes: 22
         env:
           COS_G3_UI_FIXTURE_SAFE: '1'
           COS_G3_UI_PASSWORD: Gate3-Disposable-Goal-CI-Ab9!
@@ -1306,7 +1314,7 @@ jobs:
           test -s "$G3_FIXTURE_PATH"
           CHROME_BIN="$(command -v google-chrome || command -v chromium || command -v chromium-browser || true)"
           test -n "$CHROME_BIN"
-          if ! CHROME_PATH="$CHROME_BIN" node tests/browser/cuw_gate3_goal_modes.mjs; then
+          if ! CHROME_PATH="$CHROME_BIN" timeout --signal=TERM --kill-after=15s 19m node tests/browser/cuw_gate3_goal_modes.mjs; then
             docker compose logs --no-color --tail=100 php nginx
             exit 1
           fi

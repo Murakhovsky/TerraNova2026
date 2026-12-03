@@ -28,13 +28,22 @@ export async function selectWorkspaceTheme(page, theme) {
   await page.locator('#cos-main-content').evaluate(el => el.focus({ preventScroll: true }));
 }
 
+// Wait for the actual final visual state, not an unbounded Animation.finished
+// promise that can stay pending when Chromium pauses a transition during resize.
+// Polling uses an explicit deadline even if animation frames are throttled.
+// An unsettled font/transition is a test failure, not a silently skipped sample.
+export async function waitForWorkspaceVisualSettled(page, timeout = 10000) {
+  const settled = await page.waitForFunction(() => document.fonts.status === 'loaded' &&
+    !document.getAnimations().some(a => a instanceof CSSTransition
+      && a.effect?.target?.matches?.('.btn,.cos-button')
+      && a.playState !== 'finished' && a.playState !== 'idle'),
+    undefined, { polling: 100, timeout });
+  await settled.dispose();
+}
+
 export async function workspaceVisualMetrics(page, theme) {
   // Do not sample the middle of a CSS color transition after switching theme.
-  await page.evaluate(async () => {
-    await document.fonts.ready;
-    await Promise.all(document.getAnimations().filter(a => a instanceof CSSTransition
-      && a.effect?.target?.matches?.('.btn,.cos-button')).map(a => a.finished.catch(()=>{})));
-  });
+  await waitForWorkspaceVisualSettled(page);
   const metrics = await page.evaluate(() => {
     const shell = document.querySelector('.cos-shell[data-cos-visual="tabler"]');
     if (!shell) return null;
