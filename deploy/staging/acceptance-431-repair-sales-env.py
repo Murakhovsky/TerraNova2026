@@ -45,8 +45,8 @@ check(old.count(marker)==1 and "COS_ENGINEERING_GITHUB_REPOSITORY:" not in old,"
 original=json.loads(run(C+["config","--format","json"]))
 new=old.replace(marker,marker+extra)
 backup=cfg.with_name(cfg.name+".431-before-engineering-env")
-check(not backup.exists(),"patch rollback backup absent")
-backup.write_text(old); os.chmod(backup,0o600)
+if backup.exists(): check(backup.is_file() and not backup.is_symlink() and backup.read_text()==old,"patch rollback backup matches unchanged config")
+else: backup.write_text(old); os.chmod(backup,0o600)
 def save(content):
     tmp=cfg.with_name(cfg.name+".431-tmp")
     tmp.write_text(content); os.chmod(tmp,0o600); os.replace(tmp,cfg)
@@ -56,7 +56,18 @@ try:
     target=changed["services"]["php"]["environment"]
     for k,v in {"COS_ENGINEERING_GITHUB_REPOSITORY":"","COS_ENGINEERING_GITHUB_TOKEN":"","COS_ENGINEERING_GITHUB_BASE_BRANCH":"main"}.items():
         check(target.pop(k)==v,"patch fail-closed "+k)
-    check(changed==original,"patch only three environment values changed")
+    # Compose may retain the source YAML extension anchor in rendered JSON.
+    anchor=changed.get("x-staging-app-env")
+    if isinstance(anchor,dict):
+        for k,v in {"COS_ENGINEERING_GITHUB_REPOSITORY":"","COS_ENGINEERING_GITHUB_TOKEN":"","COS_ENGINEERING_GITHUB_BASE_BRANCH":"main"}.items():
+            check(anchor.pop(k)==v,"patch anchor "+k)
+    def diffpaths(a,b,p=""):
+        if isinstance(a,dict) and isinstance(b,dict):
+            return [x for k in sorted(a.keys()|b.keys()) for x in (diffpaths(a[k],b[k],p+"/"+k) if k in a and k in b else [p+"/"+k])]
+        return [] if a==b else [p]
+    diff=diffpaths(original,changed)
+    if diff: print("Unexpected config paths (no values): "+str(diff),flush=True)
+    check(not diff,"patch only three environment values changed")
     print(run(C+["up","-d","--no-deps","--no-build","--wait","--wait-timeout","100","php"]),flush=True)
     new_id=docker("ps","-q","--filter","label=com.docker.compose.project="+P,"--filter","label=com.docker.compose.service=php")
     info=json.loads(docker("inspect",new_id))[0]; newenv=dict(z.split("=",1) for z in info["Config"]["Env"] if "=" in z)
