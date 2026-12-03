@@ -74,15 +74,18 @@ fi
 html="$(cat "$login_file")"
 rm -f "$login_file"
 grep -q 'data-cos-public="auth-login"' <<<"$html"
-# Prove that actual login CSS and JS URLs exist and are not routed to Twig HTML.
-mapfile -t assets < <(grep -oE '/assets/[^"[:space:]<>]+\.(css|js)' <<<"$html" | sort -u)
+# Test link/script URLs and importmap targets; logical specifiers are not physical files.
+python3 deploy/staging/browser-asset-urls.py --self-test
+asset_urls="$(python3 deploy/staging/browser-asset-urls.py <<<"$html")"
+mapfile -t assets <<<"$asset_urls"
+test "${#assets[@]}" -gt 0
 test "${#assets[@]}" -gt 0
 css=0
 js=0
 for asset in "${assets[@]}"; do
   echo "Checking asset $asset"
   content_type="$(curl --fail --silent --show-error --max-time 10 -o /dev/null -w '%{content_type}' "http://127.0.0.1:18081$asset")"
-  case "$asset" in
+  case "${asset%%\?*}" in
     *.css) [[ "$content_type" == text/css* ]]; css=$((css + 1));;
     *.js) [[ "$content_type" == *javascript* ]]; js=$((js + 1));;
   esac
