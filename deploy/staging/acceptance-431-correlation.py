@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Actual AWS #431 staging only. No production data or external worker admission."""
-import subprocess as sp,json,os,re,uuid,secrets,urllib.request as u,urllib.parse as p,urllib.error as e,http.cookiejar as cj
+import subprocess as sp,json,os,re,uuid,secrets,sys,urllib.request as u,urllib.parse as p,urllib.error as e,http.cookiejar as cj
 from html.parser import HTMLParser
 from datetime import datetime,timezone
-P="cos-federation-staging"; ORG="federation-staging"; FOREIGN="431-foreign"; SHA="02841f5243373982f789d3bfe180fd3273e24705"; BASE="http://127.0.0.1:18081"
+P="cos-federation-staging"; ORG="federation-staging"; FOREIGN="431-foreign"; SHA=sys.argv[1] if len(sys.argv)==2 else "02841f5243373982f789d3bfe180fd3273e24705"; BASE="http://127.0.0.1:18081"
 def run(args,stdin=None):
     r=sp.run(args,input=stdin,text=True,stdout=sp.PIPE,stderr=sp.PIPE,timeout=150)
     if r.returncode: raise RuntimeError("Command failed: "+str(args[-1])[:80]+" exit="+str(r.returncode))
