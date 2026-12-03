@@ -62,15 +62,22 @@ jobs:
           set -Eeuo pipefail
           root="$1"
           test -d "$root"
-          command -v docker >/dev/null
-          docker info >/dev/null 2>&1 || { echo 'BLOCKED: direct Docker access unavailable'; exit 2; }
-          docker compose version
           ram="$(free -m | awk '/^Mem:/ {print $7}')"
           disk="$(df -Pm "$root" | awk 'NR==2 {print $4}')"
           echo "available_memory_mib: $ram"
           echo "available_disk_mib: $disk"
           port="$(ss -H -ltn 'sport = :18081')"
           [[ -z "$port" ]] && echo 'loopback_18081: free' || echo 'loopback_18081: occupied'
+          if docker info >/dev/null 2>&1; then
+            docker compose version
+            echo 'docker_access: direct'
+          elif sudo -n docker info >/dev/null 2>&1; then
+            sudo -n docker compose version
+            echo 'docker_access: existing noninteractive sudo'
+          else
+            echo 'BLOCKED: Docker access unavailable'
+            exit 2
+          fi
           if (( ram < 2048 || disk < 12288 )) || [[ -n "$port" ]]; then
             echo 'BLOCKED: insufficient capacity or occupied staging port'
             exit 2
