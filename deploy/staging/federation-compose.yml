@@ -60,7 +60,7 @@ services:
       MYSQL_USER: fed_staging
       MYSQL_PASSWORD: ${COS_FED_STAGING_DB_PASSWORD:?required}
       MYSQL_ROOT_PASSWORD: ${COS_FED_STAGING_ROOT_PASSWORD:?required}
-    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_0900_ai_ci"]
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_0900_ai_ci", "--skip-log-bin"]
     volumes: [fed_staging_mysql:/var/lib/mysql]
     networks: [staging_internal]
     mem_limit: 512m
