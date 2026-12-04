@@ -90,6 +90,10 @@
                     <label>Назва <input class="form-control" name="name" value="{{ product.name }}" required maxlength="255"></label>
                     <label>Бренд <input class="form-control" name="brand" value="{{ product.brand|default('') }}" maxlength="190"></label>
                     <label>Опис <textarea class="form-control" name="description" maxlength="20000" rows="3">{{ product.description|default('') }}</textarea></label>
+                    {% if product.status == 'draft' %}
+                        <label><input type="checkbox" name="status" value="active"> {{ 'sales.p1.product.activate'|trans({}, 'cuw_business') }}</label>
+                        <p>{{ 'sales.p1.product.activation_help'|trans({}, 'cuw_business') }}</p>
+                    {% endif %}
                     <button class="btn btn-outline-primary" type="submit">Зберегти зміни</button>
                 </form>
                 <form method="post" action="/product-management/products/{{ product.product_id }}/archive" class="cos-page__stack">

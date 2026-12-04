@@ -1,0 +1,40 @@
+{% extends 'experience/workspace_shell.html.twig' %}
+{% block workspace_content %}
+<section class="cos-page__stack" data-cos-order-create>
+    <twig:CosPageHeader title="{{ 'sales.p1.order.create'|trans({}, 'cuw_business') }}" subtitle="{{ 'sales.p1.order.intake_help'|trans({}, 'cuw_business') }}" />
+    <a class="cos-button cos-button--ghost" href="{{ back }}">{{ 'sales.p1.back'|trans({}, 'cuw_business') }}</a>
+    {% if receipt %}
+        <section class="cos-card" data-cos-order-created="{{ receipt.id }}">
+            <p role="status">{{ 'sales.p1.order.verified'|trans({}, 'cuw_business') }}</p>
+            <p>{{ 'Trace'|trans({}, 'cuw_business') }}: {{ receipt.trace }}</p>
+            <a class="cos-button cos-button--primary" href="{{ receipt.path }}">{{ 'Open order'|trans({}, 'cuw_business') }}</a>
+        </section>
+    {% else %}
+        {% if error %}<twig:CosAlert title="{{ 'sales.p1.error'|trans({}, 'cuw_business') }}" copy="{{ error|trans({}, 'cuw_business') }}" tone="danger" />{% endif %}
+        <form method="get" action="{{ path('cos_cuw_sales_order_new') }}" class="cos-card cos-pattern-stack">
+            <input type="hidden" name="deal_id" value="{{ form.deal_id }}">
+            <label class="cos-field"><span>{{ 'sales.p1.order.search'|trans({}, 'cuw_business') }}</span><input class="cos-input" name="q" type="search" maxlength="120" value="{{ q }}"></label>
+            <button class="cos-button cos-button--ghost" type="submit">{{ 'sales.p1.search'|trans({}, 'cuw_business') }}</button>
+        </form>
+        {% if retryAllowed and products %}
+        <form method="post" action="{{ path('cos_cuw_sales_order_create', {q:q}) }}" class="cos-card cos-pattern-stack" data-cos-order-create-form data-turbo="false">
+            <input type="hidden" name="csrf_token" value="{{ csrfToken }}">
+            <input type="hidden" name="idempotency_key" value="{{ idempotencyKey }}">
+            <label class="cos-field"><span>{{ 'sales.p1.order.deal'|trans({}, 'cuw_business') }}</span><input type="number" required class="cos-input" name="deal_id" min="1" value="{{ form.deal_id }}"></label>
+            <label class="cos-field"><span>{{ 'sales.p1.order.variant'|trans({}, 'cuw_business') }}</span>
+                <select name="variant" required class="cos-select"><option value="">—</option>
+                    {% for product in products %}<option value="{{ product.value }}" {% if product.value == form.variant %}selected{% endif %}>{{ product.name }} · {{ product.sku }}</option>{% endfor %}
+                </select>
+            </label>
+            <label class="cos-field"><span>{{ 'Quantity'|trans({}, 'cuw_business') }}</span><input type="number" min="1" max="100000" required name="quantity" class="cos-input" value="{{ form.quantity }}"></label>
+            <label class="cos-field"><span>{{ 'sales.p1.order.quoted_price'|trans({}, 'cuw_business') }}</span><input name="unit_price" class="cos-input" inputmode="decimal" pattern="(0|[1-9][0-9]{0,8})\.[0-9]{2}" required placeholder="100.00" value="{{ form.unit_price }}"></label>
+            <label class="cos-field"><span>{{ 'Currency'|trans({}, 'cuw_business') }}</span><select name="currency" class="cos-select">{% for currency in ['UAH','USD','EUR'] %}<option {% if currency == form.currency %}selected{% endif %} value="{{ currency }}">{{ currency }}</option>{% endfor %}</select></label>
+            <label><input type="checkbox" name="confirm" value="yes" required> {{ 'sales.p1.order.confirm_terms'|trans({}, 'cuw_business') }}</label>
+            <button class="cos-button cos-button--primary" type="submit">{{ 'sales.p1.order.create'|trans({}, 'cuw_business') }}</button>
+        </form>
+        {% elseif retryAllowed %}
+            <p role="status">{{ 'sales.p1.order.no_products'|trans({}, 'cuw_business') }}</p>
+        {% endif %}
+    {% endif %}
+</section>
+{% endblock %}

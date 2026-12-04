@@ -2,3 +2,26 @@ cos_cuw_sales_order_confirm:
   path: /workspace/unified/business/sales.order/confirm
   controller: App\Web\Experience\Unified\Business\SalesOrderConfirmationController::confirm
   methods: [POST]
+
+cos_web_sales_lead_create:
+  path: /sales/leads
+  controller: App\Web\Sales\SalesLeadsController::create
+  methods: [POST]
+
+cos_cuw_sales_order_new:
+  path: /workspace/unified/business/sales.order/new
+  controller: App\Web\Experience\Unified\Business\SalesOrderCreateController::create
+  methods: [GET, HEAD]
+cos_cuw_sales_order_create:
+  path: /workspace/unified/business/sales.order/new
+  controller: App\Web\Experience\Unified\Business\SalesOrderCreateController::create
+  methods: [POST]
+cos_cuw_sales_order_lifecycle:
+  path: /workspace/unified/business/sales.order/lifecycle
+  controller: App\Web\Experience\Unified\Business\SalesOrderLifecycleController::execute
+  methods: [POST]
+
+cos_cuw_finance_order_payment_propose:
+  path: /workspace/unified/business/finance.payments/propose
+  controller: App\Web\Experience\Unified\Business\FinanceOrderPaymentProposalController::propose
+  methods: [POST]

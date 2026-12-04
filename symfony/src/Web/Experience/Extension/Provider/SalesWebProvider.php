@@ -136,12 +136,20 @@ final class SalesWebProvider implements NavigationProviderInterface, SearchProvi
     public function actions(WebExtensionContext $context, ?EntityRef $entity = null): array
     {
         if ($entity === null) {
-            return [];
+            if ($context->surface!=='workspace'||$context->activeItem!=='sales-order-create') return [];
+            $available=$this->orderCreateAvailable($context);
+            return [new UIAction(
+                id:'sales.order.create',label:'sales.p1.order.create',intent:UIActionIntent::Execute,
+                permission:'cos.tenant.manage',enabled:$available,
+                disabledReason:$available?null:'Canonical human command binding unavailable.',
+                command:'sales.order.create',
+                placements:[UIActionPlacement::WORKSPACE_PRIMARY,UIActionPlacement::MOBILE_PRIMARY],
+            )];
         }
 
         if ($entity->type==='sales.order'&&preg_match('/^[a-f0-9]{32}$/D',$entity->id)) {
             $available=$this->read->offersHumanCommand($context,'sales.order.lifecycle.confirm');
-            return [new UIAction(
+            $actions=[new UIAction(
                 id:'sales.order.confirm',label:'Confirm order',intent:UIActionIntent::Execute,
                 permission:'sales.workspace.use',enabled:$available,
                 disabledReason:$available?null:'Canonical human command binding unavailable.',
@@ -149,6 +157,19 @@ final class SalesWebProvider implements NavigationProviderInterface, SearchProvi
                 command:'sales.order.lifecycle.confirm',dangerLevel:UIActionDangerLevel::Caution->value,
                 placements:[UIActionPlacement::WORKSPACE_PRIMARY,UIActionPlacement::MOBILE_PRIMARY],
             )];
+            foreach (['allocate','cancel'] as $operation) {
+                $command='sales.order.lifecycle.'.$operation;
+                $available=$this->read->offersHumanCommand($context,$command);
+                $actions[]=new UIAction(
+                    id:'sales.order.'.$operation,label:'sales.p1.order.'.$operation,intent:UIActionIntent::Execute,
+                    permission:'sales.workspace.use',enabled:$available,
+                    disabledReason:$available?null:'Canonical human command binding unavailable.',
+                    confirmation:UIActionConfirmation::simple('sales.p1.order.'.$operation.'_help','sales.p1.order.'.$operation),
+                    command:$command,dangerLevel:UIActionDangerLevel::Caution->value,
+                    placements:[UIActionPlacement::WORKSPACE_PRIMARY,UIActionPlacement::MOBILE_PRIMARY],
+                );
+            }
+            return $actions;
         }
 
         if (in_array($entity->type, ['deal', 'sales.deal'], true)) {
@@ -234,7 +255,21 @@ final class SalesWebProvider implements NavigationProviderInterface, SearchProvi
     public function extensions(WebExtensionContext $context, string $workspaceId): array
     {
         if ($workspaceId==='sales.order') {
-            return [new WorkspaceExtension($workspaceId,WorkspaceSlot::Sidebar,'experience/unified/business/sales_order_command.html.twig',10)];
+            $locations=[];
+            try {
+                if ($this->read->offersReadQuery($context,'product_management.location.search')) {
+                    $data=$this->read->query($context,'product_management.location.search',['limit'=>100,'offset'=>0]);
+                    foreach ($data['items']??[] as $row) {
+                        if (($row['status']??null)==='active'&&preg_match('/^[a-f0-9]{32}$/D',(string)($row['location_id']??''))) {
+                            $locations[]=$row;
+                        }
+                    }
+                }
+            } catch (\Throwable) { /* no invented locations */ }
+            return [new WorkspaceExtension($workspaceId,WorkspaceSlot::Sidebar,'experience/unified/business/sales_order_command.html.twig',10,[
+                'createAvailable'=>$this->orderCreateAvailable($context),'locations'=>$locations,
+                'financeAvailable'=>$this->read->offersReadQuery($context,'finance.order.payment.operations.read'),
+            ])];
         }
         if (!in_array($workspaceId, ['sales.lead', 'sales.deal', 'sales.client_case'], true)) {
             return [];
@@ -260,6 +295,13 @@ final class SalesWebProvider implements NavigationProviderInterface, SearchProvi
                 30,
             ),
         ];
+    }
+
+    private function orderCreateAvailable(WebExtensionContext $context):bool
+    {
+        return $this->read->offersHumanCommand($context,'sales.order.create')
+            &&$this->read->offersReadQuery($context,'product_management.product.search')
+            &&$this->read->offersReadQuery($context,'product_management.product.get');
     }
 
     public function workspaces(WebExtensionContext $context): array
@@ -301,9 +343,30 @@ final class SalesWebProvider implements NavigationProviderInterface, SearchProvi
         $data=$this->read->query($context,'sales.order.read',['order_id'=>$entity->id]);
         $row=$data['order']??null;
         if (!is_array($row)||($row['order_id']??null)!==$entity->id) return null;
-        $tables=[WorkspaceCapabilityRead::table('Order lines',['sku'=>'SKU','quantity'=>'Quantity','unit_price'=>'Unit price'],$row['lines']??[],'First 50 lines.')];
+        $tables=[WorkspaceCapabilityRead::table('Order lines',['line_no'=>'sales.p1.order.line','sku'=>'SKU','quantity'=>'Quantity','unit_price'=>'Unit price'],$row['lines']??[],'First 50 lines.')];
         $financial=$data['financial_evidence']??null;
-        $facts=WorkspaceCapabilityRead::facts($row,['status'=>'Status','channel'=>'Source','currency'=>'Currency','total'=>'Order total','revision'=>'Revision','placed_at'=>'Placed']);
+        $facts=WorkspaceCapabilityRead::facts($row,['status'=>'Status','channel'=>'Source','currency'=>'Currency','total'=>'Order total','revision'=>'Revision','placed_at'=>'Placed','deal_id'=>'sales.p1.order.deal','customer_id'=>'sales.p1.order.customer']);
+        // Read native lifecycle separately; a missing projection is not an empty reservation.
+        if ($this->read->offersReadQuery($context,'sales.order.lifecycle.read')) {
+            try {
+                $life=$this->read->query($context,'sales.order.lifecycle.read',['order_id'=>$entity->id]);
+                if (($life['order_id']??null)!==$entity->id||($life['revision']??null)!==($row['revision']??null)) {
+                    throw new \DomainException('Lifecycle readback mismatch.');
+                }
+                $facts=[...$facts,...WorkspaceCapabilityRead::facts($life,[
+                    'inventory_authority'=>'sales.p1.order.authority','allocated_pending_quantity'=>'sales.p1.order.reserved',
+                    'unallocated_quantity'=>'sales.p1.order.unallocated','fulfilled_quantity'=>'sales.p1.order.fulfilled',
+                    'returned_quantity'=>'sales.p1.order.returned',
+                ])];
+                $tables[]=WorkspaceCapabilityRead::table('sales.p1.order.allocations',[
+                    'allocation_id'=>'Reference','line_no'=>'sales.p1.order.line','location_id'=>'sales.p1.order.location',
+                    'quantity'=>'Quantity','stock_mode'=>'sales.p1.order.stock_mode','cancelled'=>'sales.p1.order.released',
+                    'fulfilled'=>'sales.p1.order.fulfilled','returned'=>'sales.p1.order.returned',
+                ],$life['allocations']??[]);
+            } catch (\Throwable) {
+                $facts[]=['label'=>'sales.p1.order.authority','value'=>'sales.p1.unverified'];
+            }
+        }
         if (is_array($financial)) $facts=[...$facts,...WorkspaceCapabilityRead::facts($financial,['net_collected_amount'=>'Reconciled net collected','outstanding_amount'=>'Outstanding','evidence_reference'=>'Finance evidence'])];
         else $facts[]=['label'=>'Finance evidence','value'=>'Not available; payment not confirmed.'];
         return [

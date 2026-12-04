@@ -1643,6 +1643,138 @@ try {
     const after=await invoke(admin,'sales.order.lifecycle.read',{order_id:orderId},csrf);
     assert(after.data?.revision===2&&after.data?.fulfilled_quantity===0,'CUW-E replay/stale confirmation changed native order');
     add('CUWE.sales_order_human_command_and_receipt',{order_id:orderId,revision:2,csrf:'denied',replay:'verified',stale:'unverified'});
+    // P1 native commercial journey: real UI commands and independent native readbacks.
+    // No bank payment, provider request, production credentials or approval bypass.
+    await page.goto(abs('/sales/leads'),{waitUntil:'domcontentloaded'});
+    const leadCreate=page.locator('[data-cos-lead-create]');
+    await leadCreate.locator('summary').click();
+    const leadForm=leadCreate.locator('form');
+    const leadPost={...await formValues(leadForm,['csrf_token','idempotency_key']),
+      full_name:'P1 Pilot '+uid,email:'p1-'+uid+'@example.com',phone:'',message:'CI commercial intake'};
+    const leadBad=await admin.request.post(abs('/sales/leads'),{form:{...leadPost,csrf_token:'invalid'},maxRedirects:0});
+    assert(leadBad.status()===403,'P1 lead CSRF not denied');
+    const leadCreated=await admin.request.post(abs('/sales/leads'),{form:leadPost,maxRedirects:0});
+    const leadPath=leadCreated.headers()['location'];
+    assert(leadCreated.status()===303&&/^\/sales\/leads\/[1-9][0-9]*$/.test(leadPath||''),'P1 lead native receipt missing');
+    const leadReplay=await admin.request.post(abs('/sales/leads'),{form:leadPost,maxRedirects:0});
+    assert(leadReplay.status()===303&&leadReplay.headers()['location']===leadPath,'P1 lead replay duplicated lead');
+    await page.goto(abs(leadPath),{waitUntil:'domcontentloaded'});
+    await page.locator('[data-sales-lead-ready="1"]').waitFor({state:'visible'});
+    assert(await page.locator('[data-sales-surface="lead-workspace"]').count()===1&&
+      (await page.locator('[data-sales-surface="lead-workspace"]').innerText()).includes(leadPost.full_name),'P1 native lead missing');
+    const leadNumber=leadPath.split('/').pop();
+    const qualified=await admin.request.patch(abs('/api/v1/sales/leads/'+leadNumber),{
+      data:{status:'qualified'},headers:{'X-CSRF-Token':csrf,'X-Idempotency-Key':'p1-qualify-'+uid},maxRedirects:0});
+    assert(qualified.ok(),'P1 lead qualification failed');
+    const convert=await admin.request.post(abs('/api/v1/sales/leads/'+leadNumber+'/opportunity'),{
+      data:{},headers:{'X-CSRF-Token':csrf,'X-Idempotency-Key':'p1-convert-'+uid},maxRedirects:0});
+    const converted=await convert.json();
+    const dealNumber=converted.data?.case_id||converted.data?.deal_id;
+    assert(convert.ok()&&converted.ok&&Number(dealNumber)>0,'P1 native lead conversion missing CRM customer/deal');
+    await page.goto(abs('/sales/deals/'+dealNumber),{waitUntil:'domcontentloaded'});
+    const createHref=await page.locator('a[href^="/workspace/unified/business/sales.order/new"]').getAttribute('href');
+    assert(new URL(createHref,base).searchParams.get('deal_id')===String(dealNumber),'P1 missing linked CRM order intake');
+    // Activate the native draft; verify through Product's own read contract.
+    await page.goto(abs('/product-management/products/'+productId),{waitUntil:'domcontentloaded'});
+    const activateForm=page.locator('form[action="/product-management/products/'+productId+'/update"]');
+    const activatePost={...await formValues(activateForm,['csrf_token','idempotency_key','expected_revision']),
+      name:await activateForm.locator('[name="name"]').inputValue(),
+      brand:await activateForm.locator('[name="brand"]').inputValue(),
+      description:await activateForm.locator('[name="description"]').inputValue(),status:'active'};
+    const activated=await admin.request.post(abs('/product-management/products/'+productId+'/update'),{form:activatePost,maxRedirects:0});
+    assert(activated.status()===303,'P1 local activation failed '+activated.status());
+    const activeProduct=await invoke(admin,'product_management.product.get',{product_id:productId},csrf);
+    assert(activeProduct.data?.product?.status==='active','P1 Product did not become active');
+    const locationResult=await invoke(admin,'product_management.location.create',{code:'P1'+uid.slice(0,12),name:'P1 pilot '+uid},csrf,'p1-location-'+uid);
+    const locationId=locationResult.data?.location_id;
+    assert(/^[a-f0-9]{32}$/.test(locationId||''),'P1 stock location missing');
+    await invoke(admin,'product_management.stock.receive',{variant_id:variantId,location_id:locationId,quantity:'5',source_ref:'p1-receive-'+uid},csrf,'p1-receive-'+uid);
+    const balance=async()=> (await invoke(admin,'product_management.stock.balance.get',{variant_id:variantId,location_id:locationId},csrf)).data;
+    const stockBefore=await balance();
+    assert(Number(stockBefore.on_hand)===5&&Number(stockBefore.reserved)===0,'P1 unexpected initial native balance');
+    const orderNew='/workspace/unified/business/sales.order/new';
+    await page.goto(abs(orderNew+'?deal_id='+dealNumber+'&q='+encodeURIComponent('CUWE-'+uid)),{waitUntil:'domcontentloaded'});
+    const orderForm=page.locator('[data-cos-order-create-form]');
+    const orderPost={...await formValues(orderForm,['csrf_token','idempotency_key','deal_id']),
+      variant:productId+':'+variantId,quantity:'2',unit_price:'12.00',currency:'EUR',confirm:'yes'};
+    assert(await orderForm.locator('select[name="variant"] option[value="'+orderPost.variant+'"]').count()===1,'P1 catalog SKU unavailable in human form');
+    const orderBad=await admin.request.post(abs(orderNew),{form:{...orderPost,csrf_token:'bad'},maxRedirects:0});
+    assert(orderBad.status()===403,'P1 order CSRF not denied');
+    for(const field of ['quantity','unit_price'])await orderForm.locator('[name="'+field+'"]').fill(orderPost[field]);
+    await orderForm.locator('[name="variant"]').selectOption(orderPost.variant);
+    await orderForm.locator('[name="currency"]').selectOption(orderPost.currency);
+    await orderForm.locator('[name="confirm"]').check();
+    const [orderCreatedResponse]=await Promise.all([page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname===orderNew),
+      orderForm.locator('button[type="submit"]').click()]);
+    assert(orderCreatedResponse.status()===200,'P1 native order submission failed '+orderCreatedResponse.status());
+    const orderCreated=page.locator('[data-cos-order-created]');
+    await orderCreated.waitFor({state:'visible'});
+    const p1OrderId=await orderCreated.getAttribute('data-cos-order-created');
+    assert(/^[a-f0-9]{32}$/.test(p1OrderId||''),'P1 no verified order receipt');
+    const p1Order=await invoke(admin,'sales.order.read',{order_id:p1OrderId},csrf);
+    assert(p1Order.data?.order?.deal_id===Number(dealNumber)&&p1Order.data.order.customer_id>0&&
+      p1Order.data.order.lines[0].variant_id===variantId&&p1Order.data.order.total==='24.00','P1 order terms or CRM relationship mismatch');
+    const p1Replay=await admin.request.post(abs(orderNew),{form:orderPost,maxRedirects:0});
+    assert(p1Replay.status()===200&&(await p1Replay.text()).includes('data-cos-order-created="'+p1OrderId+'"'),'P1 order replay did not recover same receipt');
+    const selectedOrder='/workspace/unified/business/sales.order?q='+p1OrderId+'&selected=sales.order%3A'+p1OrderId;
+    await page.goto(abs(selectedOrder),{waitUntil:'domcontentloaded'});
+    const p1Confirm=page.locator('[data-cos-order-confirm]');
+    const p1ConfirmPost={...await formValues(p1Confirm,['csrf_token','idempotency_key','order_id','expected_revision']),confirm:'yes'};
+    assert((await admin.request.post(confirmationUrl,{form:p1ConfirmPost,maxRedirects:0})).status()===200,'P1 native confirmation failed');
+    await page.goto(abs(selectedOrder),{waitUntil:'domcontentloaded'});
+    const allocateForm=page.locator('[data-cos-order-lifecycle="allocate"]');
+    const allocatePost={...await formValues(allocateForm,['csrf_token','idempotency_key','order_id','expected_revision','operation']),
+      line_no:'1',quantity:'2',location_id:locationId,confirm:'yes'};
+    assert(await allocateForm.locator('select[name="location_id"] option[value="'+locationId+'"]').count()===1,'P1 active location unavailable');
+    const operationPath='/workspace/unified/business/sales.order/lifecycle';
+    const allocated=await admin.request.post(abs(operationPath),{form:allocatePost,maxRedirects:0});
+    assert(allocated.status()===200,'P1 allocation failed '+allocated.status());
+    const allocatedBalance=await balance();
+    assert(Number(allocatedBalance.reserved)===2&&Number(allocatedBalance.on_hand)===5,'P1 actual Product stock did not reserve');
+    assert((await admin.request.post(abs(operationPath),{form:allocatePost,maxRedirects:0})).status()===200&&
+      Number((await balance()).reserved)===2,'P1 allocation replay duplicated reserve');
+    await page.goto(abs(selectedOrder),{waitUntil:'domcontentloaded'});
+    const cancelForm=page.locator('[data-cos-order-lifecycle="cancel"]');
+    const cancelPost={...await formValues(cancelForm,['csrf_token','idempotency_key','order_id','expected_revision','operation']),confirm:'yes'};
+    assert((await admin.request.post(abs(operationPath),{form:cancelPost,maxRedirects:0})).status()===200,'P1 cancellation failed');
+    const cancelled=await invoke(admin,'sales.order.lifecycle.read',{order_id:p1OrderId},csrf);
+    assert(cancelled.data?.status==='cancelled'&&cancelled.data.allocated_pending_quantity===0&&Number((await balance()).reserved)===0,
+      'P1 cancellation failed to release native Product stock');
+    add('P1.native_lead_deal_order_reserve_cancel',{lead_id:leadNumber,deal_id:dealNumber,order_id:p1OrderId,variant_id:variantId,
+      stock_location:locationId,reserved:2,released:2,lead_replay:'verified',order_replay:'verified',allocation_replay:'verified'});
+    // Finance surface submits a one-step proposal only. No native payment
+    // record may appear before independently approved Action execution.
+    await page.goto(abs('/workspace/unified/business/finance.payments?q='+p1OrderId+'&selected=finance.order_payment%3A'+p1OrderId),{waitUntil:'domcontentloaded'});
+    const paymentForm=page.locator('[data-cos-payment-proposal="register"]');
+    const configuredOrg=execFileSync('docker',['compose','exec','-T','php','sh','-c','printf %s "$COS_FEDERATION_CANONICAL_ORGANIZATION"'],{encoding:'utf8',timeout:15000}).trim();
+    if(configuredOrg==='default'){
+      await paymentForm.waitFor({state:'visible'});
+      const paymentPost={...await formValues(paymentForm,['csrf_token','idempotency_key','order_id','operation']),
+        kind:'capture',amount:'24.00',source_account:'p1-ci',source_reference:'ci-payment-'+uid,parent_id:'',confirm:'yes'};
+      const paymentPath='/workspace/unified/business/finance.payments/propose';
+      assert((await admin.request.post(abs(paymentPath),{form:{...paymentPost,csrf_token:'bad'},maxRedirects:0})).status()===403,'P1 payment proposal CSRF not denied');
+      const payment=await admin.request.post(abs(paymentPath),{form:paymentPost,maxRedirects:0});
+      assert(payment.status()===303,'P1 Finance proposal failed '+payment.status());
+      const goalUrl=new URL(payment.headers()['location'],base);
+      const paymentGoal=goalUrl.searchParams.get('goal'),paymentPlan=goalUrl.searchParams.get('plan');
+      assert(/^goal-[a-f0-9]{24}$/.test(paymentGoal||'')&&/^plan-[a-f0-9]{24}$/.test(paymentPlan||''),'P1 proposal Goal or Plan missing');
+      const paymentReplay=await admin.request.post(abs(paymentPath),{form:paymentPost,maxRedirects:0});
+      assert(paymentReplay.status()===303&&paymentReplay.headers()['location']===payment.headers()['location'],'P1 Finance replay duplicated proposal');
+      const operationRead=await invoke(admin,'finance.order.payment.operations.read',{order_id:p1OrderId,offset:0,limit:50},csrf);
+      assert(operationRead.data?.operations?.length===0,'P1 proposal directly mutated native Finance');
+      await page.goto(goalUrl.toString(),{waitUntil:'domcontentloaded'});
+      assert(new URL(page.url()).searchParams.get('plan')===paymentPlan,'P1 proposal did not open canonical Goal');
+      add('P1.finance_documentary_proposal_only',{order_id:p1OrderId,goal_id:paymentGoal,plan_id:paymentPlan,payment_operations:0,approval:'required'});
+    }else{
+      assert(await paymentForm.count()===0,'P1 Workflow gate off yet payment proposal form exposed');
+      const deniedPayment=await admin.request.post(abs('/workspace/unified/business/finance.payments/propose'),{form:{
+        csrf_token:cancelPost.csrf_token,idempotency_key:cancelPost.idempotency_key,order_id:p1OrderId,operation:'register',
+        kind:'capture',amount:'24.00',source_account:'p1-ci',source_reference:'ci-payment-'+uid,confirm:'yes'},maxRedirects:0});
+      assert(deniedPayment.status()===403,'P1 unconfigured Workflow allowed documentary proposal');
+      const operationRead=await invoke(admin,'finance.order.payment.operations.read',{order_id:p1OrderId,offset:0,limit:50},csrf);
+      assert(operationRead.data?.operations?.length===0,'P1 blocked request mutated Finance');
+      add('P1.finance_documentary_proposal_blocked',{order_id:p1OrderId,reason:'Canonical Workflow admission off',payment_operations:0});
+    }
   } finally {
     for(const [module,state] of previousModules){
       if(state==='')sqlExecute("DELETE FROM cos_organization_modules WHERE organization_id='default' AND module_id='"+module+"'");

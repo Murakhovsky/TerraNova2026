@@ -24,6 +24,21 @@
     {% if leads.error %}
         <twig:CosAlert title="Lead List недоступний" copy="{{ leads.error }}" tone="danger" />
     {% else %}
+        {% if createAvailable|default(false) %}
+        <details class="cos-card" data-cos-lead-create>
+            <summary class="cos-card__title">{{ 'sales.p1.lead.create'|trans({}, 'cuw_business') }}</summary>
+            <form method="post" action="{{ path('cos_web_sales_lead_create') }}" class="cos-pattern-stack" data-turbo="false">
+                <input type="hidden" name="csrf_token" value="{{ csrfToken }}">
+                <input type="hidden" name="idempotency_key" value="{{ leadKey }}">
+                <label class="cos-field"><span>{{ 'sales.p1.lead.name'|trans({}, 'cuw_business') }}</span><input name="full_name" class="cos-input" required maxlength="160" autocomplete="name"></label>
+                <p class="cos-card__copy">{{ 'sales.p1.lead.contact_required'|trans({}, 'cuw_business') }}</p>
+                <label class="cos-field"><span>{{ 'sales.p1.lead.phone'|trans({}, 'cuw_business') }}</span><input name="phone" class="cos-input" type="tel" maxlength="50" autocomplete="tel"></label>
+                <label class="cos-field"><span>{{ 'sales.p1.lead.email'|trans({}, 'cuw_business') }}</span><input name="email" class="cos-input" type="email" maxlength="160" autocomplete="email"></label>
+                <label class="cos-field"><span>{{ 'sales.p1.lead.message'|trans({}, 'cuw_business') }}</span><textarea name="message" class="cos-input" maxlength="2000"></textarea></label>
+                <button class="cos-button cos-button--primary" type="submit">{{ 'sales.p1.lead.create'|trans({}, 'cuw_business') }}</button>
+            </form>
+        </details>
+        {% endif %}
         <twig:CosFilterBar action="/sales/leads" label="Lead filters">
             <label class="cos-field">
                 <span>Пошук</span>

@@ -93,6 +93,14 @@ final readonly class FinanceWebProvider implements NavigationProviderInterface, 
 
     public function extensions(WebExtensionContext $context,string $workspaceId):array
     {
+        if ($workspaceId==='finance.payments') {
+            $register=$this->read->offersWorkflowAction($context,'finance.order.payment.register');
+            $reconcile=$this->read->offersWorkflowAction($context,'finance.order.payment.reconcile');
+            if (!$register&&!$reconcile) return [];
+            return [new WorkspaceExtension($workspaceId,WorkspaceSlot::Sidebar,
+                'experience/unified/business/finance_order_payment_proposal.html.twig',10,
+                ['registerAvailable'=>$register&&$this->read->workflowEnabled($context),'reconcileAvailable'=>$reconcile&&$this->read->workflowEnabled($context)])];
+        }
         if ($workspaceId!=='finance.budget') return [];
         return [new WorkspaceExtension($workspaceId,WorkspaceSlot::Sidebar,
             'experience/unified/business/finance_budget_draft_link.html.twig',10,
@@ -161,8 +169,8 @@ final readonly class FinanceWebProvider implements NavigationProviderInterface, 
         ]):[['label'=>'Financial evidence','value'=>'Not available; no confirmed collection amount is inferred.']];
         return [
             'hit'=>WorkspaceCapabilityRead::hit($entity->type,$entity->id,'Order '.$entity->id,WorkspaceCapabilityRead::workspacePath($workspaceId,$entity),'Payment evidence'),
-            'facts'=>$facts,
-            'tables'=>[WorkspaceCapabilityRead::table('Payment operations',['operation_id'=>'Reference','kind'=>'Kind','amount'=>'Amount','state'=>'State','reconciliation_id'=>'Reconciliation','created_at'=>'Created'],$operations['operations']??[],(($operations['has_more']??false)?'First 50 operations. ':'').'Pending registration is not reconciled money. No provider payment is executed here.')],
+            'facts'=>[...$facts,...WorkspaceCapabilityRead::facts($order['order'],['channel'=>'sales.p1.order.channel','currency'=>'Currency','total'=>'Order total'])],
+            'tables'=>[WorkspaceCapabilityRead::table('Payment operations',['operation_id'=>'Reference','kind'=>'Kind','amount'=>'Amount','state'=>'State','source_account'=>'sales.p1.finance.account','source_reference'=>'sales.p1.finance.source','parent_id'=>'sales.p1.finance.parent','reconciliation_id'=>'Reconciliation','created_at'=>'Created'],$operations['operations']??[],(($operations['has_more']??false)?'First 50 operations. ':'').'Pending registration is not reconciled money. No provider payment is executed here.')],
         ];
     }
 

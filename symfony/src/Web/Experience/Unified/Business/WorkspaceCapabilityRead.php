@@ -18,6 +18,7 @@ final readonly class WorkspaceCapabilityRead
     public function __construct(
         private CanonicalCapabilityGateway $gateway,
         private TenantContextProviderInterface $tenants,
+        private ?\App\Persistence\Federation\FederationCanonicalWorkflowBridge $workflow=null,
     ) {}
 
     public function query(WebExtensionContext $context, string $capability, array $input): array
@@ -60,6 +61,23 @@ final readonly class WorkspaceCapabilityRead
         } catch (DomainException) {
             return false;
         }
+    }
+
+    /** Metadata-only: an approved Workflow may be proposed, never dispatched here. */
+    public function offersWorkflowAction(WebExtensionContext $context,string $capability):bool
+    {
+        try {
+            $entry=$this->gateway->describe($this->actor($context),$capability);
+            return ($entry['status']??null)==='workflow_approval_required'
+                &&($entry['contract']['approval_policy']??null)==='required';
+        } catch (DomainException) { return false; }
+    }
+
+    public function workflowEnabled(WebExtensionContext $context):bool
+    {
+        try {
+            return $this->workflow?->newRunsEnabled($this->actor($context))===true;
+        } catch (DomainException) { return false; }
     }
 
     private function actor(WebExtensionContext $context):\Kernel\Tenant\Model\TenantContext

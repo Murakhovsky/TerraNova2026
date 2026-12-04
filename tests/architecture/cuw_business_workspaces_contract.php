@@ -43,4 +43,30 @@ if(!str_contains($security,'|marketing|')||!str_contains($security,"path: '^/mar
     ||!str_contains($auth,"str_starts_with(\$path,'/marketing/')")) {
     throw new RuntimeException('Native Marketing URL must use canonical SessionAuthenticator and manager gate.');
 }
+$intake=$get('symfony/src/Web/Experience/Unified/Business/SalesOrderCreateController.php');
+foreach (['SessionCsrfValidator','UIActionResolver','sales.order.read','product_management.product.get','idempotency_key',"'human_ui'",'intdiv'] as $part) {
+    if(!str_contains($intake,$part))throw new RuntimeException('Missing native order intake fence '.$part);
+}
+$lifecycle=$get('symfony/src/Web/Experience/Unified/Business/SalesOrderLifecycleController.php');
+foreach (['SessionCsrfValidator','UIActionResolver','sales.order.lifecycle.read','expected_revision','inventory_authority','allocated_pending_quantity',"'human_ui'"] as $part) {
+    if(!str_contains($lifecycle,$part))throw new RuntimeException('Missing native inventory lifecycle fence '.$part);
+}
+$payment=$get('symfony/src/Web/Experience/Unified/Business/FinanceOrderPaymentProposalController.php');
+$proposal=$get('symfony/src/Persistence/Finance/FinanceOrderPaymentGoalProposalService.php');
+foreach (['SessionCsrfValidator','sales.order.read','finance.order.payment.operations.read','expected_revision','proposals->propose'] as $part) {
+    if(!str_contains($payment,$part))throw new RuntimeException('Missing documentary payment proposal fence '.$part);
+}
+foreach (['requireExecutable','CapabilityJsonInputValidator','newRunsEnabled','independent_plan','independent_action','proposePlan','FinanceOrderRunOutcomeProvider::CRITERION'] as $part) {
+    if(!str_contains($proposal,$part))throw new RuntimeException('Missing Finance approval fence '.$part);
+}
+foreach (['gateway->invoke','->executeAction','->approvePlan','->startRun'] as $forbidden) {
+    if(str_contains($payment,$forbidden)||str_contains($proposal,$forbidden))throw new RuntimeException('Finance proposal bypass '.$forbidden);
+}
+$activation=$get('app/Domains/ProductManagement/Infrastructure/Persistence/MySqlProductManagementStore.php');
+foreach (['Activation requires a local draft with an active SKU.','assertShopifyLocalOwnership','Product revision conflict.'] as $part) {
+    if(!str_contains($activation,$part))throw new RuntimeException('Missing local activation fence '.$part);
+}
+$orderPage=$get('resources/experience/pages/sales/order-create.yaml');
+if(!str_contains($orderPage,'cos_cuw_sales_order_new')||!str_contains($orderPage,'status: CONTRACTED'))
+    throw new RuntimeException('Missing contracted native order form page.');
 echo "CUW-E registered providers and canonical human command boundary PASS.\n";
