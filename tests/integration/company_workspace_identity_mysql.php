@@ -62,6 +62,11 @@ try {
     $assert($companies->create($ownerHome,'P0 Company '.$token,'Europe/Kiev',$key)===$org,'Duplicate creation');
     $assert($org!=='default'&&$companies->selectable($users['owner'],$org),'Owner membership missing');
     $assert(!$companies->selectable($users['employee'],$org)&&!$companies->selectable($users['outsider'],$org),'Foreign membership visible');
+    $entry=new AccountAuthenticationService($db,$org);
+    $employeeCredentials=['email'=>'employee-'.$token.'@example.test','password'=>'Ci-Company-Password-abcdef123'];
+    $assert(($entry->authenticate($employeeCredentials)['ok']??false)===false,'Foreign entry accepted credentials without membership');
+    $assert(($entry->authenticate(['email'=>'outsider-'.$token.'@example.test','password'=>'Ci-Company-Password-abcdef123'])['ok']??false)===false,'Foreign entry accepted unrelated account');
+
     $owner=$context($users['owner'],$org);
     $assert($owner->isAdmin()&&!$ownerHome->isAdmin(),'Tenant admin leaked to home account');
     $assert(!CompanyTenantPolicy::permitsPath($org,'/admin/engineering')&&!CompanyTenantPolicy::permitsPath($org,'/api/engineering/features'),'Company user gained deployment authority');
@@ -80,6 +85,11 @@ try {
     $assert($companies->accept($employeeHome,$code)===$org,'Invitation acceptance failed');
     $deny(fn()=>$companies->accept($employeeHome,$code),'Invite replay permitted');
     $employee=$context($users['employee'],$org);
+    $inCompany=$entry->authenticate($employeeCredentials);
+    $assert(($inCompany['ok']??false)===true&&$inCompany['user']['organization_id']===$org&&$inCompany['user']['organization_role']==='manager','Authorized tenant-specific login did not select the membership');
+    $homeLogin=$accounts->authenticate($employeeCredentials);
+    $assert(($homeLogin['ok']??false)===true&&$homeLogin['user']['organization_id']==='default'&&$homeLogin['user']['organization_role']==='buyer','Default entry inherited company role');
+
     $assert($employee->isManager()&&!$employee->isAdmin()&&!$employeeHome->isManager(),'Membership leaked permissions across tenants');
     $scope=new MysqlSalesWorkspaceScope($pdo,new MysqlSalesAccessControl($pdo));
     $assert($scope->resolve($org,$users['employee'],'self',null)===$users['employee'],'Sales ignored active non-home membership');
@@ -89,6 +99,8 @@ try {
     $assert(!$context($users['employee'],$org)->isManager(),'Role downgrade did not take effect');
     $companies->changeMember($owner,$users['employee'],'buyer','REVOKED');
     $assert(!$companies->selectable($users['employee'],$org),'Revoked company selectable');
+    $assert(($entry->authenticate($employeeCredentials)['ok']??false)===false,'Revoked membership accepted tenant entry');
+
     $assert($identities->resolve(UserId::fromString((string)$users['employee']),OrganizationId::fromString($org))===null,'Revoked session still authenticated');
     $assert($accounts->hasActiveMembership($users['employee'],'default'),'Revocation leaked into home account');
     $assert(($accounts->authenticate(['email'=>'employee-'.$token.'@example.test','password'=>'Ci-Company-Password-abcdef123'])['ok']??false)===true,'Account cannot reauthenticate');

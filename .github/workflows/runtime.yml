@@ -113,6 +113,10 @@ jobs:
         env:
           COS_TEST_COMPANY_WORKSPACE: '1'
         run: php tests/integration/company_workspace_identity_mysql.php
+      - name: UX-04 tenant identity and SSR preference authority acceptance
+        env:
+          UX04_COMPONENT_FIXTURE_SAFE: '1'
+        run: php symfony/tests/cuw_adaptive_page_contract.php
       - name: Sales canonical lead conversion MySQL acceptance
         env:
           COS_TEST_AUTOLOAD: ${{ github.workspace }}/symfony/vendor/autoload.php

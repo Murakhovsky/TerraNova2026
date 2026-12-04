@@ -65,13 +65,13 @@ final readonly class CompanyWorkspaceService
     public function create(TenantContext $actor, string $name, string $timezone, string $key): string
     {
         [$name,$timezone]=$this->validateCompany($name,$timezone);
-        if (!preg_match('/^[a-f0-9]{32}$/D',$key)) throw new DomainException('Invalid company request. Reload and try again.');
+        if (!preg_match('/^[a-f0-9]{32}$/D',$key)) throw new DomainException('company.error.invalid_request');
         $user=$this->actorId($actor);
 
         return $this->transaction(function () use ($user,$name,$timezone,$key): string {
             // Serialize duplicate company submissions by the same account.
             $active=$this->database->fetchOne("SELECT id FROM tn_users WHERE id=:user AND status='active' FOR UPDATE",['user'=>$user]);
-            if ($active===null) throw new DomainException('Account is inactive.');
+            if ($active===null) throw new DomainException('company.error.inactive_account');
             $existing=$this->database->fetchOne(
                 'SELECT organization_id FROM cos_company_ownership WHERE owner_user_id=:user AND creation_key=:key',
                 ['user'=>$user,'key'=>$key],
@@ -137,7 +137,7 @@ final readonly class CompanyWorkspaceService
     {
         $email=mb_strtolower(trim($email));
         $this->validateRole($role);
-        if (!filter_var($email,FILTER_VALIDATE_EMAIL)||mb_strlen($email)>160) throw new DomainException('Enter a valid email.');
+        if (!filter_var($email,FILTER_VALIDATE_EMAIL)||mb_strlen($email)>160) throw new DomainException('company.error.invalid_email');
         return $this->transaction(function () use ($actor,$email,$role): string {
             $org=$this->adminLock($actor);
             $existing=$this->database->fetchOne(
@@ -145,13 +145,13 @@ final readonly class CompanyWorkspaceService
                  WHERE m.organization_id=:org AND u.email=:email AND m.status='ACTIVE'",
                 ['org'=>$org,'email'=>$email],
             );
-            if ($existing!==null) throw new DomainException('This account is already a member.');
+            if ($existing!==null) throw new DomainException('company.error.already_member');
             $pending=$this->database->fetchOne(
                 "SELECT id FROM cos_company_invitations WHERE organization_id=:org AND email=:email
                  AND status='PENDING' AND expires_at>UTC_TIMESTAMP(6) FOR UPDATE",
                 ['org'=>$org,'email'=>$email],
             );
-            if ($pending!==null) throw new DomainException('An active invitation already exists. Revoke it before issuing a new one.');
+            if ($pending!==null) throw new DomainException('company.error.pending_invite');
             $secret=bin2hex(random_bytes(32));
             $id=bin2hex(random_bytes(16));
             $this->execute(
@@ -169,7 +169,7 @@ final readonly class CompanyWorkspaceService
     public function accept(TenantContext $actor, string $secret): string
     {
         $secret=trim($secret);
-        if (!preg_match('/^[a-f0-9]{64}$/D',$secret)) throw new DomainException('Invalid, expired or already used invitation.');
+        if (!preg_match('/^[a-f0-9]{64}$/D',$secret)) throw new DomainException('company.error.invalid_invite');
         $user=$this->actorId($actor);
         return $this->transaction(function () use ($user,$secret): string {
             $digest=hash('sha256',$secret);
@@ -177,7 +177,7 @@ final readonly class CompanyWorkspaceService
                 'SELECT organization_id FROM cos_company_invitations WHERE token_digest=:digest',
                 ['digest'=>$digest],
             );
-            if ($candidate===null) throw new DomainException('Invalid, expired or already used invitation.');
+            if ($candidate===null) throw new DomainException('company.error.invalid_invite');
             $org=(string)$candidate['organization_id'];
             // All invitation and membership writes take the same tenant lock.
             $this->lockCompany($org);
@@ -189,7 +189,7 @@ final readonly class CompanyWorkspaceService
             );
             $account=$this->database->fetchOne("SELECT email FROM tn_users WHERE id=:user AND status='active'",['user'=>$user]);
             if ($row===null||$account===null||!hash_equals(mb_strtolower((string)$row['email']),mb_strtolower((string)$account['email']))) {
-                throw new DomainException('Invalid, expired or already used invitation.');
+                throw new DomainException('company.error.invalid_invite');
             }
             $this->validateRole((string)$row['role']);
             $membership=$this->database->fetchOne(
@@ -197,7 +197,7 @@ final readonly class CompanyWorkspaceService
                 ['org'=>$org,'user'=>$user],
             );
             if ($membership!==null && ($membership['status']==='ACTIVE'||$membership['role']==='admin'||$membership['status']==='SUSPENDED')) {
-                throw new DomainException('Membership already exists; ask the company administrator.');
+                throw new DomainException('company.error.membership_exists');
             }
             $this->execute(
                 "INSERT INTO cos_organization_memberships (organization_id,user_id,role,status) VALUES (:org,:user,:role,'ACTIVE')
@@ -217,7 +217,7 @@ final readonly class CompanyWorkspaceService
         $this->transaction(function () use ($actor,$id): void {
             $org=$this->adminLock($actor);
             $updated=$this->execute("UPDATE cos_company_invitations SET status='REVOKED' WHERE organization_id=:org AND id=:id AND status='PENDING'",['org'=>$org,'id'=>$id]);
-            if ($updated!==1) throw new DomainException('Pending invitation not found.');
+            if ($updated!==1) throw new DomainException('company.error.no_pending');
             $this->record($org,$this->actorId($actor),'company.invitation.revoked','invitation',$id,[]);
         });
     }
@@ -225,13 +225,13 @@ final readonly class CompanyWorkspaceService
     public function changeMember(TenantContext $actor, int $target, string $role, string $status): void
     {
         $this->validateRole($role);
-        if (!in_array($status,['ACTIVE','SUSPENDED','REVOKED'],true)) throw new DomainException('Invalid membership status.');
+        if (!in_array($status,['ACTIVE','SUSPENDED','REVOKED'],true)) throw new DomainException('company.error.invalid_status');
         $this->transaction(function () use ($actor,$target,$role,$status): void {
             $org=$this->adminLock($actor);
             $user=$this->actorId($actor);
             $company=$this->company($org);
             if ($target<1||$target===$user||$target===(int)($company['owner_user_id']??0)) {
-                throw new DomainException('You cannot change your own or the owner’s access.');
+                throw new DomainException('company.error.protected_owner');
             }
             $member=$this->database->fetchOne(
                 'SELECT m.role,m.status,u.organization_id AS home_org,u.status AS account_status
@@ -239,10 +239,10 @@ final readonly class CompanyWorkspaceService
                  WHERE m.organization_id=:org AND m.user_id=:target FOR UPDATE',
                 ['org'=>$org,'target'=>$target],
             );
-            if ($member===null||$member['role']==='admin'||$member['status']==='INVITED') throw new DomainException('Membership cannot be changed here.');
+            if ($member===null||$member['role']==='admin'||$member['status']==='INVITED') throw new DomainException('company.error.member_protected');
             // Legacy home-account administration owns global user status. Do not overwrite it.
-            if ($member['home_org']===$org) throw new DomainException('Manage this legacy home account in User Administration.');
-            if ($status==='ACTIVE'&&$member['account_status']!=='active') throw new DomainException('The user account is inactive.');
+            if ($member['home_org']===$org) throw new DomainException('company.error.legacy_home');
+            if ($status==='ACTIVE'&&$member['account_status']!=='active') throw new DomainException('company.error.inactive_user');
             $this->execute('UPDATE cos_organization_memberships SET role=:role,status=:status WHERE organization_id=:org AND user_id=:target',[
                 'role'=>$role,'status'=>$status,'org'=>$org,'target'=>$target,
             ]);
@@ -255,7 +255,7 @@ final readonly class CompanyWorkspaceService
 
     private function adminLock(TenantContext $actor): string
     {
-        if (!$actor->allows(TenantPermissions::ADMIN)) throw new DomainException('Company administrator required.');
+        if (!$actor->allows(TenantPermissions::ADMIN)) throw new DomainException('company.error.admin_required');
         $org=$actor->organizationId()->value();
         $this->lockCompany($org);
         $authority=$this->database->fetchOne(
@@ -263,34 +263,34 @@ final readonly class CompanyWorkspaceService
              WHERE m.organization_id=:org AND m.user_id=:user AND m.status='ACTIVE' AND m.role='admin' AND u.status='active' FOR UPDATE",
             ['org'=>$org,'user'=>$this->actorId($actor)],
         );
-        if ($authority===null) throw new DomainException('Company administrator required.');
+        if ($authority===null) throw new DomainException('company.error.admin_required');
         return $org;
     }
 
     private function lockCompany(string $org): void
     {
         if ($this->database->fetchOne("SELECT id FROM cos_organizations WHERE id=:org AND status='ACTIVE' FOR UPDATE",['org'=>$org])===null) {
-            throw new DomainException('Company is unavailable.');
+            throw new DomainException('company.error.company_unavailable');
         }
     }
 
     private function actorId(TenantContext $actor): int
     {
         $id=$actor->userId()->value();
-        if (!ctype_digit($id)||(int)$id<1||!$actor->allows(TenantPermissions::ACCESS)) throw new DomainException('Authenticated account required.');
+        if (!ctype_digit($id)||(int)$id<1||!$actor->allows(TenantPermissions::ACCESS)) throw new DomainException('company.error.auth_required');
         return (int)$id;
     }
 
     private function validateRole(string $role): void
     {
-        if (!in_array($role,self::INVITABLE_ROLES,true)) throw new DomainException('Unsupported company role.');
+        if (!in_array($role,self::INVITABLE_ROLES,true)) throw new DomainException('company.error.unsupported_role');
     }
 
     private function validateCompany(string $name,string $timezone): array
     {
         $name=trim($name);
-        if ($name===''||mb_strlen($name)>180||preg_match('/[\x00-\x1f\x7f]/',$name)) throw new DomainException('Enter a company name (1–180 characters).');
-        if (!in_array($timezone,\DateTimeZone::listIdentifiers(\DateTimeZone::ALL_WITH_BC),true)) throw new DomainException('Select a valid time zone.');
+        if ($name===''||mb_strlen($name)>180||preg_match('/[\x00-\x1f\x7f]/',$name)) throw new DomainException('company.error.invalid_name');
+        if (!in_array($timezone,\DateTimeZone::listIdentifiers(\DateTimeZone::ALL_WITH_BC),true)) throw new DomainException('company.error.invalid_timezone');
         return [$name,$timezone];
     }
 

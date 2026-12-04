@@ -43,8 +43,8 @@ final readonly class AccountAccessController
         $org=$tenant->organizationId()->value();
         $admin=$tenant->allows(TenantPermissions::ADMIN);
         $context=new WebExtensionContext($org,$tenant->role()->value(),'account','','access');
-        $shell=$this->shells->create($tenant,$context,'Company · Доступ і дозволи',[
-            new ShellBreadcrumb('Cabinet','/cabinet'),new ShellBreadcrumb('Company · Доступ і дозволи'),
+        $shell=$this->shells->create($tenant,$context,'company.access_title',[
+            new ShellBreadcrumb('Cabinet','/cabinet'),new ShellBreadcrumb('company.access_title'),
         ]);
         $permissions=[];
         foreach (TenantPermissions::all() as $permission) {
@@ -102,15 +102,15 @@ final readonly class AccountAccessController
         }
         try {
             $destination=null;
-            $message='Зміни збережено.';
+            $message='company.message.saved';
             switch ($operation) {
                 case 'create':
                     $destination=$this->companies->create($actor,$value('name'),$value('timezone'),$value('creation_key'));
-                    $message='Компанію створено. Виберіть потрібні Domains і запросіть учасників.';
+                    $message='company.message.created';
                     break;
                 case 'switch':
                     $destination=$value('organization_id');
-                    $message='Компанію перемкнено.';
+                    $message='company.message.switched';
                     break;
                 case 'configure':
                     $this->companies->configure($actor,$value('name'),$value('timezone'));
@@ -118,31 +118,31 @@ final readonly class AccountAccessController
                 case 'invite':
                     $code=$this->companies->invite($actor,$value('email'),$value('role'));
                     $session->getFlashBag()->add('company_invitation_'.$org,$code);
-                    $message='Запрошення створено. Передайте код одержувачу захищеним каналом.';
+                    $message='company.message.invited';
                     break;
                 case 'accept':
                     $destination=$this->companies->accept($actor,$value('invitation_code'));
-                    $message='Запрошення прийнято. Ви перейшли до компанії.';
+                    $message='company.message.joined';
                     break;
                 case 'revoke_invitation':
                     $this->companies->revokeInvitation($actor,$value('invitation_id'));
                     break;
                 case 'change_member':
-                    if (!ctype_digit($value('member_id'))) throw new DomainException('Invalid member.');
+                    if (!ctype_digit($value('member_id'))) throw new DomainException('company.message.invalid_member');
                     $this->companies->changeMember($actor,(int)$value('member_id'),$value('role'),$value('status'));
                     break;
                 case 'enable_module':
                 case 'disable_module':
                 case 'upgrade_module':
                     $moduleId=$value('module_id');
-                    if (!preg_match('/^[a-z][a-z0-9_]*$/D',$moduleId)) throw new DomainException('Invalid module.');
+                    if (!preg_match('/^[a-z][a-z0-9_]*$/D',$moduleId)) throw new DomainException('company.message.invalid_module');
                     $module=$this->modules->describeModule($org,$moduleId);
-                    if ($operation==='enable_module'&&$this->moduleCatalog->definition($moduleId)->contributions->runtimeModuleService===null) throw new DomainException('Цей Domain ще не має виконуваного runtime.');
+                    if ($operation==='enable_module'&&$this->moduleCatalog->definition($moduleId)->contributions->runtimeModuleService===null) throw new DomainException('company.message.runtime_missing');
                     $arguments=[$org,$moduleId,(string)$user,CorrelationId::generate()->value(),'Company settings'];
                     if ($operation==='enable_module'&&!$module['active']) $this->moduleControl->enable(...$arguments);
                     if ($operation==='disable_module'&&$module['configured_enabled']) $this->moduleControl->disable(...$arguments);
                     if ($operation==='upgrade_module'&&$module['installed']&&!$module['current']) $this->moduleControl->upgrade(...$arguments);
-                    $message='Стан Domain оновлено. Навігація відповідає активному стану.';
+                    $message='company.message.domain_updated';
                     break;
                 default:
                     return new Response('Unsupported company operation.',400);
@@ -164,10 +164,10 @@ final readonly class AccountAccessController
             // Domain lifecycle rejection can include dependency details. DB/provider
             // exceptions must not be displayed as raw infrastructure errors.
             error_log('company.workspace.rejected '.$error::class);
-            $session->getFlashBag()->add('company_error','Зміна недоступна. Перевірте залежності, права та поточний стан.');
+            $session->getFlashBag()->add('company_error','company.message.rejected');
         } catch (Throwable $error) {
             error_log('company.workspace.write_failed '.$error::class);
-            $session->getFlashBag()->add('company_error','Не вдалося підтвердити результат. Перевірте актуальний стан перед повтором.');
+            $session->getFlashBag()->add('company_error','company.message.unknown');
         }
         return new RedirectResponse('/account/access',303);
     }

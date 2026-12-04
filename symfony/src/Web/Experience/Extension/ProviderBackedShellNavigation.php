@@ -84,7 +84,7 @@ final readonly class ProviderBackedShellNavigation
             ),
             new ShellNavigationItem(
                 'access',
-                CompanyTenantPolicy::selfService($context->organizationId) ? 'Company / Access' : 'Access',
+                CompanyTenantPolicy::selfService($context->organizationId) ? 'company.entry_nav' : 'Access',
                 '/account/access',
                 'AC',
                 $context->activeItem === 'access',

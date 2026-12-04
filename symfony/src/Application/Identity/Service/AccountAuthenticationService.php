@@ -75,17 +75,24 @@ final readonly class AccountAuthenticationService
 
     private function findByEmail(string $email): ?array
     {
-        // The email/password identify a global account. The selected tenant must
-        // always be an active membership; never reuse the legacy home role.
+        // Credentials alone never admit an account through an unrelated tenant.
+        // The configured entry organization must have an ACTIVE membership.
+        // The public default entry retains the legacy active-home preference;
+        // a tenant-specific entry selects that tenant, not an arbitrary membership.
         $s=$this->database->connection()->prepare(
             "SELECT u.id,m.organization_id,u.email,u.password_hash,u.full_name,u.phone,u.role,u.status,m.role AS organization_role
              FROM tn_users u
+             JOIN cos_organization_memberships admission ON admission.user_id=u.id
+                  AND admission.organization_id=:entry AND admission.status='ACTIVE'
+             JOIN cos_organizations entry_org ON entry_org.id=admission.organization_id AND entry_org.status='ACTIVE'
              JOIN cos_organization_memberships m ON m.user_id=u.id AND m.status='ACTIVE'
+                  AND (m.organization_id=admission.organization_id
+                       OR (admission.organization_id='default' AND m.organization_id=u.organization_id))
              JOIN cos_organizations o ON o.id=m.organization_id AND o.status='ACTIVE'
              WHERE u.email=:email
-             ORDER BY (m.organization_id=u.organization_id) DESC,(m.organization_id=:preferred) DESC,m.organization_id LIMIT 1"
+             ORDER BY (m.organization_id=u.organization_id) DESC,m.organization_id LIMIT 1"
         );
-        $s->execute(['preferred'=>$this->organization(),'email'=>$email]);
+        $s->execute(['entry'=>$this->organization(),'email'=>$email]);
         $r=$s->fetch(PDO::FETCH_ASSOC);return is_array($r)?$r:null;
     }
 

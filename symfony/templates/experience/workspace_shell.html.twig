@@ -202,7 +202,7 @@
                     >{{ shell.activityCount > 99 ? '99+' : shell.activityCount }}</span>
                 </button>
 
-                {% if app.user %}<a class="cos-shell__icon-button d-none d-lg-inline-flex" href="/account/access" aria-label="{{ app.request.locale == 'en' ? 'Company settings and switch' : 'Компанія та перемикання' }}" title="{{ shell.tenantLabel }}"><twig:CosIcon name="settings" size="1.2em" /></a>{% endif %}
+                {% if app.user %}<a class="cos-shell__icon-button d-none d-lg-inline-flex" href="/account/access" aria-label="{{ 'company.switch_label'|trans }}" title="{{ shell.tenantLabel }}"><twig:CosIcon name="settings" size="1.2em" /></a>{% endif %}
                 <a class="cos-shell__profile" href="/cabinet" aria-label="{{ shell.userLabel }}">
                     <span class="cos-shell__profile-mark" aria-hidden="true">{{ shell.userInitials }}</span>
                     <span class="cos-shell__profile-copy">
@@ -216,15 +216,15 @@
         <main class="cos-shell__content" id="cos-main-content" tabindex="-1">
             <section hidden class="alert alert-warning cos-page__stack"
                 data-workspace-shell-target="recoveryBanner" data-cos-workspace-recovery
-                data-offline="{{ app.request.locale == 'en' ? 'Offline. Your form is still here; changes have not been sent.' : 'Немає мережі. Форма залишається відкритою; нові зміни не надсилаються.' }}"
-                data-reconnected="{{ app.request.locale == 'en' ? 'Network connection restored. Check the current server state before continuing.' : 'Мережеве з’єднання відновлено. Перевірте поточний стан на сервері перед продовженням.' }}"
-                data-uncertain="{{ app.request.locale == 'en' ? 'Outcome unknown. Do not repeat the operation. Verify canonical state before submitting again.' : 'Результат невідомий. Не повторюйте операцію. Спочатку перевірте канонічний стан.' }}"
-                data-unavailable="{{ app.request.locale == 'en' ? 'The server or provider is unavailable. This is not a successful result. Check Operations and try a fresh read.' : 'Сервер або провайдер недоступний. Це не успішний результат. Перевірте Operations і актуальний стан.' }}"
-                data-leave="{{ app.request.locale == 'en' ? 'Reload and discard unsaved form changes?' : 'Оновити сторінку та відкинути незбережені зміни?' }}"
+                data-offline="{{ 'company.recovery.offline'|trans }}"
+                data-reconnected="{{ 'company.recovery.reconnected'|trans }}"
+                data-uncertain="{{ 'company.recovery.uncertain'|trans }}"
+                data-unavailable="{{ 'company.recovery.unavailable'|trans }}"
+                data-leave="{{ 'company.recovery.leave'|trans }}"
                 role="alert">
                 <p data-workspace-shell-target="recoveryMessage"></p>
                 <div class="cos-uw__row">
-                    <button class="btn btn-outline-secondary" type="button" data-action="workspace-shell#reloadRecovery">{{ app.request.locale == 'en' ? 'Read current state' : 'Перевірити стан на сервері' }}</button>
+                    <button class="btn btn-outline-secondary" type="button" data-action="workspace-shell#reloadRecovery">{{ 'company.recovery.read'|trans }}</button>
                     {% if app.user and is_granted('ROLE_MANAGER') %}<a class="btn btn-outline-secondary" href="/workspace/operations">Operations</a>{% endif %}
                 </div>
             </section>

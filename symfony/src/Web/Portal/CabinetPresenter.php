@@ -26,7 +26,7 @@ final readonly class CabinetPresenter
         ];
 
         $workspaces = [
-            ['label' => 'Company / Access', 'description' => 'Створення компанії, Domains, учасники та перемикання робочого простору.', 'href' => '/account/access'],
+            ['label' => 'company.entry_nav', 'description' => 'company.entry_description', 'href' => '/account/access'],
             ['label' => 'Мій кабінет', 'description' => 'Поточний профіль, роль та організація.', 'href' => '/cabinet'],
             ['label' => 'Activity Center', 'description' => 'Сповіщення, jobs та agent activity.', 'href' => '/workspace/activity-center'],
             ['label' => 'COS AI', 'description' => 'Контекст, доступні AI actions та останні agent runs.', 'href' => '/workspace/ai'],
@@ -66,6 +66,25 @@ final readonly class CabinetPresenter
 
         $workspaces=array_values(array_filter($workspaces,
             static fn(array $item):bool=>CompanyTenantPolicy::permitsPath($organizationId,$item['href'])));
+        if (CompanyTenantPolicy::selfService($organizationId)) {
+            // The public catalog remains available, but disabled tenant Domains
+            // must not be advertised as business workspaces in the cabinet.
+            $active=[];
+            foreach (['sales','property','growth'] as $module) {
+                try {$active[$module]=$this->modules->isEnabled($organizationId,$module);}
+                catch (\Throwable) {$active[$module]=false;}
+            }
+            $visible=static function(array $item)use($active):bool {
+                $path=$item['href'];
+                if (str_starts_with($path,'/sales')||str_starts_with($path,'/client-case')) return $active['sales'];
+                if (str_starts_with($path,'/property/manage')||str_starts_with($path,'/spatial/manage')) return $active['property'];
+                if (str_starts_with($path,'/growth')) return $active['growth'];
+                return true;
+            };
+            $workspaces=array_values(array_filter($workspaces,$visible));
+            $primaryActions=array_values(array_filter($primaryActions,$visible));
+        }
+
 
         return new CabinetViewModel(
             userId: $tenant->userId()->value(),
