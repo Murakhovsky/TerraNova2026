@@ -630,6 +630,23 @@ jobs:
           docker compose run --rm --no-deps php sh -c 'test -r /var/www/html/resources/capital-markets/universes/binance-bstocks-2026-09-27.csv && test "$(wc -l < /var/www/html/resources/capital-markets/universes/binance-bstocks-2026-09-27.csv)" -eq 81'
       - name: Start runtime
         run: docker compose up -d --remove-orphans
+      - name: P0 Company tenant, invitation and recovery browser acceptance
+        env:
+          CUW_P0_BASE_URL: http://127.0.0.1:8081
+          CUW_P0_MUTATION_SAFE: '1'
+        run: |
+          ready=0
+          for i in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:8081/health/dependencies; then ready=1; break; fi
+            sleep 2
+          done
+          test "$ready" -eq 1 || { docker compose logs --no-color --tail=250 nginx php mysql redis; exit 1; }
+          CHROME_BIN="$(command -v google-chrome || command -v chromium || command -v chromium-browser || true)"
+          test -n "$CHROME_BIN"
+          if ! CHROME_PATH="$CHROME_BIN" timeout --signal=TERM --kill-after=10s 5m node tests/browser/cuw_p0_company_workspace.mjs; then
+            docker compose logs --no-color --tail=250 php nginx
+            exit 1
+          fi
       - name: Capital Markets cross-provider expired lease recovery MySQL
         run: |
           docker compose cp tests/integration/capital_markets_all_provider_sweeper_mysql.php php:/tmp/cm-all-provider-sweep.php
@@ -1459,15 +1476,6 @@ jobs:
           path: tmp/external-reference
           if-no-files-found: ignore
           retention-days: 14
-
-      - name: P0 Company tenant, invitation and recovery browser acceptance
-        env:
-          CUW_P0_BASE_URL: http://127.0.0.1:8081
-          CUW_P0_MUTATION_SAFE: '1'
-        run: |
-          CHROME_BIN="$(command -v google-chrome || command -v chromium || command -v chromium-browser || true)"
-          test -n "$CHROME_BIN"
-          CHROME_PATH="$CHROME_BIN" node tests/browser/cuw_p0_company_workspace.mjs
 
       - name: Publish per-step timings
         if: always()

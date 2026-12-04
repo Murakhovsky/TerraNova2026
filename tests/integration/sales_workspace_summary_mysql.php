@@ -307,6 +307,26 @@ try{
     $reject(fn()=>$analyticsCall('conversion',$range+['pipeline_id'=>$pid]));
     $reject(fn()=>$analyticsCall('outcomes',['from'=>'2026-02-30','to'=>'2026-03-02']));
     $leadId=$leads['items'][0]['id'];
+    // P0 My Work: use the existing native activity stores and active memberships.
+    // Roll back just these fixtures to preserve the remaining commercial suite.
+    $db->exec('SAVEPOINT p0_personal_work');
+    $task=$db->prepare("INSERT INTO tn_lead_activities(lead_id,user_id,activity_type,title,due_at,completed_at,cancelled_at) VALUES (?,?,'task',?,DATE_ADD(NOW(),INTERVAL 1 DAY),?,?)");
+    $task->execute([$leadId,null,'P0 own lead',null,null]);
+    $task->execute([$leadId,$other,'P0 delegated lead',null,null]);
+    $task->execute([$leadId,$owner,'P0 completed lead','2026-12-04 00:00:00',null]);
+    $task->execute([$leadId,$owner,'P0 cancelled lead',null,'2026-12-04 00:00:00']);
+    $dealTask=$db->prepare("INSERT INTO tn_client_case_activities(organization_id,client_case_id,user_id,activity_type,title,due_at) VALUES (?,?,?,'task',?,NOW())");
+    $dealTask->execute([$org,$ownedId,null,'P0 own deal']);
+    $dealTask->execute([$org,$otherId,$other,'P0 other deal']);
+    $personal=new \Domains\Sales\Infrastructure\Persistence\MySql\MysqlSalesScheduledActivityRepository($db);
+    $mine=$personal->assignedOpen($org,$owner);
+    $check(array_column($mine,'title')===['P0 own deal','P0 own lead'],'My Work owner or ordering incorrect; closed or delegated activities leaked.');
+    $theirs=$personal->assignedOpen($org,$other);
+    $check(array_column($theirs,'title')===['P0 other deal','P0 delegated lead'],'My Work delegated/other activity projection incorrect.');
+    $reject(fn()=>$personal->assignedOpen('foreign-'.$token,$owner));
+    $db->exec('ROLLBACK TO SAVEPOINT p0_personal_work');
+    $db->exec('RELEASE SAVEPOINT p0_personal_work');
+    echo "P0 My Work personal native activities and tenant isolation PASS.\n";
     $db->prepare('UPDATE tn_leads SET created_at=?,client_case_id=? WHERE organization_id=? AND id=?')->execute(['2026-12-05',$ownedId,$org,$leadId]);
     $cohort=$analyticsCall('conversion',$range);
     $check($cohort['lead_count']===1&&$cohort['linked_count']===1&&$cohort['link_without_event_count']===1&&$cohort['event_confirmed_count']===0&&$cohort['conversion_percent']==='100.00','Lead cohort/link evidence mismatch.');

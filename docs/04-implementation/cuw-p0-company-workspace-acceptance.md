@@ -1,28 +1,38 @@
-# CUW P0 — Company workspace and operational recovery
+---
+title: CUW P0 — компанія, доступи та відновлення роботи
+description: Реалізація критичних сценаріїв пілоту COS, межі повноважень і докази приймання.
+status: implementing
+updated: 2026-12-04
+kind: implementation
+---
 
-Scope: T03–T06, T12, T50, T54–T55; regression gates for T01–T02, T49, T51–T53 and T56. This is an implementation candidate, not a declaration of staging or production acceptance.
+# CUW P0 — компанія, доступи та відновлення роботи
 
-## Authority
-- Company metadata uses `cos_organizations`; ownership and a hashed, expiring invitation are additional identity records. Active organization memberships are the only role authority. A new company is isolated and its founder is its tenant admin, not a deployment operator.
-- Self-service members choose an active organization through CSRF-protected POST. The session identifier and CSRF token rotate; the current membership is revalidated on every request. Do not reuse a stale form across a company switch.
-- Modules use canonical lifecycle, provisioning and readiness; new organizations do not inherit legacy module defaults. Placeholder modules without runtime are explicitly identified. Activation does not configure or authorize paid external actions.
-- Product CSV import remains Preview → independent Plan approval → independent Action approval → canonical Platform Workflow → native result. The batch links to its specific Plan/Run and actual applied Product IDs. Never add a direct apply endpoint.
-- Personal My Work reads open native Sales lead/deal scheduled activities by assigned owner and organization. Other sources remain organization activity/notifications/approval projections; no cross-domain task store or fake assignment is introduced.
-- Transport recovery distinguishes offline, unavailable and unknown mutation outcome. No automatic mutation replay. Keep input in the open DOM; no sensitive form values in durable browser storage. A fresh canonical read is required before retry. Domain-specific provider or workflow receipts remain authoritative.
+Обсяг: T03–T06, T12, T50, T54–T55; регресійні перевірки T01–T02, T49, T51–T53 та T56. Це кандидат на приймання, а не твердження про готовність стейджингу чи промислового середовища.
 
-## Verification
-| Scenario | Candidate evidence |
+## Джерела повноважень
+
+- Дані компанії використовують `cos_organizations`; власник та одноразове запрошення з хешем і строком дії є додатковими записами Identity. Активне членство в організації — єдине джерело ролі. Нова компанія ізольована, а засновник є її адміністратором, не оператором розгортання.
+- Користувач обирає активну організацію через захищений CSRF запит POST. Ідентифікатор сесії та CSRF-токен змінюються; членство перевіряється при кожному запиті. Не використовувати застарілу форму після зміни компанії.
+- Domains використовують канонічний життєвий цикл модулів, підготовку та перевірку готовності. Нова компанія не успадковує застарілі типові стани. Модулі без виконуваного Runtime позначено явно. Активація не підключає і не санкціонує платні зовнішні дії.
+- Імпорт CSV залишається послідовністю Preview → незалежне погодження Plan → незалежне погодження Action → канонічний Platform Workflow → нативний результат. Пакет посилається на конкретний Plan/Run та фактичні Product ID. Не додавати прямий обхід погодження.
+- My Work показує відкриті нативні Sales-активності лідів і угод за відповідальним та організацією. Інші джерела залишаються проєкціями активності, сповіщень та погоджень організації; нового сховища задач немає.
+- Відновлення розрізняє відсутність мережі, недоступність сервісу та невизначений результат мутації. Автоматичних повторів немає. Введені дані залишаються у відкритій формі, без збереження чутливих значень у постійному браузерному сховищі. Перед повтором потрібне актуальне канонічне читання. Докази доменів та Workflow залишаються авторитетними.
+
+## Перевірки
+
+| Сценарій | Доказ кандидата |
 |---|---|
-| T01–T06 | MySQL company ownership, duplicate creation, active membership selection, invitation replay and recipient mismatch, role change/revocation; local runtime browser registration, login, company creation, activation, invitation and switch |
-| T12 | Canonical Product CSV native MySQL E2E expanded to ten Products (one has an extra variant); tenant-owned readback and independent approval/receipt assertions |
-| T50 | Existing Sales native activities + tenant/owner-scoped read projection; manually compare assigned tasks and canonical entity links |
-| T54–T55 | Browser disconnect/reconnect and injected 503; explicit unavailable/unknown state; no automatic mutation replay |
-| T49, T51–T53, T56 | Existing suite, added mobile, company selection, duplicate creation and invite replay, platform permission negative checks; manual QA remains required |
+| T01–T06 | MySQL: власник, захист від дублювання створення, активне членство, повторний або чужий код, роль та відкликання доступу; локальний браузер: реєстрація, вхід, компанія, активація, запрошення і зміна компанії |
+| T12 | Нативний MySQL E2E імпорту CSV розширено до десяти товарів (один має додатковий варіант); погодження та незалежне читання результатів у межах організації |
+| T50 | Нативні Sales-активності та персональна проєкція; ручна звірка задач і посилань на сутності |
+| T54–T55 | Браузер: відключення, відновлення мережі, ін’єкція 503; явний недоступний або невизначений стан, без автоматичного повтору |
+| T49, T51–T53, T56 | Чинна тестова система, додано мобільний сценарій, перевірки членства, дублювання компаній, запрошень та системних прав; ручне приймання залишається обов’язковим |
 
-CI commands are included in the existing Runtime workflow, not a new workflow:
+Команди додано до чинного Runtime workflow, а не до нового workflow:
 
-- `COS_TEST_COMPANY_WORKSPACE=1 php tests/integration/company_workspace_identity_mysql.php` (isolated migrated MySQL).
-- `CUW_P0_BASE_URL=http://127.0.0.1:8081 CUW_P0_MUTATION_SAFE=1 CHROME_PATH=... node tests/browser/cuw_p0_company_workspace.mjs` (disposable local runtime).
-- Existing approved CSV full-native acceptance, with ten items.
+- `COS_TEST_COMPANY_WORKSPACE=1 php tests/integration/company_workspace_identity_mysql.php` — ізольована мігрована база MySQL.
+- `CUW_P0_BASE_URL=http://127.0.0.1:8081 CUW_P0_MUTATION_SAFE=1 CHROME_PATH=... node tests/browser/cuw_p0_company_workspace.mjs` — одноразове локальне середовище.
+- Чинна перевірка погодженого CSV з десятьма товарами.
 
-Record exact SHA, environment, independent reviewer, evidence and manual QA verdict in the existing matrix. Do not activate production providers or merge/deploy based on this document alone.
+Фіксувати точний SHA, середовище, незалежного рецензента, докази і вердикт ручного тестування в чинній матриці. Не активувати промислових провайдерів і не зливати або розгортати зміни лише на підставі цього документа.

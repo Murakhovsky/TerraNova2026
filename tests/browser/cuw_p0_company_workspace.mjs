@@ -80,8 +80,10 @@ try {
     await owner.page.waitForFunction(()=>document.querySelector('[data-cos-workspace-recovery]')?.dataset.state==='reconnected');
     await owner.page.setViewportSize({width:390,height:844});
     assert.equal(await owner.page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),true,'Company page overflows mobile viewport');
+    await owner.page.setViewportSize({width:1280,height:900});
     await owner.page.reload();
     assert.equal(await owner.page.locator('#company-name').inputValue(),'P0 Company '+tag);
+    await owner.page.waitForFunction(()=>document.documentElement.dataset.cosExperienceRuntime==='assetmapper');
     await owner.page.route('**/workspace/activity-center?*', async route=>route.fulfill({status:503,contentType:'text/plain',body:'Provider unavailable fixture'}));
     await owner.page.locator('[data-workspace-shell-target=activityButton]').click();
     await owner.page.waitForFunction(()=>document.querySelector('[data-cos-workspace-recovery]')?.dataset.state==='unavailable');
