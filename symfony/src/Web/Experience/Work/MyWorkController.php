@@ -4,6 +4,9 @@ declare(strict_types=1);
 namespace App\Web\Experience\Work;
 
 use App\Web\Experience\Extension\Model\WebExtensionContext;
+use Domains\Sales\Application\Contract\SalesPersonalWorkReadPort;
+use Domains\Sales\Application\Contract\SalesScheduledActivityRepositoryInterface;
+use Kernel\Module\ActiveModuleResolver;
 use App\Web\Experience\Extension\WebExtensionCatalog;
 use App\Web\Experience\Shell\CoreCommandCatalog;
 use App\Web\Experience\Shell\ShellBreadcrumb;
@@ -28,6 +31,8 @@ final readonly class MyWorkController
         private WebExtensionCatalog $extensions,
         private OperationsSnapshot $operations,
         private Environment $twig,
+        private ?SalesScheduledActivityRepositoryInterface $scheduled = null,
+        private ?ActiveModuleResolver $modules = null,
     ) {}
 
     public function __invoke(): Response
@@ -59,9 +64,23 @@ final readonly class MyWorkController
             $approvals = array_slice($snapshot['rows'], 0, 10);
         } catch (Throwable) { $approvalsAvailable = false; }
         $nav = array_column($catalog->navigation(), 'path');
+        $tasks=[];$tasksAvailable=true;$salesEnabled=false;
+        try {
+            $salesEnabled=$this->modules?->isEnabled($actor->organizationId()->value(),'sales')??false;
+            if ($salesEnabled) {
+                if (!$this->scheduled instanceof SalesPersonalWorkReadPort) throw new \RuntimeException('Personal work projection unavailable.');
+                $tasks=$this->scheduled->assignedOpen($actor->organizationId()->value(),(int)$actor->userId()->value(),25);
+                foreach ($tasks as &$task) {
+                    $task['path']=$task['target_type']==='lead'
+                        ? '/sales/leads/'.(int)$task['target_id'] : '/sales/deals/'.(int)$task['target_id'].'#work';
+                }
+                unset($task);
+            }
+        } catch (Throwable) { $tasksAvailable=false;$tasks=[]; }
         return new Response($this->twig->render('experience/workspace/my_work.html.twig', [
             'shell'=>$this->shells->create($actor, $context, 'nav.my_work', [new ShellBreadcrumb('nav.my_work')]),
             'activity'=>$activity, 'activityAvailable'=>$activityAvailable,
+            'tasks'=>$tasks,'tasksAvailable'=>$tasksAvailable,'salesEnabled'=>$salesEnabled,
             'notifications'=>$notifications, 'notificationsAvailable'=>$notificationsAvailable,
             'approvals'=>$approvals, 'approvalsAvailable'=>$approvalsAvailable,
             'salesToday'=>in_array('/sales/today', $nav, true),

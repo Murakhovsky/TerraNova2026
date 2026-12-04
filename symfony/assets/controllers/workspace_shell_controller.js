@@ -18,6 +18,8 @@ export default class extends Controller {
         'aiPanel',
         'aiFrame',
         'aiButton',
+        'recoveryBanner',
+        'recoveryMessage',
     ];
 
     static values = {
@@ -35,15 +37,113 @@ export default class extends Controller {
         this.boundViewportChange = this.syncSidebarViewport.bind(this);
         this.desktopViewport.addEventListener('change', this.boundViewportChange);
         this.syncSidebarViewport();
+        this.installRecovery();
     }
 
     disconnect() {
         document.removeEventListener('keydown', this.boundKeydown);
+        this.removeRecovery();
         this.desktopViewport?.removeEventListener('change', this.boundViewportChange);
 
         if (this.searchTimer !== null) {
             window.clearTimeout(this.searchTimer);
         }
+    }
+
+    installRecovery() {
+        this.recoveryUncertain = false;
+        this.pendingMutation = false;
+        this.recoveryHandlers = {
+            offline: () => {
+                this.recoveryUncertain ||= this.pendingMutation;
+                this.showRecovery(this.recoveryUncertain ? 'uncertain' : 'offline');
+            },
+            online: () => this.showRecovery(this.recoveryUncertain ? 'uncertain' : 'reconnected'),
+            submit: event => {
+                const form = event.target;
+                if (!(form instanceof HTMLFormElement) || form.method.toLowerCase() === 'get') return;
+                if (!navigator.onLine) {
+                    event.preventDefault();
+                    event.stopImmediatePropagation();
+                    this.showRecovery(this.recoveryUncertain ? 'uncertain' : 'offline');
+                    return;
+                }
+                // A previous response was lost. Do not automatically replay; keep the
+                // original values and require a fresh read before another mutation.
+                if (this.recoveryUncertain) {
+                    event.preventDefault();
+                    event.stopImmediatePropagation();
+                    this.showRecovery('uncertain');
+                    return;
+                }
+                this.pendingMutation = true;
+            },
+            request: event => {
+                const method = String(event.detail?.fetchOptions?.method || 'GET').toUpperCase();
+                if (method !== 'GET' && method !== 'HEAD') this.pendingMutation = true;
+            },
+            failure: () => {
+                this.recoveryUncertain ||= this.pendingMutation;
+                this.pendingMutation = false;
+                this.showRecovery(this.recoveryUncertain ? 'uncertain' : 'unavailable');
+            },
+            response: event => {
+                const status = event.detail?.fetchResponse?.statusCode;
+                if (status >= 500) {
+                    this.recoveryUncertain ||= this.pendingMutation;
+                    this.showRecovery(this.recoveryUncertain ? 'uncertain' : 'unavailable');
+                }
+                this.pendingMutation = false;
+            },
+            bfcache: event => {
+                // Session/tenant may have changed in a second tab. Never present a
+                // restored workspace snapshot as current authorization.
+                if (event.persisted) {
+                    if (navigator.onLine) window.location.reload();
+                    else this.showRecovery('offline');
+                }
+            },
+        };
+        window.addEventListener('offline', this.recoveryHandlers.offline);
+        window.addEventListener('online', this.recoveryHandlers.online);
+        window.addEventListener('pageshow', this.recoveryHandlers.bfcache);
+        document.addEventListener('submit', this.recoveryHandlers.submit, true);
+        document.addEventListener('turbo:before-fetch-request', this.recoveryHandlers.request);
+        document.addEventListener('turbo:fetch-request-error', this.recoveryHandlers.failure);
+        document.addEventListener('turbo:before-fetch-response', this.recoveryHandlers.response);
+        if (!navigator.onLine) this.recoveryHandlers.offline();
+    }
+
+    removeRecovery() {
+        const handlers = this.recoveryHandlers;
+        if (!handlers) return;
+        window.removeEventListener('offline', handlers.offline);
+        window.removeEventListener('online', handlers.online);
+        window.removeEventListener('pageshow', handlers.bfcache);
+        document.removeEventListener('submit', handlers.submit, true);
+        document.removeEventListener('turbo:before-fetch-request', handlers.request);
+        document.removeEventListener('turbo:fetch-request-error', handlers.failure);
+        document.removeEventListener('turbo:before-fetch-response', handlers.response);
+        this.recoveryHandlers = null;
+    }
+
+    showRecovery(state) {
+        if (!this.hasRecoveryBannerTarget || !this.hasRecoveryMessageTarget) return;
+        const messages = this.recoveryBannerTarget.dataset;
+        this.recoveryBannerTarget.dataset.state = state;
+        this.recoveryMessageTarget.textContent = messages[state] || messages.unavailable;
+        this.recoveryBannerTarget.hidden = false;
+    }
+
+    reloadRecovery() {
+        if (!navigator.onLine) {
+            this.showRecovery('offline');
+            return;
+        }
+        // A reload is an explicit read rather than a replay of a mutation.
+        const dirty = this.element.querySelector('[data-form-dirty="true"]');
+        if (dirty && !window.confirm(this.recoveryBannerTarget.dataset.leave)) return;
+        window.location.assign(window.location.href);
     }
 
     submitLocale(event) {

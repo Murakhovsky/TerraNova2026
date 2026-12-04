@@ -1,0 +1,4 @@
+cos_web_account_access_update:
+  path: /account/access
+  controller: App\Web\Account\AccountAccessController::update
+  methods: [POST]

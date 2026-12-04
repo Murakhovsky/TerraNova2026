@@ -45,7 +45,16 @@ final class SessionAuthenticator extends AbstractAuthenticator implements Authen
         return new SelfValidatingPassport(new UserBadge($userId.'|'.rawurlencode($organization)));
     }
 
-    public function onAuthenticationSuccess(Request $request, TokenInterface $token, string $firewallName): ?Response { return null; }
+    public function onAuthenticationSuccess(Request $request, TokenInterface $token, string $firewallName): ?Response
+    {
+        $user=$token->getUser();
+        if ($user instanceof CosSecurityUser && !CompanyTenantPolicy::permitsPath($user->organizationId(),$request->getPathInfo())) {
+            return str_starts_with($request->getPathInfo(),'/api/')
+                ? new JsonResponse(['ok'=>false,'error'=>'platform_operator_required'],403)
+                : new Response('Platform operator access required.',403);
+        }
+        return null;
+    }
 
     public function onAuthenticationFailure(Request $request, AuthenticationException $exception): ?Response
     {

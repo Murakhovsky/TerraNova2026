@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace App\Web\Portal;
 
+use App\Security\CompanyTenantPolicy;
 use App\Web\Portal\ViewModel\CabinetSubmissionStatusViewModel;
 use App\Web\Portal\ViewModel\CabinetViewModel;
 use Kernel\Module\ActiveModuleResolver;
@@ -25,6 +26,7 @@ final readonly class CabinetPresenter
         ];
 
         $workspaces = [
+            ['label' => 'Company / Access', 'description' => 'Створення компанії, Domains, учасники та перемикання робочого простору.', 'href' => '/account/access'],
             ['label' => 'Мій кабінет', 'description' => 'Поточний профіль, роль та організація.', 'href' => '/cabinet'],
             ['label' => 'Activity Center', 'description' => 'Сповіщення, jobs та agent activity.', 'href' => '/workspace/activity-center'],
             ['label' => 'COS AI', 'description' => 'Контекст, доступні AI actions та останні agent runs.', 'href' => '/workspace/ai'],
@@ -61,6 +63,9 @@ final readonly class CabinetPresenter
             $workspaces[] = ['label' => 'Users', 'description' => 'Користувачі, ролі та доступ.', 'href' => '/admin/users'];
             $workspaces[] = ['label' => 'COS Control Center', 'description' => 'Events, decisions, actions, approvals та audit.', 'href' => '/cos/control-center'];
         }
+
+        $workspaces=array_values(array_filter($workspaces,
+            static fn(array $item):bool=>CompanyTenantPolicy::permitsPath($organizationId,$item['href'])));
 
         return new CabinetViewModel(
             userId: $tenant->userId()->value(),

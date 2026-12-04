@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Web\Experience\Extension;
 
+use App\Security\CompanyTenantPolicy;
 use App\Web\Experience\Extension\Model\NavigationContribution;
 use App\Web\Experience\Extension\Model\WebExtensionContext;
 use App\Web\Experience\Shell\CoreCommandCatalog;
@@ -70,6 +71,8 @@ final readonly class ProviderBackedShellNavigation
 
         array_push($contributions, ...($extensions?->navigation() ?? []));
 
+        $contributions=array_values(array_filter($contributions,
+            static fn(NavigationContribution $item): bool=>CompanyTenantPolicy::permitsPath($context->organizationId,$item->path)));
         $primary = $this->buildTree($contributions, $context);
         $utility = [
             new ShellNavigationItem(
@@ -81,7 +84,7 @@ final readonly class ProviderBackedShellNavigation
             ),
             new ShellNavigationItem(
                 'access',
-                'Access',
+                CompanyTenantPolicy::selfService($context->organizationId) ? 'Company / Access' : 'Access',
                 '/account/access',
                 'AC',
                 $context->activeItem === 'access',
@@ -92,6 +95,9 @@ final readonly class ProviderBackedShellNavigation
             ...$this->coreCommands->commands($context),
             ...($extensions?->commands() ?? []),
         ];
+
+        $commands=array_values(array_filter($commands,
+            static fn(ShellCommandItem $command): bool=>CompanyTenantPolicy::permitsPath($context->organizationId,$command->path)));
 
         // Every discoverable destination is available through the same command palette.
         $known = array_fill_keys(array_map(static fn (ShellCommandItem $command): string => $command->path, $commands), true);

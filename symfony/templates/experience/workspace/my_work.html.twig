@@ -2,7 +2,7 @@
 {% block title %}My Work | COS{% endblock %}
 {% block workspace_content %}
 <section class="cos-page__stack" data-cos-my-work>
-    <twig:CosPageHeader eyebrow="COS / Workspace" title="Моя робота" subtitle="Робочий огляд організації: недавня активність, повідомлення та рішення, які очікують погодження. Це не персональний список усіх задач." />
+    <twig:CosPageHeader eyebrow="COS / Workspace" title="Моя робота" subtitle="Ваші відкриті Sales-активності, а також недавня активність, повідомлення та рішення організації." />
     <nav class="cos-card cos-uw__row" aria-label="Робочі розділи">
         <twig:CosButton label="Operations" href="{{ path('cos_ux05_operations') }}" variant="ghost" />
         <twig:CosButton label="Погодження / рішення" href="{{ path('cos_ux05_operations',{source:'approval',status:'waiting_approval'}) }}" variant="ghost" />
@@ -11,6 +11,25 @@
         {% if salesToday %}<twig:CosButton label="Today · Sales" href="/sales/today" variant="ghost" />{% endif %}
         {% if salesInbox %}<twig:CosButton label="Inbox · Sales" href="/client-case/inbox" variant="ghost" />{% endif %}
     </nav>
+    <section class="cos-card cos-page__stack" aria-labelledby="my-work-tasks" data-my-work-tasks>
+        <h2 id="my-work-tasks">Мої задачі</h2>
+        <p>Відкриті нативні Sales tasks, follow-ups, meetings і viewings, призначені саме вам. Інші Domains поки не надають персональної черги; їхній статус залишається в Operations.</p>
+        {% if not tasksAvailable %}
+            <p role="alert">Джерело задач недоступне; наявність задач невідома.</p>
+        {% elseif not salesEnabled %}
+            <p>Sales вимкнено для цієї компанії.</p>
+        {% else %}
+            {% for task in tasks %}
+                <article class="cos-card" data-my-work-task="{{ task.target_type }}:{{ task.activity_id }}">
+                    <strong>{{ task.title|default(task.activity_type) }}</strong>
+                    <p>{{ task.activity_type }} · {{ task.due_at|default('Без терміну') }}</p>
+                    <a href="{{ task.path }}">Відкрити задачу у Sales</a>
+                </article>
+            {% else %}
+                <twig:CosEmptyState title="Немає відкритих персональних задач" copy="Показані лише задачі активної компанії, призначені вам." />
+            {% endfor %}
+        {% endif %}
+    </section>
     <section class="cos-card cos-page__stack" aria-labelledby="my-work-approvals">
         <h2 id="my-work-approvals">Погодження та рішення</h2>
         <p class="cos-card__copy">До 10 недавніх записів канонічної черги. Дозволені дії та підтвердження — лише в Operations. Запис у черзі не означає дозвіл вам погодити його.</p>

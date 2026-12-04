@@ -103,8 +103,14 @@ final readonly class AuthPageController
 
     private function authenticated(Request $request): bool
     {
-        return $request->hasSession()
-            && (int) $request->getSession()->get('tn_auth_user_id', 0) > 0;
+        if (!$request->hasSession()) return false;
+        $session=$request->getSession();
+        $id=(int)$session->get('tn_auth_user_id',0);
+        if ($id<=0) return false;
+        if ($this->accounts->hasActiveMembership($id,(string)$session->get('cos_organization_id',''))) return true;
+        // A revoked or suspended active tenant must not create a login/cabinet redirect loop.
+        $session->invalidate();
+        return false;
     }
 
     /** @param array<string,mixed> $data @return array<string,mixed> */

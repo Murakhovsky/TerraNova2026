@@ -69,12 +69,19 @@ final readonly class GoalsWorkspaceController
         try { $state = $this->experience->workspace($tenant, 'cos.goals'); }
         catch (Throwable) { $state = ['mode' => ExperienceMode::Result, 'expanded_sections' => []]; }
         $focusedRun = (string)$request->query->get('run', '');
+        $focusedGoal = (string)$request->query->get('goal','');
+        $focusedPlan = (string)$request->query->get('plan','');
+        if (($focusedGoal!==''&&!self::validRunReference($focusedGoal))||
+            ($focusedPlan!==''&&($focusedGoal===''||!self::validRunReference($focusedPlan)))) return new Response('Goal/Plan not found.',404);
         if ($focusedRun !== '' && !self::validRunReference($focusedRun)) return new Response('Run not found.', 404);
         $runs = $this->goals->listRuns($tenant, 20, $focusedRun !== '' ? $focusedRun : null);
         if ($focusedRun !== '' && count($runs) !== 1) return new Response('Run not found.', 404);
         $now = new DateTimeImmutable('now', new DateTimeZone('UTC'));
         $metrics = GoalMetricPresentation::catalog($tenant, $this->outcomes, $this->bindings, $now);
-        $goals = $this->goals->listGoals($tenant, 50, $focusedRun !== '' ? (string)$runs[0]['goal_id'] : null);
+        $goalFilter=$focusedRun!==''?(string)$runs[0]['goal_id']:($focusedGoal!==''?$focusedGoal:null);
+        $goals = $this->goals->listGoals($tenant, 50, $goalFilter);
+        if ($goalFilter!==null && count($goals)!==1) return new Response('Goal not found.',404);
+        if ($focusedRun===''&&$focusedGoal!=='') $runs=array_values(array_filter($runs,static fn(array $r):bool=>$r['goal_id']===$focusedGoal));
         $goalTitles = array_column($goals, 'desired_result', 'id');
         $goalOwners = array_column($goals, 'owner', 'id');
         $context = new WebExtensionContext(
@@ -90,7 +97,10 @@ final readonly class GoalsWorkspaceController
         $capabilityLabels = [];
         $plansByGoal = [];
         $planVersions = [];
-        foreach ($this->goals->listGoalPlans($tenant, 50, $focusedRun !== '' ? (string)$runs[0]['plan_id'] : null) as $plan) {
+        $planFilter=$focusedRun!==''?(string)$runs[0]['plan_id']:($focusedPlan!==''?$focusedPlan:null);
+        $visiblePlans=$this->goals->listGoalPlans($tenant,50,$planFilter);
+        if ($planFilter!==null&&(count($visiblePlans)!==1||$visiblePlans[0]['goal_id']!==$goalFilter)) return new Response('Plan not found.',404);
+        foreach ($visiblePlans as $plan) {
             $planVersions[(string)$plan['plan_id']] = $plan['plan_version'];
             foreach ($plan['steps'] as $step) {
                 $capabilityLabels[$step['capability']] = GoalMetricPresentation::capabilityLabel($step['capability']);

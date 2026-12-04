@@ -5,7 +5,7 @@
     <header class="cos-page__section-head"><div>
         <small>Product Management · Import Preview</small>
         <h1>CSV-імпорт товарів</h1>
-        <p>Підготовка пакета без створення товарів. Застосування лише через незалежний Goal/Plan Approval і Platform Workflow.</p>
+        <p>Preview → незалежне погодження Plan і Action → виконання Platform Workflow → перевірений результат імпорту.</p>
     </div></header>
     {% include 'experience/product_management/_local_navigation.html.twig' %}
     {% if section == 'preview' %}
@@ -29,20 +29,31 @@
             <p>Статус: <strong>{{ batch.state }}</strong></p>
             <p>SHA-256 джерела: <code class="text-break">{{ batch.digest }}</code></p>
             <p>SHA-256 рядків: <code class="text-break">{{ batch.rows_digest }}</code></p>
-            <p>Рядки: готові {{ batch.counts.ready|default(0) }}, дублі {{ batch.counts.duplicate|default(0) }}, помилки {{ batch.counts.invalid|default(0) }}.</p>
+            <p>Рядки: готові {{ batch.counts.ready|default(0) }}, дублі {{ batch.counts.duplicate|default(0) }}, помилки {{ batch.counts.invalid|default(0) }}, застосовані {{ batch.counts.applied|default(0) }}.</p>
             {% if batch.goal_id is not empty %}
                 <p>Goal: <code class="text-break">{{ batch.goal_id }}</code> · Plan: <code class="text-break">{{ batch.plan_id }}</code></p>
-                <a class="btn btn-outline-primary" href="/workspace/goals">Перейти до незалежного Goal/Plan Approval</a>
+                {% if not planAvailable %}<p class="alert alert-warning" role="alert">Статус Plan недоступний. Не повторюйте пропозицію; перевірте її після відновлення сервісу.</p>{% endif %}
+                {% if plan %}<p>Plan: <strong>{{ plan.state }}</strong>{% if plan.run_id %} · Run: <code>{{ plan.run_id }}</code>{% endif %}</p>{% endif %}
+                <a class="btn btn-outline-primary" href="/workspace/goals?goal={{ batch.goal_id|url_encode }}&amp;plan={{ batch.plan_id|url_encode }}">Відкрити цей Goal/Plan і незалежне погодження</a>
+                {% if plan and plan.run_id %}<a class="btn btn-outline-primary" href="/workspace/goals?run={{ plan.run_id|url_encode }}">Відкрити виконання та підтвердження</a>{% endif %}
             {% endif %}
+            {% if batch.state == 'applied' and (batch.counts.applied|default(0)) == batch.rows|length and batch.rows|length > 0 %}
+                <p class="alert alert-success" role="status" data-pm-csv-complete>Усі {{ batch.counts.applied }} рядків застосовано. Відкрийте картки створених товарів нижче.</p>
+            {% elseif batch.state == 'blocked' %}
+                <p class="alert alert-warning" role="alert">Виконання заблоковано. Перевірте статус Run і причини рядків. Не створюйте повторний пакет до звірки.</p>
+            {% elseif batch.state == 'applying' %}
+                <p class="alert alert-info" role="status">Виконання триває; це ще не підтверджений результат.</p>
+            {% endif %}
+            <a class="btn btn-outline-secondary" href="{{ path('cos_product_management_import_batch',{id:batch.batch_id}) }}">Оновити підтверджений стан пакета</a>
         </section>
         <section class="cos-panel">
-            <h2>Результати Preview</h2>
+            <h2>Результати рядків</h2>
             <p>Показані перші 100 рядків, повні результати доступні через <code class="text-break">product_management.import.batch.get</code>.</p>
             <div class="table-responsive" role="region" aria-label="Результати CSV Preview" tabindex="0"><table class="table">
                 <thead><tr><th>№</th><th>SKU</th><th>Статус</th><th>Причина</th><th>Product ID</th></tr></thead>
                 <tbody>{% for row in batch.rows|slice(0,100) %}
                     <tr data-pm-csv-sku="{{ row.sku }}" data-pm-csv-row-status="{{ row.status }}"><td>{{ row.row_no }}</td><td>{{ row.sku }}</td><td>{{ row.status }}</td>
-                    <td>{{ row.error_code|default('—') }}</td><td>{{ row.product_id|default('—') }}
+                    <td>{{ row.error_code|default('—') }}</td><td>{% if row.status == 'applied' and row.product_id is not empty %}<a href="{{ path('cos_product_management_product',{id:row.product_id}) }}">{{ row.product_id }}</a>{% else %}{{ row.product_id|default('—') }}{% endif %}
                         {% if row.assembly is defined %}<details><summary>Погоджуваний склад товару</summary><pre>{{ row.assembly|json_encode(constant('JSON_PRETTY_PRINT')) }}</pre></details>{% endif %}
                     </td></tr>
                 {% else %}<tr><td colspan="5">Рядків немає.</td></tr>{% endfor %}</tbody>

@@ -109,6 +109,10 @@ jobs:
         run: |
           php symfony/bin/console cos:schema:migrate
           php symfony/bin/console doctrine:migrations:migrate --no-interaction --allow-no-migration
+      - name: Company workspace membership and module MySQL acceptance
+        env:
+          COS_TEST_COMPANY_WORKSPACE: '1'
+        run: php tests/integration/company_workspace_identity_mysql.php
       - name: Sales canonical lead conversion MySQL acceptance
         env:
           COS_TEST_AUTOLOAD: ${{ github.workspace }}/symfony/vendor/autoload.php
@@ -1455,6 +1459,15 @@ jobs:
           path: tmp/external-reference
           if-no-files-found: ignore
           retention-days: 14
+
+      - name: P0 Company tenant, invitation and recovery browser acceptance
+        env:
+          CUW_P0_BASE_URL: http://127.0.0.1:8081
+          CUW_P0_MUTATION_SAFE: '1'
+        run: |
+          CHROME_BIN="$(command -v google-chrome || command -v chromium || command -v chromium-browser || true)"
+          test -n "$CHROME_BIN"
+          CHROME_PATH="$CHROME_BIN" node tests/browser/cuw_p0_company_workspace.mjs
 
       - name: Publish per-step timings
         if: always()

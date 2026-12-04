@@ -101,7 +101,7 @@ final readonly class MysqlSalesWorkspaceReadModel implements SalesWorkspaceReadM
             'SELECT l.id, l.full_name name, l.source_page source, l.status, l.assigned_user_id owner_id, u.full_name owner_name, '
             . 'l.created_at, l.last_contacted_at last_contact_at, l.next_contact_at next_action_at, '
             . 'CASE WHEN l.next_contact_at < NOW() THEN "HIGH" WHEN l.status = "new" THEN "MEDIUM" ELSE "NORMAL" END ai_priority, l.client_case_id deal_id '
-            . 'FROM tn_leads l LEFT JOIN tn_users u ON u.id = l.assigned_user_id AND u.organization_id = l.organization_id '
+            . 'FROM tn_leads l LEFT JOIN cos_organization_memberships um ON um.user_id=l.assigned_user_id AND um.organization_id=l.organization_id LEFT JOIN tn_users u ON u.id=um.user_id '
             . 'WHERE ' . implode(' AND ', $where) . ' ORDER BY ' . $orderBy . ' LIMIT ' . $limit . ' OFFSET ' . $offset,
             $params,
         );
@@ -114,7 +114,7 @@ final readonly class MysqlSalesWorkspaceReadModel implements SalesWorkspaceReadM
         $lead = $this->one(
             'SELECT l.*, l.source_page source, l.assigned_user_id owner_id, u.full_name owner_name, '
             . 'l.last_contacted_at last_contact_at, l.next_contact_at next_action_at, l.client_case_id deal_id '
-            . 'FROM tn_leads l LEFT JOIN tn_users u ON u.id = l.assigned_user_id AND u.organization_id = l.organization_id '
+            . 'FROM tn_leads l LEFT JOIN cos_organization_memberships um ON um.user_id=l.assigned_user_id AND um.organization_id=l.organization_id LEFT JOIN tn_users u ON u.id=um.user_id '
             . 'WHERE l.organization_id = :organization_id AND l.id = :lead_id LIMIT 1',
             ['organization_id' => $organizationId, 'lead_id' => $leadId],
         );
@@ -168,7 +168,7 @@ final readonly class MysqlSalesWorkspaceReadModel implements SalesWorkspaceReadM
             . 'c.last_activity_at, c.next_contact_at next_action_at, c.expected_close_at, c.created_at, c.updated_at, '
             . 'CASE WHEN c.priority IN ("high", "urgent") OR c.next_contact_at < NOW() OR c.last_activity_at < NOW() - INTERVAL 48 HOUR THEN "HIGH" ELSE "NORMAL" END risk_level '
             . 'FROM tn_client_cases c INNER JOIN tn_people p ON p.id = c.person_id AND p.organization_id = c.organization_id '
-            . 'LEFT JOIN tn_users u ON u.id = c.assigned_user_id AND u.organization_id = c.organization_id '
+            . 'LEFT JOIN cos_organization_memberships um ON um.user_id=c.assigned_user_id AND um.organization_id=c.organization_id LEFT JOIN tn_users u ON u.id=um.user_id '
             . 'LEFT JOIN sales_pipeline_stages s ON s.id = c.stage_id AND s.organization_id = c.organization_id '
             . 'WHERE ' . implode(' AND ', $where) . ' ORDER BY ' . $orderBy . ' LIMIT ' . $limit . ' OFFSET ' . $offset,
             $params,
@@ -182,7 +182,7 @@ final readonly class MysqlSalesWorkspaceReadModel implements SalesWorkspaceReadM
             . 'pl.name pipeline_name, COALESCE(s.code, UPPER(c.stage)) stage_code, COALESCE(s.name, c.stage) stage_name, '
             . 'c.deal_value value, COALESCE(c.probability, s.probability_default) probability '
             . 'FROM tn_client_cases c INNER JOIN tn_people p ON p.id = c.person_id AND p.organization_id = c.organization_id '
-            . 'LEFT JOIN tn_users u ON u.id = c.assigned_user_id AND u.organization_id = c.organization_id '
+            . 'LEFT JOIN cos_organization_memberships um ON um.user_id=c.assigned_user_id AND um.organization_id=c.organization_id LEFT JOIN tn_users u ON u.id=um.user_id '
             . 'LEFT JOIN sales_pipelines pl ON pl.id = c.pipeline_id AND pl.organization_id = c.organization_id '
             . 'LEFT JOIN sales_pipeline_stages s ON s.id = c.stage_id AND s.organization_id = c.organization_id '
             . 'WHERE c.organization_id = :organization_id AND c.id = :deal_id LIMIT 1',

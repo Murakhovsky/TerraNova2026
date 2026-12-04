@@ -34,9 +34,10 @@ final readonly class MysqlIdentityRepository implements IdentityResolverInterfac
         }
 
         $membership = $this->connection->prepare(
-            "SELECT organization_id, role FROM cos_organization_memberships "
-            . "WHERE user_id = :user_id AND organization_id = :organization_id "
-            . "AND status = 'ACTIVE' LIMIT 1"
+            "SELECT m.organization_id, m.role FROM cos_organization_memberships m "
+            . "JOIN cos_organizations o ON o.id=m.organization_id AND o.status='ACTIVE' "
+            . "WHERE m.user_id = :user_id AND m.organization_id = :organization_id "
+            . "AND m.status = 'ACTIVE' LIMIT 1"
         );
         $membership->execute([
             'user_id' => (int) $userIdValue,
