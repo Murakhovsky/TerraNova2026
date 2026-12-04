@@ -24,16 +24,36 @@ let storageState = storageStatePath || null;
 if (!storageStatePath) {
   const loginContext = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
   const loginPage = await loginContext.newPage();
-  const loginResponse = await loginPage.goto(absolute('/auth/login'), { waitUntil: 'domcontentloaded' });
-  if (!loginResponse || loginResponse.status() >= 400) {
-    throw new Error(`Sales E2E login page returned ${loginResponse?.status() ?? 'no response'}`);
+  const submitLogin = async () => {
+    const loginResponse = await loginPage.goto(absolute('/auth/login'), { waitUntil: 'domcontentloaded' });
+    if (!loginResponse || loginResponse.status() !== 200) {
+      throw new Error(`Sales E2E login page returned ${loginResponse?.status() ?? 'no response'}`);
+    }
+    await loginPage.locator('input[name="email"]').fill(email);
+    await loginPage.locator('input[name="password"]').fill(password);
+    const pending = loginPage.waitForResponse(r => new URL(r.url()).pathname === '/auth/login'
+      && r.request().method() === 'POST', { timeout: 25000 });
+    await loginPage.locator('button[type="submit"]').click();
+    return pending;
+  };
+  let loginAttempt = await submitLogin();
+  // The complete runtime suite shares the real IP-based 10 / 300s login
+  // limiter. Respect only the server's bounded Retry-After, once, and
+  // only in this explicitly disposable localhost GitHub Actions fixture.
+  if (loginAttempt.status() === 429 && process.env.GITHUB_ACTIONS === 'true'
+      && mutationSafe && /^http:\/\/(?:127\.0\.0\.1|localhost):8081\/?$/.test(baseUrl)) {
+    const seconds = Number(loginAttempt.headers()['retry-after']);
+    if (!Number.isInteger(seconds) || seconds < 1 || seconds > 300) {
+      throw new Error('Sales E2E login returned missing or invalid Retry-After');
+    }
+    console.log('Sales CI login rate-limited; respecting Retry-After=' + seconds + ' once');
+    await new Promise(resolve => setTimeout(resolve, (seconds + 1) * 1000));
+    loginAttempt = await submitLogin();
   }
-  await loginPage.locator('input[name="email"]').fill(email);
-  await loginPage.locator('input[name="password"]').fill(password);
-  await Promise.all([
-    loginPage.waitForURL((url) => !url.pathname.startsWith('/auth/login'), { timeout: 25000 }),
-    loginPage.locator('button[type="submit"]').click(),
-  ]);
+  if (![302, 303].includes(loginAttempt.status())) {
+    throw new Error('Sales E2E authenticated login rejected: HTTP ' + loginAttempt.status());
+  }
+  await loginPage.waitForURL((url) => !url.pathname.startsWith('/auth/login'), { timeout: 25000 });
   storageState = await loginContext.storageState();
   await loginContext.close();
 }

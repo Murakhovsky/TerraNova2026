@@ -32,7 +32,7 @@ const login = async (context, email, password) => {
     }
     assert.equal(result.status(), 429, 'Disposable CI login was rejected');
     const delay = Number(result.headers()['retry-after']);
-    assert.ok(Number.isInteger(delay) && delay >= 1 && delay <= 180);
+    assert.ok(Number.isInteger(delay) && delay >= 1 && delay <= 300);
     await new Promise(resolve => setTimeout(resolve, (delay + 1) * 1000));
   }
   throw new Error('CI login remained rate-limited after one bounded retry');

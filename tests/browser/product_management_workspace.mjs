@@ -418,7 +418,7 @@ try {
       }
       check(response.status()===429,'Disposable role fixture login rejected: HTTP '+response.status());
       const retry=Number(response.headers()['retry-after']);
-      check(Number.isInteger(retry)&&retry>=1&&retry<=180,'Invalid login rate-limit retry');
+      check(Number.isInteger(retry)&&retry>=1&&retry<=300,'Invalid login rate-limit retry');
       await new Promise(resolve=>setTimeout(resolve,(retry+1)*1000));
     }
     throw new Error('Disposable role fixture login remained rate-limited');
