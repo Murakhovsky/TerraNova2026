@@ -202,6 +202,7 @@ final readonly class FederationGoalStore
                 'capability'=>(string)($step['capability_id']??''),
                 'target'=>(string)($step['input']['target_id']??''),
                 'title'=>(string)($step['input']['parameters']['title']??''),
+                'due_in_minutes'=>($step['capability_id']??null)==='sales.create_task' ? (int)($step['input']['parameters']['due_in_minutes']??0) : null,
                 'depends_on'=>(array)($step['depends_on']??[]),
                 'side_effect'=>(string)($step['side_effect_level']??'unknown'),
                 'version'=>(string)($step['capability_version']??''),

@@ -105,8 +105,20 @@ final readonly class SalesInboundService
             $completedAt = !empty($input['completed']) ? date('Y-m-d H:i:s') : null;
             $caseId = (int) ($request['client_case_id'] ?? 0);
             $case = $caseId > 0 ? $this->readModel->case($caseId) : null;
+            // A converted inquiry is historical evidence. Customer identity must be
+            // edited through its Deal/Person owner, never overwritten from the lead.
+            $contact = array_intersect_key($input,['full_name'=>true,'email'=>true,'phone'=>true,'message'=>true]);
+            if ($contact!==[] && ($caseId>0 || (int)($request['person_id']??0)>0)) {
+                return ClientCaseCommandResult::failure('linked_contact_requires_customer_edit');
+            }
+            if ($contact!==[]) {
+                $email=$contact['email']??(array_key_exists('email',$contact)?null:($request['email']??null));
+                $phone=$contact['phone']??(array_key_exists('phone',$contact)?null:($request['phone']??null));
+                if (trim((string)$email)==='' && trim((string)$phone)==='') return ClientCaseCommandResult::failure('contact_required');
+                if (array_key_exists('full_name',$contact) && trim((string)$contact['full_name'])==='') return ClientCaseCommandResult::failure('invalid_contact');
+            }
             $leadChanges=[];
-            foreach (['status'=>$status,'assigned_user_id'=>$managerId,'manager_note'=>$managerNote,'next_contact_at'=>$nextContact,'last_contacted_at'=>$lastContacted] as $field=>$value) {
+            foreach ($contact + ['status'=>$status,'assigned_user_id'=>$managerId,'manager_note'=>$managerNote,'next_contact_at'=>$nextContact,'last_contacted_at'=>$lastContacted] as $field=>$value) {
                 $prior=$request[$field]??null;
                 if ($field==='assigned_user_id' && $prior!==null) $prior=(int)$prior;
                 if ($prior!==$value) $leadChanges[$field]=['from'=>$prior,'to'=>$value];
@@ -122,7 +134,7 @@ final readonly class SalesInboundService
             if (!$this->commands->updateInboundRequest($this->organizationId, $requestId, [
                 'status' => $status, 'assigned_user_id' => $managerId, 'manager_note' => $managerNote,
                 'last_contacted_at' => $lastContacted, 'next_contact_at' => $nextContact,
-            ])) throw new RuntimeException('Inbound request disappeared during update.');
+            ] + $contact)) throw new RuntimeException('Inbound request disappeared during update.');
             $this->commands->addLeadActivity($this->organizationId, $requestId, $user['id'] ?? null, [
                 'activity_type' => $activityType, 'title' => ClientCaseInput::limit((string) ($input['activity_title'] ?? 'Заявку оновлено'), 180),
                 'body' => $activityBody, 'due_at' => $nextContact, 'completed_at' => $completedAt,
@@ -132,6 +144,7 @@ final readonly class SalesInboundService
                 // Do not publish manager-note contents into the event stream.
                 $eventChanges=array_intersect_key($leadChanges,['status'=>true,'assigned_user_id'=>true,'next_contact_at'=>true,'last_contacted_at'=>true]);
                 if (isset($leadChanges['manager_note'])) $eventChanges['manager_note_changed']=true;
+                if (array_intersect_key($leadChanges,$contact)!==[]) $eventChanges['contact_changed']=true;
                 $this->events->publish(LeadChanged::create(ClientCaseEvents::id(),$this->organizationId,(string)$requestId,$eventChanges,$metadata));
             }
             $canonicalType = match ($status) {

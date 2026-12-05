@@ -1663,6 +1663,20 @@ try {
     assert(await page.locator('[data-sales-surface="lead-workspace"]').count()===1&&
       (await page.locator('[data-sales-surface="lead-workspace"]').innerText()).includes(leadPost.full_name),'P1 native lead missing');
     const leadNumber=leadPath.split('/').pop();
+    const leadRead=async(id=leadNumber)=> (await (await admin.request.get(abs('/api/v1/sales/leads/'+id))).json()).data;
+    assert((await leadRead()).full_name===leadPost.full_name,'P1 canonical lead name missing');
+    const editedName='P1 Edited '+uid;
+    const editForm=page.locator('[data-sales-lead-contact-edit]');
+    await editForm.locator('[name="full_name"]').fill(editedName);
+    await editForm.locator('[name="message"]').fill('Updated pilot inquiry');
+    await Promise.all([page.waitForResponse(r=>r.request().method()==='PATCH'&&new URL(r.url()).pathname==='/api/v1/sales/leads/'+leadNumber),
+      editForm.locator('button[type="submit"]').click()]);
+    await page.waitForLoadState('domcontentloaded');
+    assert((await leadRead()).full_name===editedName&&(await leadRead()).message==='Updated pilot inquiry',
+      'P1 contact edit did not persist');
+    const deniedContact=await admin.request.patch(abs('/api/v1/sales/leads/'+leadNumber),{
+      data:{email:'',phone:''},headers:{'X-CSRF-Token':csrf,'X-Idempotency-Key':'p1-invalid-contact-'+uid}});
+    assert(!deniedContact.ok()&&(await leadRead()).email===leadPost.email,'P1 invalid empty contact was persisted');
     const qualified=await admin.request.patch(abs('/api/v1/sales/leads/'+leadNumber),{
       data:{status:'qualified'},headers:{'X-CSRF-Token':csrf,'X-Idempotency-Key':'p1-qualify-'+uid},maxRedirects:0});
     assert(qualified.ok(),'P1 lead qualification failed');
@@ -1671,6 +1685,42 @@ try {
     const converted=await convert.json();
     const dealNumber=converted.data?.case_id||converted.data?.deal_id;
     assert(convert.ok()&&converted.ok&&Number(dealNumber)>0,'P1 native lead conversion missing CRM customer/deal');
+    const linkedLead=await leadRead();
+    assert(Number(linkedLead.person_id)>0,'P1 conversion did not link native customer');
+    const linkedEdit=await admin.request.patch(abs('/api/v1/sales/leads/'+leadNumber),{
+      data:{full_name:'Invalid historical rewrite'},headers:{'X-CSRF-Token':csrf,'X-Idempotency-Key':'p1-linked-contact-'+uid}});
+    assert(!linkedEdit.ok()&&(await leadRead()).full_name===editedName,'P1 linked lead rewrote customer identity');
+    const secondLead=await admin.request.post(abs('/sales/leads'),{form:{...leadPost,full_name:editedName,
+      idempotency_key:leadPost.idempotency_key.slice(0,-1)+(leadPost.idempotency_key.endsWith('d')?'e':'d')},maxRedirects:0});
+    const secondLeadPath=secondLead.headers()['location'];
+    assert(secondLead.status()===303&&secondLeadPath!==leadPath,'P1 repeat inquiry should have a separate lead');
+    const secondNumber=secondLeadPath.split('/').pop();
+    const secondConversion=await admin.request.post(abs('/api/v1/sales/leads/'+secondNumber+'/opportunity'),{
+      data:{},headers:{'X-CSRF-Token':csrf,'X-Idempotency-Key':'p1-second-convert-'+uid}});
+    assert(secondConversion.ok()&&Number((await leadRead(secondNumber)).person_id)===Number(linkedLead.person_id),
+      'P1 duplicate contact created a second customer');
+    add('P1.crm_contact_edit_and_customer_reuse',{lead_id:leadNumber,second_lead_id:secondNumber,person_id:linkedLead.person_id,linked_edit:'denied'});
+    // Plan revisions are immutable proposals, never additional runs.
+    const goalRevisionId=sqlExecute("SELECT goal_id FROM cos_federation_goal_specs WHERE organization_id='default' AND JSON_UNQUOTE(JSON_EXTRACT(specification,'$.desired_result'))='UX07 CRM tasks "+uid+"' ORDER BY spec_version DESC LIMIT 1");
+    assert(/^goal-[a-f0-9]{24}$/.test(goalRevisionId),'P1 original manual Goal missing');
+    const buildPath='/workspace/goals/'+goalRevisionId+'/plans/build';
+    const build={csrf_token:csrf,scenario:'small-tasks',task_count:'1',deal_1:String(dealNumber),title_1:'Call pilot customer',minutes_1:'60'};
+    const firstPlan=await admin.request.post(abs(buildPath),{form:build,maxRedirects:0});
+    const firstPlanUrl=new URL(firstPlan.headers()['location']||'/',base);
+    const firstPlanId=firstPlanUrl.searchParams.get('plan');
+    assert(firstPlan.status()===303&&/^plan-[a-f0-9]{24}$/.test(firstPlanId||''),'P1 manual plan proposal not saved');
+    await page.goto(firstPlanUrl.toString(),{waitUntil:'domcontentloaded'});
+    const planEdit=page.locator('form[action="'+buildPath+'"]');
+    assert(await planEdit.locator('[name="title_1"]').inputValue()===build.title_1&&
+      await planEdit.locator('[name="deal_1"]').inputValue()===build.deal_1,'P1 plan revision does not prefill prior operations');
+    const secondPlan=await admin.request.post(abs(buildPath),{form:{...build,title_1:'Confirm pilot requirements',minutes_1:'120'},maxRedirects:0});
+    const secondPlanId=new URL(secondPlan.headers()['location']||'/',base).searchParams.get('plan');
+    assert(secondPlan.status()===303&&/^plan-[a-f0-9]{24}$/.test(secondPlanId||'')&&secondPlanId!==firstPlanId,'P1 plan edit did not create a new version');
+    assert(sqlExecute("SELECT CONCAT(plan_version,'|',state) FROM cos_federation_plans WHERE organization_id='default' AND plan_id='"+firstPlanId+"'")==='1|proposed'&&
+      sqlExecute("SELECT CONCAT(plan_version,'|',state) FROM cos_federation_plans WHERE organization_id='default' AND plan_id='"+secondPlanId+"'")==='2|proposed'&&
+      Number(sqlExecute("SELECT COUNT(*) FROM cos_workflow_runs WHERE organization_id='default' AND source_plan_id IN ('"+firstPlanId+"','"+secondPlanId+"')"))===0,
+      'P1 revision mutated an old plan or executed');
+    add('P1.immutable_manual_plan_revision',{goal_id:goalRevisionId,first_plan:firstPlanId,second_plan:secondPlanId,runs:0});
     await page.goto(abs('/sales/deals/'+dealNumber),{waitUntil:'domcontentloaded'});
     const createHref=await page.locator('a[href^="/workspace/unified/business/sales.order/new"]').getAttribute('href');
     assert(new URL(createHref,base).searchParams.get('deal_id')===String(dealNumber),'P1 missing linked CRM order intake');
@@ -1696,12 +1746,16 @@ try {
     await page.goto(abs(orderNew+'?deal_id='+dealNumber+'&q='+encodeURIComponent('CUWE-'+uid)),{waitUntil:'domcontentloaded'});
     const orderForm=page.locator('[data-cos-order-create-form]');
     const orderPost={...await formValues(orderForm,['csrf_token','idempotency_key','deal_id']),
-      variant:productId+':'+variantId,quantity:'2',unit_price:'12.00',currency:'EUR',confirm:'yes'};
+      variant:productId+':'+variantId,quantity:'2',unit_price:'12.00',currency:'EUR',confirm:'yes',
+      'extra[0][variant]':productId+':'+variantId,'extra[0][quantity]':'1','extra[0][unit_price]':'12.00'};
     assert(await orderForm.locator('select[name="variant"] option[value="'+orderPost.variant+'"]').count()===1,'P1 catalog SKU unavailable in human form');
     const orderBad=await admin.request.post(abs(orderNew),{form:{...orderPost,csrf_token:'bad'},maxRedirects:0});
     assert(orderBad.status()===403,'P1 order CSRF not denied');
     for(const field of ['quantity','unit_price'])await orderForm.locator('[name="'+field+'"]').fill(orderPost[field]);
     await orderForm.locator('[name="variant"]').selectOption(orderPost.variant);
+    await orderForm.locator('details summary').click();
+    await orderForm.locator('[name="extra[0][variant]"]').selectOption(orderPost['extra[0][variant]']);
+    for(const field of ['extra[0][quantity]','extra[0][unit_price]']) await orderForm.locator('[name="'+field+'"]').fill(orderPost[field]);
     await orderForm.locator('[name="currency"]').selectOption(orderPost.currency);
     await orderForm.locator('[name="confirm"]').check();
     const [orderCreatedResponse]=await Promise.all([page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname===orderNew),
@@ -1713,7 +1767,8 @@ try {
     assert(/^[a-f0-9]{32}$/.test(p1OrderId||''),'P1 no verified order receipt');
     const p1Order=await invoke(admin,'sales.order.read',{order_id:p1OrderId},csrf);
     assert(p1Order.data?.order?.deal_id===Number(dealNumber)&&p1Order.data.order.customer_id>0&&
-      p1Order.data.order.lines[0].variant_id===variantId&&p1Order.data.order.total==='24.00','P1 order terms or CRM relationship mismatch');
+      p1Order.data.order.lines.length===2&&p1Order.data.order.lines[0].variant_id===variantId&&
+      p1Order.data.order.lines[1].variant_id===variantId&&p1Order.data.order.lines[1].quantity===1&&p1Order.data.order.total==='36.00','P1 order terms or CRM relationship mismatch');
     const p1Replay=await admin.request.post(abs(orderNew),{form:orderPost,maxRedirects:0});
     assert(p1Replay.status()===200&&(await p1Replay.text()).includes('data-cos-order-created="'+p1OrderId+'"'),'P1 order replay did not recover same receipt');
     const selectedOrder='/workspace/unified/business/sales.order?q='+p1OrderId+'&selected=sales.order%3A'+p1OrderId;
@@ -1742,6 +1797,58 @@ try {
       'P1 cancellation failed to release native Product stock');
     add('P1.native_lead_deal_order_reserve_cancel',{lead_id:leadNumber,deal_id:dealNumber,order_id:p1OrderId,variant_id:variantId,
       stock_location:locationId,reserved:2,released:2,lead_replay:'verified',order_replay:'verified',allocation_replay:'verified'});
+    // Budget actions use independent human decisions and the canonical queue;
+    // no paid provider is called and committed spend must remain zero.
+    const budgetSelected='/workspace/unified/business/finance.budget?q='+budgetId+'&selected=finance.budget%3A'+budgetId;
+    const budgetApprovalPath='/workspace/unified/business/finance.budget/propose';
+    const readBudget=async()=> (await invoke(admin,'finance.budget.envelope.get',{id:budgetId},csrf)).data.envelope;
+    const budgetReviewer=await browser.newContext({storageState:r6ReviewerStorage});
+    try{
+      const reviewerPage=await budgetReviewer.newPage();
+      async function budgetApprove(op,fields={}){
+        await page.goto(abs(budgetSelected),{waitUntil:'domcontentloaded'});
+        const form=page.locator('[data-cos-budget-approval="'+op+'"]');
+        await form.waitFor({state:'visible'});
+        const payload={...await formValues(form,['csrf_token','idempotency_key','envelope_id','expected_revision','operation']),...fields,confirm:'yes'};
+        assert((await admin.request.post(abs(budgetApprovalPath),{form:{...payload,csrf_token:'invalid'}})).status()===403,'P1 budget CSRF bypass');
+        const before=await readBudget();
+        if(op==='reserve'){
+          const over=await admin.request.post(abs(budgetApprovalPath),{form:{...payload,amount_minor:String(before.available_minor+1)}});
+          assert(over.status()===422&&(await readBudget()).revision===before.revision,'P1 exceeded budget accepted');
+        }
+        const submitted=await admin.request.post(abs(budgetApprovalPath),{form:payload,maxRedirects:0});
+        const receiptText=await submitted.text();
+        const actionId=receiptText.match(/data-cos-budget-proposal="([a-f0-9]{32})"/)?.[1];
+        assert(submitted.status()===200&&actionId,'P1 budget approval request failed '+submitted.status()+' '+receiptText.slice(0,160));
+        const replay=await admin.request.post(abs(budgetApprovalPath),{form:payload,maxRedirects:0});
+        assert(replay.status()===200&&(await replay.text()).includes('data-cos-budget-proposal="'+actionId+'"'),'P1 budget proposal replay created different action');
+        const approvalId=sqlExecute("SELECT id FROM cos_approvals WHERE organization_id='default' AND action_id='"+actionId+"' AND status='PENDING'");
+        assert(/^[a-f0-9]{32}$/.test(approvalId)&&(await readBudget()).revision===before.revision,'P1 budget proposal mutated Finance or missing approval');
+        await page.goto(abs('/cos/control-center#approval-'+approvalId),{waitUntil:'domcontentloaded'});
+        const own=page.locator('form[action="/cos/approval/'+approvalId+'/approve"]');
+        await Promise.all([page.waitForURL(url=>url.pathname==='/cos/control-center'&&url.searchParams.has('status_message')),
+          own.locator('button[type="submit"]').click()]);
+        assert(sqlExecute("SELECT status FROM cos_approvals WHERE organization_id='default' AND id='"+approvalId+"'")==='PENDING',
+          'P1 requester self-approved budget');
+        await reviewerPage.goto(abs('/cos/control-center#approval-'+approvalId),{waitUntil:'domcontentloaded'});
+        await Promise.all([reviewerPage.waitForURL(url=>url.pathname==='/cos/control-center'&&url.searchParams.get('status_message')==='APPROVED'),
+          reviewerPage.locator('form[action="/cos/approval/'+approvalId+'/approve"] button[type="submit"]').click()]);
+        execFileSync('docker',['compose','exec','-T','php','php','bin/console','cos:queue:run','--worker-id=p1-budget-'+uid,'--limit=20'],
+          {encoding:'utf8',timeout:30000});
+        assert(sqlExecute("SELECT status FROM cos_actions WHERE organization_id='default' AND id='"+actionId+"'")==='COMPLETED',
+          'P1 independently approved budget action failed');
+        const after=await readBudget();
+        assert(after.revision===before.revision+1&&after.committed_minor===0,'P1 approved budget native readback mismatch');
+        return after;
+      }
+      const active=await budgetApprove('activate');
+      assert(active.state==='ACTIVE'&&active.reserved_minor===0,'P1 activation changed monetary reservation');
+      const reserved=await budgetApprove('reserve',{amount_minor:'1000',reason:'Local CI planning reserve'});
+      assert(reserved.state==='ACTIVE'&&reserved.reserved_minor===1000&&reserved.available_minor===9000,
+        'P1 native reservation/available budget mismatch');
+      add('P1.finance_budget_independent_activation_reserve_cap',{budget_id:budgetId,reserved_minor:1000,available_minor:9000,committed_minor:0});
+    }finally{await budgetReviewer.close();}
+
     // Finance surface submits a one-step proposal only. No native payment
     // record may appear before independently approved Action execution.
     await page.goto(abs('/workspace/unified/business/finance.payments?q='+p1OrderId+'&selected=finance.order_payment%3A'+p1OrderId),{waitUntil:'domcontentloaded'});

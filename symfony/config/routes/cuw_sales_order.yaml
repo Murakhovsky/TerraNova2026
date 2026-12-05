@@ -25,3 +25,8 @@ cos_cuw_finance_order_payment_propose:
   path: /workspace/unified/business/finance.payments/propose
   controller: App\Web\Experience\Unified\Business\FinanceOrderPaymentProposalController::propose
   methods: [POST]
+
+cos_cuw_finance_budget_propose:
+  path: /workspace/unified/business/finance.budget/propose
+  controller: App\Web\Experience\Unified\Business\FinanceBudgetApprovalController::propose
+  methods: [POST]

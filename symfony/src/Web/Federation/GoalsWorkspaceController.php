@@ -178,6 +178,7 @@ final readonly class GoalsWorkspaceController
                 'shell' => $shell,
                 'goals' => $goals,
                 'focusedRun' => $focusedRun,
+                'focusedPlan' => $focusedPlan,
                 'metrics' => $metrics,
                 'goalTitles' => $goalTitles,
                 'capabilityLabels' => $capabilityLabels,
@@ -376,7 +377,10 @@ final readonly class GoalsWorkspaceController
                         'due_in_minutes'=>(int)$minutes,
                     ];
                 }
-                $this->smallPlans->propose($actor,$goalId,$tasks);
+                $proposal=$this->smallPlans->propose($actor,$goalId,$tasks);
+                return new RedirectResponse('/workspace/goals?'.http_build_query([
+                    'goal'=>$goalId,'plan'=>$proposal['plan_id'],'notice'=>'plan_proposed',
+                ]),303);
             } else {
                 throw new DomainException('No executable scenario was selected.');
             }

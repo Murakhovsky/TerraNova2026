@@ -167,8 +167,19 @@
                 {% endif %}
                 {% set criterionId = goal.criteria[0].id|default('') %}
                 {% if actorId is not defined or goal.owner == actorId %}
-                <details class="cos-page__stack" data-goal-plan-builder>
-                    <summary class="cos-button cos-button--primary">Побудувати план</summary>
+                {% set revisionSteps = [] %}
+                {% for existingPlan in plansByGoal[goal.id]|default([]) %}
+                    {% if existingPlan.plan_id == focusedPlan|default('') and existingPlan.steps|length >= 1 and existingPlan.steps|length <= 3 %}
+                        {% set validTaskPlan = true %}
+                        {% for step in existingPlan.steps %}
+                            {% if step.capability != 'sales.create_task' or not step.due_in_minutes|default(0) %}{% set validTaskPlan = false %}{% endif %}
+                        {% endfor %}
+                        {% if validTaskPlan %}{% set revisionSteps = existingPlan.steps %}{% endif %}
+                    {% endif %}
+                {% endfor %}
+                <details class="cos-page__stack" data-goal-plan-builder {% if revisionSteps %}open{% endif %}>
+                    <summary class="cos-button cos-button--primary">{% if revisionSteps %}Створити нову версію плану{% else %}Побудувати план{% endif %}</summary>
+                    {% if revisionSteps %}<p role="status">Початкові значення взято з обраного плану. Змінена версія потребує власного погодження; попередня версія та її запуски залишаються незмінними.</p>{% endif %}
                     {% if criterionId == 'federation.verified_proposals' and goal.criteria[0].expected|default(0) == 50 and planningTargets.universes is not empty %}
                         <p class="cos-card__copy">Еталонний Golden 50. Спочатку побудуємо один Discovery-крок із реального Growth Universe, а не 50 фіктивних лідів.</p>
                         <form method="post" action="{{ path('cos_federation_goals_build_plan', {goalId:goal.id}) }}" class="cos-page__stack">
@@ -194,22 +205,23 @@
                             <input type="hidden" name="scenario" value="small-tasks">
                             <label class="cos-field"><span>Кількість операцій</span>
                                 <select class="cos-input" name="task_count">
-                                    <option value="1">1 дія</option>
-                                    <option value="2">2 дії</option>
-                                    <option value="3">3 дії</option>
+                                    <option value="1" {% if revisionSteps|length <= 1 %}selected{% endif %}>1 дія</option>
+                                    <option value="2" {% if revisionSteps|length == 2 %}selected{% endif %}>2 дії</option>
+                                    <option value="3" {% if revisionSteps|length == 3 %}selected{% endif %}>3 дії</option>
                                 </select></label>
                             {% for i in 1..3 %}
+                                {% set prior = revisionSteps[i - 1]|default(null) %}
                                 <fieldset class="cos-card">
                                     <legend>Дія {{ i }}{% if i > 1 %} (лише якщо обрано {{ i }} чи більше){% endif %}</legend>
                                     <label class="cos-field"><span>Угода Sales</span>
                                         <select class="cos-input" name="deal_{{ i }}" {% if i == 1 %}required{% endif %}>
                                             <option value="">Оберіть угоду</option>
-                                            {% for id, name in planningTargets.deals %}<option value="{{ id }}">{{ name }}</option>{% endfor %}
+                                            {% for id, name in planningTargets.deals %}<option {% if prior and prior.target == id %}selected{% endif %} value="{{ id }}">{{ name }}</option>{% endfor %}
                                         </select></label>
                                     <label class="cos-field"><span>Назва завдання</span>
-                                        <input class="cos-input" name="title_{{ i }}" maxlength="220" placeholder="Зателефонувати клієнту" {% if i == 1 %}required{% endif %}></label>
+                                        <input class="cos-input" name="title_{{ i }}" maxlength="220" value="{{ prior.title|default('') }}" placeholder="Зателефонувати клієнту" {% if i == 1 %}required{% endif %}></label>
                                     <label class="cos-field"><span>Термін, хвилин від створення</span>
-                                        <input class="cos-input" type="number" name="minutes_{{ i }}" min="1" max="43200" value="60"></label>
+                                        <input class="cos-input" type="number" name="minutes_{{ i }}" min="1" max="43200" value="{{ prior.due_in_minutes|default(60) }}"></label>
                                 </fieldset>
                             {% endfor %}
                             <button class="cos-button cos-button--primary" type="submit">Зберегти план на погодження</button>
@@ -225,6 +237,9 @@
                     <section class="cos-card" data-goal-plan="{{ plan.plan_id }}" data-goal-plan-version="{{ plan.plan_version }}">
                         <h4 class="cos-card__title">План №{{ plan.plan_version }} · {{ plan.steps|length }} операцій</h4>
                         <p class="cos-card__copy">Статус: <strong>{{ stateLabels[plan.state]|default('Потребує перевірки') }}</strong></p>
+                        {% if goal.owner == actorId and plan.steps|length >= 1 and plan.steps|length <= 3 and plan.steps[0].capability == 'sales.create_task' %}
+                            <a class="cos-button cos-button--ghost" data-goal-plan-edit href="{{ path('cos_federation_goals_index', {goal:goal.id,plan:plan.plan_id}) }}">Редагувати як нову версію</a>
+                        {% endif %}
                         <ol class="cos-card__copy">
                             {% for step in plan.steps %}
                                 <li>{{ capabilityLabels[step.capability]|default(step.capability|replace({'.':' ','_':' '})|capitalize) }}{% if step.title %}: {{ step.title }}{% endif %}

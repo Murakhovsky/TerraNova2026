@@ -201,6 +201,20 @@ final readonly class SalesWriteService implements SalesWriteServiceInterface
             }
             $changes['next_contact_at'] = $raw;
         }
+        $contactFields = ['full_name'=>160,'email'=>160,'phone'=>50,'message'=>4000];
+        foreach ($contactFields as $field=>$limit) {
+            if (!array_key_exists($field,$input)) continue;
+            if (!is_string($input[$field])) return ClientCaseCommandResult::failure('invalid_contact');
+            $value=trim($input[$field]);
+            if (mb_strlen($value)>$limit || ($field==='full_name' && $value==='') ||
+                ($field==='email' && $value!=='' && filter_var($value,FILTER_VALIDATE_EMAIL)===false)) {
+                return ClientCaseCommandResult::failure('invalid_contact');
+            }
+            $changes[$field]=$field==='full_name'?$value:($value===''?null:$value);
+        }
+        if (array_intersect_key($changes,$contactFields)!==[] && array_diff_key($changes,$contactFields)!==[]) {
+            return ClientCaseCommandResult::failure('contact_edit_must_be_separate');
+        }
         if ($changes === []) return ClientCaseCommandResult::failure('no_changes');
 
         if (array_key_exists('expected_status',$input)) {
@@ -208,7 +222,7 @@ final readonly class SalesWriteService implements SalesWriteServiceInterface
             $changes['expected_status']=$input['expected_status'];
         }
         $changes['activity_type'] = SalesActivityType::StatusChange->value;
-        $changes['activity_title'] = 'Lead updated from Symfony API';
+        $changes['activity_title'] = array_intersect_key($changes,$contactFields)!==[]?'Lead contact updated':'Lead updated from Symfony API';
         $changes['activity_body'] = mb_substr(trim((string) ($input['note'] ?? '')), 0, 4000);
 
         return $this->inbound->updateRequest($leadId, $changes, ['id' => $actorId], $correlationId);

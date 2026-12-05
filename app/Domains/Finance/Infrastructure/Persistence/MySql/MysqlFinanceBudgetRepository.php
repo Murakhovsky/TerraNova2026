@@ -86,6 +86,10 @@ final readonly class MysqlFinanceBudgetRepository implements FinanceBudgetReposi
     {
         $hash=self::digest(['id'=>$id,'revision'=>$expectedRevision]);
         return $this->transaction(function()use($org,$id,$actor,$action,$trace,$expectedRevision,$key,$hash):array {
+            if(str_starts_with($key,'cuw-budget:')) {
+                (new MysqlFinanceOrderApprovalAuthority($this->connection))->assertBudgetApproved($org,$id,'finance.budget.envelope.activate',
+                    ['expected_revision'=>$expectedRevision],$actor,$action,$trace,$key);
+            }
             $row=$this->lockedEnvelope($org,$id);
             $receipt=$this->receipt($org,'activate',$key,$hash);
             if($receipt!==null)return $this->requireEnvelope($org,$receipt);
@@ -103,6 +107,10 @@ final readonly class MysqlFinanceBudgetRepository implements FinanceBudgetReposi
     {
         $hash=self::digest(['envelope_id'=>$id,...$input]);
         return $this->transaction(function()use($org,$id,$actor,$action,$trace,$input,$key,$hash):array {
+            if(str_starts_with($key,'cuw-budget:')) {
+                (new MysqlFinanceOrderApprovalAuthority($this->connection))->assertBudgetApproved($org,$id,'finance.budget.reservation.reserve',
+                    $input,$actor,$action,$trace,$key);
+            }
             $row=$this->lockedEnvelope($org,$id);
             $receipt=$this->receipt($org,'reserve',$key,$hash);
             if($receipt!==null)return $this->requireReservation($org,$receipt);

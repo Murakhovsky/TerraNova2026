@@ -118,6 +118,18 @@ final readonly class ClientCaseCommandService
         }
 
         return $this->transactions->transactional(function () use ($caseId, $input, $user, $existing, $name, $case, $correlationId, $targetStageId): ClientCaseCommandResult {
+            $email = ClientCaseInput::email((string) ($input['email'] ?? $existing['email'] ?? ''));
+            $phone = ClientCaseInput::nullable((string) ($input['phone'] ?? $existing['phone'] ?? ''), 50);
+            if (isset($input['email']) && trim((string)$input['email'])!=='' && $email===null) {
+                return ClientCaseCommandResult::failure('invalid_email');
+            }
+            if ($name==='') return ClientCaseCommandResult::failure('invalid_contact');
+            foreach ([[$email,null],[null,$phone]] as [$emailKey,$phoneKey]) {
+                $match=$this->commands->findPerson($this->organizationId,$emailKey,$phoneKey);
+                if ($match && (int)$match['id']!==(int)$existing['person_id']) {
+                    return ClientCaseCommandResult::failure('customer_contact_conflict');
+                }
+            }
             if (!$this->commands->updatePerson($this->organizationId, (int) $existing['person_id'], [
                 'full_name' => $name,
                 'phone' => ClientCaseInput::nullable((string) ($input['phone'] ?? $existing['phone'] ?? ''), 50),

@@ -198,8 +198,12 @@ final readonly class MysqlClientCaseCommandRepository implements ClientCaseComma
 
     public function updateInboundRequest(string $organizationId, int $requestId, array $changes): bool
     {
+        $contactAssignments='';
+        foreach (['full_name','email','phone','message'] as $field) {
+            if (array_key_exists($field,$changes)) $contactAssignments.=','.$field.'=:'.$field;
+        }
         $statement = $this->connection->prepare('UPDATE tn_leads SET status=:status,assigned_user_id=:assigned_user_id,
-            manager_note=:manager_note,last_contacted_at=:last_contacted_at,next_contact_at=:next_contact_at,updated_at=NOW()
+            manager_note=:manager_note,last_contacted_at=:last_contacted_at,next_contact_at=:next_contact_at'.$contactAssignments.',updated_at=NOW()
             WHERE id=:id AND organization_id=:organization_id');
         $statement->execute(['id' => $requestId, 'organization_id' => $organizationId] + $changes);
         return $this->exists('tn_leads', $organizationId, $requestId);

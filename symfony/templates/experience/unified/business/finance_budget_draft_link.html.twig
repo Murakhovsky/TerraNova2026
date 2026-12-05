@@ -5,3 +5,30 @@
   <p role="status" class="cos-card__copy">{{ 'Canonical human command binding unavailable.'|trans({}, 'cuw_business')|trans }}</p>
 {% endif %}
 <p class="cos-card__copy">{{ 'Only an internal draft is created; no budget is activated, reserved or spent.'|trans({}, 'cuw_business')|trans }}</p>
+
+{% set budgetState = '' %}{% set budgetRevision = '' %}{% set budgetAvailable = '' %}
+{% for fact in selectedFacts %}
+  {% if fact.label == 'State' %}{% set budgetState = fact.value %}{% endif %}
+  {% if fact.label == 'Revision' %}{% set budgetRevision = fact.value %}{% endif %}
+  {% if fact.label == 'Available (minor units)' %}{% set budgetAvailable = fact.value %}{% endif %}
+{% endfor %}
+{% if workspace.entity and budgetRevision and csrfToken and idempotencyKey %}
+  {% set budgetOp = budgetState == 'DRAFT' and activateAvailable ? 'activate' : (budgetState == 'ACTIVE' and reserveAvailable ? 'reserve' : '') %}
+  {% if budgetOp %}
+    <h2 class="cos-card__title">{{ ('sales.p1.budget.' ~ budgetOp)|trans({}, 'cuw_business') }}</h2>
+    <p>{{ 'sales.p1.budget.pending'|trans({}, 'cuw_business') }}</p>
+    <form method="post" action="{{ path('cos_cuw_finance_budget_propose') }}" data-cos-budget-approval="{{ budgetOp }}" data-turbo="false" class="cos-pattern-stack">
+      <input type="hidden" name="csrf_token" value="{{ csrfToken }}">
+      <input type="hidden" name="idempotency_key" value="{{ idempotencyKey }}">
+      <input type="hidden" name="envelope_id" value="{{ workspace.entity.id }}">
+      <input type="hidden" name="expected_revision" value="{{ budgetRevision }}">
+      <input type="hidden" name="operation" value="{{ budgetOp }}">
+      {% if budgetOp == 'reserve' %}
+        <label class="cos-field"><span>{{ 'sales.p1.budget.minor'|trans({}, 'cuw_business') }}</span><input type="number" name="amount_minor" required min="1" max="{{ budgetAvailable }}" class="cos-input"></label>
+        <label class="cos-field"><span>{{ 'sales.p1.budget.reason'|trans({}, 'cuw_business') }}</span><input name="reason" maxlength="250" required class="cos-input"></label>
+      {% endif %}
+      <label><input name="confirm" type="checkbox" value="yes" required> {{ 'sales.p1.budget.attest'|trans({}, 'cuw_business') }}</label>
+      <button class="cos-button cos-button--primary" type="submit">{{ 'sales.p1.finance.propose'|trans({}, 'cuw_business') }}</button>
+    </form>
+  {% endif %}
+{% endif %}

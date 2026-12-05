@@ -104,7 +104,9 @@ final readonly class FinanceWebProvider implements NavigationProviderInterface, 
         if ($workspaceId!=='finance.budget') return [];
         return [new WorkspaceExtension($workspaceId,WorkspaceSlot::Sidebar,
             'experience/unified/business/finance_budget_draft_link.html.twig',10,
-            ['createAvailable'=>$this->draftAvailable($context)])];
+            ['createAvailable'=>$this->draftAvailable($context),
+                'activateAvailable'=>$this->read->offersWorkflowAction($context,'finance.budget.envelope.activate'),
+                'reserveAvailable'=>$this->read->offersWorkflowAction($context,'finance.budget.reservation.reserve')])];
     }
 
     private function draftAvailable(WebExtensionContext $context):bool
