@@ -1,0 +1,70 @@
+name: COS 431 functional acceptance AWS
+
+# Executes actual isolated staging-only fixture reads and writes against the pinned deployed revision.
+on:
+  push:
+    branches: [integration/cuw-wave2-unified-20261127]
+    paths: ['.github/workflows/cos-431-functional-acceptance.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: cos-431-functional-acceptance
+  cancel-in-progress: false
+
+jobs:
+  preflight:
+    if: github.ref == 'refs/heads/integration/cuw-wave2-unified-20261127'
+    environment: AWS TN2026
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Retest S0 S1 S2 and pending modes on final image
+        env:
+          DEV_HOST: ${{ secrets.DEV_HOST }}
+          DEV_USER: ${{ secrets.DEV_USER }}
+          DEV_PORT: ${{ secrets.DEV_PORT }}
+          DEV_SSH_KEY: ${{ secrets.DEV_SSH_KEY }}
+          DEV_PATH: ${{ vars.DEV_PATH }}
+          DEV_SSH_KNOWN_HOSTS: ${{ secrets.DEV_SSH_KNOWN_HOSTS }}
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          for key in DEV_HOST DEV_USER DEV_PORT DEV_SSH_KEY DEV_PATH; do
+            test -n "${!key:-}" || { echo "BLOCKED: missing protected AWS setting $key"; exit 2; }
+          done
+          [[ "$DEV_PATH" =~ ^/[A-Za-z0-9_./-]+$ && "$DEV_PATH" != *..* ]]
+          [[ "$DEV_USER" =~ ^[A-Za-z0-9_.-]+$ ]]
+          [[ "$DEV_HOST" =~ ^[A-Za-z0-9.-]+$ ]]
+          [[ "$DEV_PORT" =~ ^[0-9]{1,5}$ ]]
+          install -d -m 700 "$HOME/.ssh"
+          umask 077
+          printf '%s\n' "$DEV_SSH_KEY" > "$HOME/.ssh/cos_staging_preflight"
+          trap 'rm -f "$HOME/.ssh/cos_staging_preflight" "$HOME/.ssh/cos_staging_known_hosts"' EXIT
+          if [[ -n "$DEV_SSH_KNOWN_HOSTS" ]]; then
+            printf '%s\n' "$DEV_SSH_KNOWN_HOSTS" > "$HOME/.ssh/cos_staging_known_hosts"
+            echo 'host_key: protected pin'
+          else
+            # Existing AWS read-only inventory convention; not independent S0 host attestation.
+            ssh-keyscan -T 10 -p "$DEV_PORT" -H "$DEV_HOST" > "$HOME/.ssh/cos_staging_known_hosts" 2>/dev/null
+            echo 'host_key: scanned; independent S0 witness still required'
+          fi
+          test -s "$HOME/.ssh/cos_staging_known_hosts"
+          SSH=(ssh -T -o BatchMode=yes -o ConnectTimeout=15 -o StrictHostKeyChecking=yes
+            -o IdentitiesOnly=yes -o ForwardAgent=no -o ClearAllForwardings=yes
+            -o UserKnownHostsFile="$HOME/.ssh/cos_staging_known_hosts"
+            -i "$HOME/.ssh/cos_staging_preflight" -p "$DEV_PORT" "$DEV_USER@$DEV_HOST")
+          mkdir -p tmp/431-functional
+          "${SSH[@]}" python3 - < deploy/staging/acceptance-431-functional.py | tee tmp/431-functional/evidence.jsonl
+      - name: Upload actual functional evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cos-431-functional-aws
+          path: tmp/431-functional/
+          retention-days: 14
+          if-no-files-found: ignore

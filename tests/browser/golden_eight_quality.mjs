@@ -4,6 +4,7 @@ import { access, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { constants as fsConstants } from 'node:fs';
 import { resolve } from 'node:path';
 import pngjs from 'pngjs';
+import { selectWorkspaceTheme, workspaceVisualMetrics } from './tabler_workspace_visual.mjs';
 
 const { PNG } = pngjs;
 
@@ -77,6 +78,7 @@ const browser = await chromium.launch({ headless: true, executablePath });
 const failures = [];
 let evidenceProvenance = null;
 let evidenceFiles = [];
+const tablerEvidence = [];
 
 try {
   const authContext = await browser.newContext({
@@ -159,6 +161,7 @@ try {
     const context = await browser.newContext({
       viewport: profile.viewport,
       isMobile: profile.isMobile,
+      hasTouch: profile.isMobile,
       reducedMotion: 'reduce',
       colorScheme: 'light',
       storageState,
@@ -263,6 +266,44 @@ try {
         accessibility: `${profile.name}-${target.name}.axe.json`,
       });
 
+      if (['sales-leads','sales-deal'].includes(target.name)) {
+        // Keep the original Golden Eight full-page screenshot and keyboard/Axe
+        // checks. In mobile emulation that capture may temporarily resize the
+        // visual viewport. Do the theme interaction in a freshly loaded tab
+        // with identical session cookies, actual touch and mobile dimensions.
+        let visualPage = page;
+        try {
+          const lightMetrics = await workspaceVisualMetrics(page,'light');
+          tablerEvidence.push({...lightMetrics,screenshot:profile.name+'-'+target.name+'.png'});
+          if(profile.isMobile) {
+            visualPage = await context.newPage();
+            const visualResponse = await visualPage.goto(absolute(target.path), {waitUntil:'networkidle',timeout:30000});
+            if(!visualResponse || visualResponse.status()>=400) throw new Error('Mobile visual tab route failed');
+            await workspaceVisualMetrics(visualPage,'light');
+          }
+          await selectWorkspaceTheme(visualPage,'dark');
+          const darkMetrics = await workspaceVisualMetrics(visualPage,'dark');
+          const name = profile.name+'-'+target.name+'-dark';
+          const darkAxe = await new AxeBuilder({ page: visualPage }).withTags(wcagTags).analyze();
+          await writeFile(resolve(outputDir,name+'.axe.json'), JSON.stringify(darkAxe,null,2));
+          if(darkAxe.violations.length) failures.push(name+' accessibility: '+darkAxe.violations.map(v=>v.id+' '+v.nodes.flatMap(n=>n.target).slice(0,6).join(', ')).join('; '));
+          const darkScreenshot=await visualPage.screenshot({path:resolve(outputDir,name+'.png')});
+          assertVisual(darkScreenshot,name);
+          tablerEvidence.push({...darkMetrics,screenshot:name+'.png',accessibility:name+'.axe.json'});
+        } catch(error) {
+          const state = await visualPage.evaluate(()=>({
+            theme:document.documentElement.dataset.cosTheme,
+            viewport:innerWidth, mobile:matchMedia('(max-width: 650px)').matches, touchPoints:navigator.maxTouchPoints,
+            menuExpanded:document.querySelector('.cos-shell__menu')?.getAttribute('aria-expanded'),
+            sidebarOpen:document.querySelector('.cos-shell__sidebar')?.classList.contains('is-mobile-open'),
+            selectValue:document.querySelector('#cos-shell-theme')?.value
+          })).catch(()=>null);
+          await visualPage.screenshot({path:resolve(outputDir,profile.name+'-'+target.name+'-tabler-failure.png')}).catch(()=>{});
+          failures.push(profile.name+'/'+target.name+' Tabler visual checks: '+error.message+' state='+JSON.stringify(state));
+        } finally {
+          if(visualPage!==page) await visualPage.close();
+        }
+      }
       await page.close();
     }
 
@@ -300,6 +341,8 @@ try {
       suite: 'COS Experience V1 Golden Eight browser QA',
       evidence_provenance: evidenceProvenance,
       evidence_files: evidenceFiles,
+      tabler_visual_evidence: tablerEvidence,
+      manual_visual_acceptance: 'NOT_TESTED',
       profiles: profiles.map((profile) => profile.name),
       pages: targets.map((target) => ({
         name: target.name,

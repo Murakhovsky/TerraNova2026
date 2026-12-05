@@ -27,10 +27,10 @@ final readonly class MysqlSalesTeamAdministration implements SalesTeamAdministra
     public function users(string $organizationId): array
     {
         $statement = $this->connection->prepare(
-            'SELECT u.id,u.email,u.full_name,u.role,u.status,m.role AS organization_role,m.status AS membership_status
+            'SELECT u.id,u.email,u.full_name,m.role,u.status,m.role AS organization_role,m.status AS membership_status
              FROM tn_users u
-             INNER JOIN cos_organization_memberships m ON m.organization_id=u.organization_id AND m.user_id=u.id
-             WHERE u.organization_id=:organization_id ORDER BY u.full_name,u.id'
+             INNER JOIN cos_organization_memberships m ON m.user_id=u.id
+             WHERE m.organization_id=:organization_id ORDER BY u.full_name,u.id'
         );
         $statement->execute(['organization_id' => $organizationId]);
         $users = $statement->fetchAll(PDO::FETCH_ASSOC) ?: [];
@@ -179,7 +179,7 @@ final readonly class MysqlSalesTeamAdministration implements SalesTeamAdministra
         }
         sort($wanted);
         $this->transactional(function () use ($organizationId, $userId, $wanted, $actorId): void {
-            $lock=$this->connection->prepare('SELECT id FROM tn_users WHERE organization_id=? AND id=? FOR UPDATE');
+            $lock=$this->connection->prepare('SELECT user_id FROM cos_organization_memberships WHERE organization_id=? AND user_id=? FOR UPDATE');
             $lock->execute([$organizationId,$userId]);
             if ($lock->fetchColumn()===false) throw new DomainException('Sales user not found.');
             $this->assertOrganizationUser($organizationId,$userId);
@@ -216,8 +216,8 @@ final readonly class MysqlSalesTeamAdministration implements SalesTeamAdministra
     {
         $statement = $this->connection->prepare(
             'SELECT m.user_id,m.role,m.status,m.assignment_enabled,m.approval_enabled,m.assignment_weight,
-                    u.full_name,u.email,u.role AS user_role,u.status AS user_status
-             FROM sales_team_members m INNER JOIN tn_users u ON u.id=m.user_id AND u.organization_id=m.organization_id
+                    u.full_name,u.email,om.role AS user_role,u.status AS user_status
+             FROM sales_team_members m INNER JOIN tn_users u ON u.id=m.user_id INNER JOIN cos_organization_memberships om ON om.user_id=u.id AND om.organization_id=m.organization_id
              WHERE m.organization_id=:organization_id AND m.team_id=:team_id ORDER BY m.role="LEAD" DESC,u.full_name,u.id'
         );
         $statement->execute(['organization_id'=>$organizationId,'team_id'=>$teamId]);
@@ -259,8 +259,8 @@ final readonly class MysqlSalesTeamAdministration implements SalesTeamAdministra
     private function assertOrganizationUser(string $organizationId, int $userId): void
     {
         $statement = $this->connection->prepare(
-            'SELECT 1 FROM tn_users u INNER JOIN cos_organization_memberships m ON m.organization_id=u.organization_id AND m.user_id=u.id
-             WHERE u.organization_id=:organization_id AND u.id=:user_id AND u.status="active" AND m.status="ACTIVE" LIMIT 1'
+            'SELECT 1 FROM tn_users u INNER JOIN cos_organization_memberships m ON m.user_id=u.id
+             WHERE m.organization_id=:organization_id AND u.id=:user_id AND u.status="active" AND m.status="ACTIVE" LIMIT 1'
         );
         $statement->execute(['organization_id'=>$organizationId,'user_id'=>$userId]);
         if ($statement->fetchColumn() === false) throw new DomainException('User is not an active member of this organization.');

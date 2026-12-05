@@ -30,6 +30,8 @@ final readonly class SalesLeadsController
         private WorkspaceShellFactory $shells,
         private PagePresentationFactory $pages,
         private SalesLeadsPresenter $presenter,
+        private \App\Application\Capability\CanonicalCapabilityGateway $gateway,
+        private \App\Security\SessionCsrfValidator $sessionCsrf,
     ) {
     }
 
@@ -77,7 +79,9 @@ final readonly class SalesLeadsController
                     $leads->state(),
                 ),
                 'leads' => $leads,
-                'csrfToken' => $this->csrf($request),
+                'csrfToken' => $this->sessionCsrf->token($request),
+                'createAvailable' => $this->canCreate($tenant),
+                'leadKey' => 'cuw-'.bin2hex(random_bytes(16)),
             ]);
         } catch (Throwable $error) {
             error_log('sales.leads.read_failed ' . $error->getMessage());
@@ -98,6 +102,54 @@ final readonly class SalesLeadsController
                 'leads' => $leads,
                 'csrfToken' => $this->csrf($request),
             ], Response::HTTP_SERVICE_UNAVAILABLE);
+        }
+    }
+
+    private function canCreate(TenantContext $tenant): bool
+    {
+        try {
+            return $tenant->allows(\Kernel\Tenant\Model\TenantPermissions::ACCESS)
+                && $tenant->allows(\Kernel\Tenant\Model\TenantPermissions::MANAGE)
+                && ($this->gateway->describe($tenant, 'sales.lead.create')['status'] ?? null) === 'direct_human';
+        } catch (Throwable) {
+            return false;
+        }
+    }
+
+    public function create(Request $request): Response
+    {
+        $tenant = $this->manager();
+        if ($tenant instanceof Response) return $tenant;
+        if (!$this->sessionCsrf->isValid($request) || !$this->canCreate($tenant)) return new Response('Forbidden', 403);
+        $key = (string) $request->request->get('idempotency_key', '');
+        $name = trim((string) $request->request->get('full_name', ''));
+        $phone = trim((string) $request->request->get('phone', ''));
+        $email = trim((string) $request->request->get('email', ''));
+        $message = trim((string) $request->request->get('message', ''));
+        if (!preg_match('/^cuw-[a-f0-9]{32}$/D', $key) || $name === '' || mb_strlen($name) > 160
+            || ($phone === '' && $email === '') || mb_strlen($phone) > 50
+            || ($email !== '' && (mb_strlen($email) > 160 || !filter_var($email, FILTER_VALIDATE_EMAIL)))
+            || mb_strlen($message) > 2000) {
+            return new Response('Invalid lead details.', 422);
+        }
+        $input = ['full_name' => $name];
+        if ($phone !== '') $input['phone'] = $phone;
+        if ($email !== '') $input['email'] = $email;
+        if ($message !== '') $input['message'] = $message;
+        $trace = \Kernel\Observability\CorrelationId::generate()->value();
+        try {
+            // Canonical adapter verifies the native lead receipt and tenant identity.
+            $result = $this->gateway->invoke($tenant, 'sales.lead.create', $input, 'human_ui', $key, $trace);
+            $id = $result['lead_id'] ?? null;
+            if (!is_int($id) || $id < 1) throw new \DomainException('Lead receipt unavailable.');
+            return new RedirectResponse('/sales/leads/'.$id, 303);
+        } catch (Throwable $error) {
+            error_log('cos.sales.lead.create_unverified '.$error::class.' trace='.$trace);
+            // No automatic retry or false success after an attempted dispatch.
+            return new Response($this->twig->render('experience/unified/business/command_unverified.html.twig', [
+                'shell' => $this->shells->create($tenant, new WebExtensionContext($tenant->organizationId()->value(), $tenant->role()->value(), 'workspace', 'sales', 'leads'), 'Lead List', [new ShellBreadcrumb('Leads', '/sales/leads')]),
+                'trace' => $trace, 'back' => '/sales/leads',
+            ]), 503, ['Cache-Control'=>'no-store, private','X-Robots-Tag'=>'noindex, nofollow']);
         }
     }
 

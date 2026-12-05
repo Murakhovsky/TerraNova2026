@@ -1,0 +1,19 @@
+{% extends 'experience/public_shell.html.twig' %}
+{% block title %}{{ 'nav.public_sitemap'|trans }} · Terra Nova{% endblock %}
+{% block public_content %}
+    <div class="cos-nav-intro"><twig:CosPageHeader eyebrow="COS" title="{{ 'nav.public_sitemap'|trans }}" subtitle="{{ 'nav.public_description'|trans }}" /></div>
+    <div class="cos-navigation-grid">
+        {% for group, links in cos_public_navigation() %}
+            <section class="cos-navigation-card">
+                <h2>{{ group|trans }}</h2>
+                <ul>{% for url, label in links %}<li><a href="{{ url }}">{{ label|trans }}</a></li>{% endfor %}</ul>
+            </section>
+        {% endfor %}
+    </div>
+    <section class="cos-navigation-card">
+        <h2>COS · {{ 'nav.domains'|trans }}</h2>
+        <div class="cos-navigation-domain-grid">
+            {% for url, label in domainLinks %}<a href="{{ url }}">{{ label }}</a>{% endfor %}
+        </div>
+    </section>
+{% endblock %}

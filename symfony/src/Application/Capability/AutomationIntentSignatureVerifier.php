@@ -20,6 +20,11 @@ final readonly class AutomationIntentSignatureVerifier
         return $this->organizationId;
     }
 
+    public function aiEnabledFor(string $organizationId):bool
+    {
+        return $organizationId!=='' && $this->organizationId===$organizationId && strlen($this->aiSecret)>=32;
+    }
+
     public function verify(string $origin,string $timestamp,string $nonce,string $signature,string $body,?int $now=null):void
     {
         $secret=match($origin) {

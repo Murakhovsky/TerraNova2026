@@ -1,0 +1,21 @@
+{# Project the existing active-module, actor-authorized shell provider.
+   Context links only resolve after the controller has read a specific entity. #}
+{% set productGroup = shell.primaryNavigation|filter(item => item.key == 'product-management')|first %}
+{% if productGroup %}
+    <nav class="cos-toolbar" aria-label="Product Management">
+        {% set current = app.request.pathInfo %}
+        {% for item in productGroup.children %}
+            <a class="btn btn-outline-secondary{% if current == item.path %} active{% endif %}" href="{{ item.path }}"{% if current == item.path %} aria-current="page"{% endif %}>{{ item.label|trans }}</a>
+        {% endfor %}
+        {% if product is defined and product.product_id is defined %}
+            {% set detail = path('cos_product_management_product', {id: product.product_id}) %}
+            {% set attributesPath = path('cos_product_management_product_attributes', {id: product.product_id}) %}
+            <a class="btn btn-outline-secondary{% if current == detail %} active{% endif %}" href="{{ detail }}"{% if current == detail %} aria-current="page"{% endif %}>Картка товару</a>
+            <a class="btn btn-outline-secondary{% if current == attributesPath %} active{% endif %}" href="{{ attributesPath }}"{% if current == attributesPath %} aria-current="page"{% endif %}>Характеристики товару</a>
+        {% endif %}
+        {% if batch is defined and batch.batch_id is defined %}
+            {% set batchPath = path('cos_product_management_import_batch', {id: batch.batch_id}) %}
+            <a class="btn btn-outline-secondary{% if current == batchPath %} active{% endif %}" href="{{ batchPath }}"{% if current == batchPath %} aria-current="page"{% endif %}>Пакет CSV</a>
+        {% endif %}
+    </nav>
+{% endif %}

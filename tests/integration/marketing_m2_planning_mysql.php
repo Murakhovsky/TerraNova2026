@@ -32,6 +32,15 @@ $campaign=$campaigns->createDraft($orgA,'101',(new MarketingDraftPolicy())->vali
     'brief'=>'No Meta writes or paid delivery',
 ]),'campaign-m2-01');
 $campaignId=$campaign['id'];
+$campaign2=$campaigns->createDraft($orgA,'101',(new MarketingDraftPolicy())->validate([
+    'name'=>'Marketing M2 creative second','business_objective'=>'Human planning only',
+    'product_refs'=>['prod-future-1'],'brief'=>'No external write',
+]),'campaign-m2-02');
+$firstPage=$campaigns->search($orgA,'Marketing M2 creative',1,0);
+$nextPage=$campaigns->search($orgA,'Marketing M2 creative',1,1);
+$assert(count($firstPage)===1&&count($nextPage)===1&&$firstPage[0]['id']!==$nextPage[0]['id']
+    &&$campaigns->search($orgA,'Marketing M2 creative',1,2)===[],'Campaign native pagination failed.');
+$assert($campaigns->search($orgB,'Marketing M2 creative',20,0)===[]&&$campaigns->search($orgA,'%',20,0)===[],'Campaign tenant or literal search fence failed.');
 $creativeData=$policy->creative([
     'headline'=>'Eco materials local offer',
     'primary_text'=>'This draft is not an advertisement until verified.',
@@ -157,6 +166,8 @@ $vault=new class implements \Platform\Integration\Contract\CredentialVaultInterf
 $transport=new class implements \Domains\Marketing\Infrastructure\Hermes\HermesAnalystTransport {
     public bool $tools=false;
     public bool $incomplete=false;
+    public bool $timeout=false;
+    public mixed $usage=null;
     public int $posts=0;
     public array $payload=[];
     public string $key='';
@@ -167,8 +178,9 @@ $transport=new class implements \Domains\Marketing\Infrastructure\Hermes\HermesA
     public function post(string $url,string $token,string $key,array $payload):array {
         if(!str_ends_with($url,'/p/marketing-fixture/v1/chat/completions')||$token!=='fixture-token')throw new RuntimeException('Wrong endpoint/auth.');
         $this->posts++;$this->payload=$payload;$this->key=$key;
+        if($this->timeout)throw new RuntimeException('Fixture remote timeout.');
         $facts=json_decode($payload['messages'][1]['content'],true,32,JSON_THROW_ON_ERROR);
-        return ['id'=>'chatcmpl-fixture','choices'=>[['finish_reason'=>$this->incomplete?'length':'stop','message'=>[
+        return ['id'=>'chatcmpl-fixture','usage'=>$this->usage,'choices'=>[['finish_reason'=>$this->incomplete?'length':'stop','message'=>[
             'role'=>'assistant','content'=>json_encode(['context_hash'=>$facts['context_hash'],'recommendation'=>'Improve draft headline',
                 'rationale'=>'Creative wording needs review','evidence_aliases'=>['creative']],JSON_THROW_ON_ERROR)]]]];
     }
@@ -196,6 +208,48 @@ $closed=new \Domains\Marketing\Infrastructure\Hermes\HermesMarketingAnalystAdapt
     new \Domains\Marketing\Infrastructure\Hermes\HermesAnalystConnection('https://hermes.example.com/p/marketing-fixture',$credential),
     $vault,$transport,new \Domains\Marketing\Domain\MarketingAnalystRecommendationPolicy());
 $denied(static fn()=> $closed->recommend($actor,$envelope,'fixture-correlation-06'),'Unaccepted Hermes profile admitted.');
+// UX-06 exact integer readback limits; this is an isolated transport fixture,
+// not a claim that the live gateway enforces a generation-time cap.
+$limits=new \Domains\Marketing\Domain\MarketingAnalystTokenBudget(800,400,1000,'fixture-token-cap');
+$strictRuntime=new \Domains\Marketing\Infrastructure\Hermes\HermesMarketingAnalystAdapter($contexts,$connection,$vault,$transport,
+    new \Domains\Marketing\Domain\MarketingAnalystRecommendationPolicy(),$limits);
+$transport->incomplete=false;
+$transport->usage=['prompt_tokens'=>800,'completion_tokens'=>200,'total_tokens'=>1000,'private_extra'=>'discard'];
+$bounded=$strictRuntime->recommend($actor,$envelope,'strict-fixture-exact01');
+$assert($bounded['token_usage']['total_tokens']===1000&&$bounded['token_usage']['prompt_tokens']===800
+    &&$bounded['token_usage']['hard_cap_verified']===false&&!isset($bounded['token_usage']['private_extra']),'Exact ceiling receipt rejected or leaked metadata.');
+$transport->usage=['prompt_tokens'=>600,'completion_tokens'=>400,'total_tokens'=>1000];
+$bounded=$strictRuntime->recommend($actor,$envelope,'strict-fixture-exact02');
+$assert($bounded['token_usage']['completion_tokens']===400,'Exact completion ceiling rejected.');
+foreach([
+    null,
+    ['prompt_tokens'=>801,'completion_tokens'=>199,'total_tokens'=>1000],
+    ['prompt_tokens'=>599,'completion_tokens'=>401,'total_tokens'=>1000],
+    ['prompt_tokens'=>700,'completion_tokens'=>301,'total_tokens'=>1001],
+    ['prompt_tokens'=>600,'completion_tokens'=>399,'total_tokens'=>1000],
+    ['prompt_tokens'=>600,'completion_tokens'=>400],
+    ['prompt_tokens'=>'600','completion_tokens'=>400,'total_tokens'=>1000],
+    ['prompt_tokens'=>600.0,'completion_tokens'=>400,'total_tokens'=>1000],
+    ['prompt_tokens'=>0,'completion_tokens'=>400,'total_tokens'=>400],
+    ['prompt_tokens'=>600,'completion_tokens'=>-1,'total_tokens'=>599],
+    ['prompt_tokens'=>PHP_INT_MAX,'completion_tokens'=>PHP_INT_MAX,'total_tokens'=>1000],
+] as $index=>$invalidUsage){
+    $transport->usage=$invalidUsage;
+    $priorPosts=$transport->posts;
+    $denied(static fn()=> $strictRuntime->recommend($actor,$envelope,'strict-fixture-invalid-'.$index),'Invalid exact token receipt accepted.');
+    $assert($transport->posts===$priorPosts+1,'Invalid usage was retried.');
+}
+$transport->timeout=true;$priorPosts=$transport->posts;
+try{
+    $strictRuntime->recommend($actor,$envelope,'strict-fixture-timeout01');
+    throw new LogicException('Timeout became advice.');
+}catch(RuntimeException $error){
+    $assert($error->getMessage()==='Fixture remote timeout.','Unexpected fixture timeout failure.');
+}
+$assert($transport->posts===$priorPosts+1,'Remote timeout was retried.');
+$transport->timeout=false;$transport->usage=null;
+echo "UX06 exact token receipt ceilings, malformed counts, timeout and no retry PASS.\n";
+
 $catalog=new \Kernel\Module\ModuleCatalog([\Kernel\Module\ModuleDefinition::fromArray(require $root.'/app/Domains/Marketing/module.php')]);
 $state=new class($orgA) implements \Kernel\Module\Contract\ModuleStateRepositoryInterface {
     public function __construct(private string $org){}
@@ -205,20 +259,22 @@ $state=new class($orgA) implements \Kernel\Module\Contract\ModuleStateRepository
 $modules=new \Kernel\Module\ActiveModuleResolver($catalog,$state);
 $runStore=new \Domains\Marketing\Infrastructure\Persistence\MySql\MysqlMarketingAnalystRunStore($db);
 $admission=new \Domains\Marketing\Domain\MarketingAnalystAdmissionPolicy($orgA,'hermes-fixture',2,'fixture-provider-cap',true);
-$execution=new \Domains\Marketing\Application\Service\MarketingAnalystExecutionService($contexts,$runtime,$runStore,$admission,
-    new \Domains\Marketing\Domain\MarketingAnalystRecommendationPolicy(),$modules);
+$execution=new \Domains\Marketing\Application\Service\MarketingAnalystExecutionService($contexts,$strictRuntime,$runStore,$admission,
+    new \Domains\Marketing\Domain\MarketingAnalystRecommendationPolicy(),$modules,$limits);
 $transport->incomplete=false;$beforePosts=$transport->posts;
+$transport->usage=['prompt_tokens'=>800,'completion_tokens'=>200,'total_tokens'=>1000];
 $run=$execution->request($actor,$campaignId,1,$creativeId,3,$set['id'],2,'hermes-run-01');
 $assert($run['state']==='SUCCEEDED'&&$run['advice']['status']==='UNREVIEWED_ADVICE'&&!$run['finance_cost_confirmed']
+    &&$run['advice']['token_usage']['total_tokens']===1000
     &&!$run['paid_activation_approved']&&$transport->posts===$beforePosts+1,'Durable Hermes receipt failed.');
 $again=$execution->request($actor,$campaignId,1,$creativeId,3,$set['id'],2,'hermes-run-01');
 $assert($again['id']===$run['id']&&$transport->posts===$beforePosts+1,'Replay issued another remote turn.');
 $denied(static fn()=> $execution->request($actor,$campaignId,1,$creativeId,3,null,null,'hermes-run-01'),'Different pins reused an execution key.');
 $denied(static fn()=> $execution->request($contextActor($orgB),$campaignId,1,$creativeId,3,null,null,'hermes-run-01'),'Foreign run receipt leaked.');
-$transport->incomplete=true;
+$transport->usage=['prompt_tokens'=>700,'completion_tokens'=>301,'total_tokens'=>1001];
 $uncertain=$execution->request($actor,$campaignId,1,$creativeId,3,$set['id'],2,'hermes-run-02');
 $assert($uncertain['state']==='UNCERTAIN'&&$uncertain['advice']===null&&$uncertain['failure_code']==='REMOTE_OUTCOME_UNCERTAIN'
-    &&$transport->posts===$beforePosts+2,'Uncertain remote turn did not consume a durable slot.');
+    &&$transport->posts===$beforePosts+2,'Over-budget remote turn did not consume a durable uncertain slot.');
 $again=$execution->request($actor,$campaignId,1,$creativeId,3,$set['id'],2,'hermes-run-02');
 $assert($again['state']==='UNCERTAIN'&&$transport->posts===$beforePosts+2,'Uncertain outcome was retried.');
 $denied(static fn()=> $execution->request($actor,$campaignId,1,$creativeId,3,$set['id'],2,'hermes-run-03'),'Daily quota bypassed.');
@@ -256,7 +312,7 @@ $age->execute([$orgA,$pending['run']['id']]);
 $recovered=$reviews->recover($reviewer,$campaignId,$pending['run']['id'],'Worker and profile stopped','operator-check-02',true,'recover-ai-02');
 $assert($recovered['state']==='UNCERTAIN'&&$recovered['failure_code']==='OPERATOR_RECOVERED_UNCERTAIN','STARTED recovery failed.');
 $denied(static fn()=> $runStore->finish($orgA,$pending['run']['id'],$advice),'Late runtime completion overwrote recovery.');
-$transport->incomplete=false;
+$transport->incomplete=false;$transport->usage=null;
 $extended=new \Domains\Marketing\Application\Service\MarketingAnalystExecutionService($contexts,$runtime,$runStore,
     new \Domains\Marketing\Domain\MarketingAnalystAdmissionPolicy($orgA,'hermes-fixture',4,'fixture-provider-cap',true),
     new \Domains\Marketing\Domain\MarketingAnalystRecommendationPolicy(),$modules);
@@ -351,3 +407,85 @@ $denied(static fn()=> $journal->finish($orgA,$fundPlan['id'],'CREATE_CAMPAIGN',s
 $assert($journal->get($orgB,$fundPlan['id'],'CREATE_CAMPAIGN')===null,'Cross-tenant journal leaked.');
 echo "Marketing M2 real MySQL two-person review, tenant fence, immutable Creative revisions, stale gate PASS\n";
 
+
+/* Growth -> Marketing -> Finance native source chain; observed test fixture only. */
+$growthTx=new \Infrastructure\Platform\Persistence\MySql\Transaction\TransactionManager($db);
+$growthOwner=new \Domains\Growth\Application\Service\GrowthWorkflowService(
+    new \Domains\Growth\Infrastructure\Persistence\MySql\MysqlGrowthRepository($db),
+    new \Domains\Growth\Infrastructure\Persistence\MySql\MysqlGrowthMutationReceipt($db),
+    new \Kernel\Event\EventBus(new \Infrastructure\Platform\Persistence\MySql\Event\MysqlEventStore($db),$growthTx),
+    $growthTx,new \Infrastructure\Platform\Persistence\MySql\Audit\MysqlAuditRepository($db));
+$growthCatalog=new \Kernel\Module\ModuleCatalog([\Kernel\Module\ModuleDefinition::fromArray(require $root.'/app/Domains/Growth/module.php')]);
+$growthState=new class implements \Kernel\Module\Contract\ModuleStateRepositoryInterface {
+    public bool $enabled=true;
+    public function enabledOverride(string $organizationId,string $moduleId):?bool {return $this->enabled;}
+    public function setEnabled(string $organizationId,string $moduleId,bool $enabled):void {throw new RuntimeException('Read-only fixture.');}
+};
+$growthRead=new \App\Infrastructure\Marketing\GrowthOpportunityReadAdapter($growthOwner,
+    new \Kernel\Module\ActiveModuleResolver($growthCatalog,$growthState));
+$campaignService=new \Domains\Marketing\Application\Service\MarketingCampaignService($campaigns,new MarketingDraftPolicy(),$growthRead);
+$correlation='r6-growth-fixture-'.bin2hex(random_bytes(8));
+$subject=['subject_type'=>'product','subject_id'=>'fixture-product'];
+$signal=$growthOwner->detectSignal($orgA,101,$correlation,'growth-mkt-signal',[
+    ...$subject,'signal_type'=>'pilot_manual_observation','source_reference'=>'ci-fixture:local',
+    'facts'=>['observed'=>'local fixture'],'confidence'=>0.8,'occurred_at'=>(new DateTimeImmutable('-1 minute'))->format(DATE_ATOM),
+]);
+$signalId=$signal['signal_id'];
+$candidate=$growthOwner->detectCandidate($orgA,101,$correlation,'growth-mkt-candidate',[
+    ...$subject,'opportunity_type'=>'customer_acquisition','growth_mode'=>'acquire',
+    'target_domain'=>'marketing','signal_ids'=>[$signalId],
+]);
+$candidateId=$candidate['candidate_id'];
+$input=['name'=>'Growth-native campaign','business_objective'=>'Review qualified evidence',
+    'product_refs'=>['fixture-product'],'growth_candidate_id'=>$candidateId];
+$denied(fn()=> $campaignService->createDraft($actor,$input,'growth-mkt-draft'),'Unqualified opportunity admitted.');
+$growthOwner->researchCandidate($orgA,101,$correlation,$candidateId,'growth-mkt-research',[
+    'why_it_matters'=>'Test source visibility','problem_hypothesis'=>'Local fixture','why_now'=>'Pilot check',
+    'evidence_ids'=>[$signalId],'confidence'=>0.8,
+]);
+$dimension=['score'=>70,'reason'=>'Local fixture','evidence_ids'=>[$signalId],'model_version'=>'ci-fixture-v1'];
+$growthOwner->scoreCandidate($orgA,101,$correlation,$candidateId,'growth-mkt-score',[
+    'fit'=>$dimension,'need'=>$dimension,'timing'=>$dimension,'access'=>$dimension,'value'=>$dimension,'confidence'=>0.8,
+]);
+$growthOwner->qualifyCandidate($orgA,101,$correlation,$candidateId,'Qualified fixture','growth-mkt-qualify');
+$preview=$campaignService->previewGrowth($actor,$candidateId);
+$assert($preview['signal_ids']===[$signalId]&&$preview['candidate_id']===$candidateId
+    &&$preview['candidate_status']==='qualified'&&preg_match('/^[a-f0-9]{64}$/D',$preview['evidence_sha256'])===1
+    &&!array_key_exists('facts',$preview),'Missing native Growth evidence or raw source disclosure.');
+$denied(fn()=> $campaignService->previewGrowth($contextActor($orgB),$candidateId),'Foreign opportunity leaked.');
+$denied(fn()=> $campaignService->previewGrowth($contextActor(strtoupper($orgA)),$candidateId),'Case-folded tenant leaked.');
+$growthState->enabled=false;
+$denied(fn()=> $campaignService->createDraft($actor,$input,'growth-mkt-draft'),'Inactive Growth admitted.');
+$growthState->enabled=true;
+$linkedCampaign=$campaignService->createDraft($actor,$input,'growth-mkt-draft');
+$linkedId=$linkedCampaign['id'];
+$assert($linkedCampaign['growth_source']==$preview&&$linkedCampaign['status']==='DRAFT'
+    &&$campaignService->get($actor,$linkedId)['growth_source']==$preview,
+    'Canonical Campaign initial revision lost source evidence.');
+$assert($campaignService->get($contextActor($orgB),$linkedId)===null,'Foreign Campaign source leaked.');
+$assert($campaignService->createDraft($actor,$input,'growth-mkt-draft')['id']===$linkedId,'Replay duplicated Campaign.');
+$denied(fn()=> $campaignService->createDraft($actor,[...$input,'name'=>'Different request'],'growth-mkt-draft'),
+    'Changed input reused draft identity.');
+// A native lifecycle change yields new evidence; replay still preserves the initial revision.
+$growthOwner->prepareHandoff($orgA,101,$correlation,$candidateId,'growth-mkt-prepare',[
+    'expected_value'=>'Fixture value','recommended_play'=>'Review only','recommended_action'=>'Human decision',
+]);
+$newPreview=$campaignService->previewGrowth($actor,$candidateId);
+$assert($newPreview['candidate_status']==='ready_for_handoff'&&$newPreview['evidence_sha256']!==$preview['evidence_sha256'],
+    'Changed Growth source was represented as current old evidence.');
+$assert($campaignService->createDraft($actor,$input,'growth-mkt-draft')['growth_source']==$preview,
+    'Replay replaced immutable initial source evidence.');
+$linkedBudget=(new \Domains\Finance\Infrastructure\Persistence\MySql\MysqlFinanceBudgetRepository($db))->createDraft(
+    $orgA,'101',['name'=>'Growth campaign draft budget','source_domain'=>'marketing','source_ref'=>$linkedId,
+        'currency'=>'EUR','period_start'=>'2026-11-01','period_end'=>'2026-12-31','limit_minor'=>10000],
+    'growth-mkt-budget');
+$assert($linkedBudget['source_ref']===$linkedId&&$linkedBudget['state']==='DRAFT'&&$linkedBudget['reserved_minor']===0
+    &&$linkedBudget['committed_minor']===0,'Native Finance draft lost source or mutated funds.');
+$growthOwner->disqualifyCandidate($orgA,101,$correlation,$candidateId,'Fixture withdrawn','growth-mkt-withdraw');
+$growthState->enabled=false;
+$assert($campaignService->createDraft($actor,$input,'growth-mkt-draft')['growth_source']==$preview,
+    'Disabled Growth blocked exact historical receipt recovery or mutated it.');
+$growthState->enabled=true;
+$denied(fn()=> $campaignService->createDraft($actor,$input,'growth-mkt-new'),'Stale opportunity admitted to new draft.');
+$assert($campaignService->get($actor,$linkedId)['growth_source']==$preview,'Historical source was erased.');
+echo "R6 Growth native qualified signal to immutable Marketing Campaign and linked Finance draft; tenant, replay and stale source PASS (local fixture).\n";

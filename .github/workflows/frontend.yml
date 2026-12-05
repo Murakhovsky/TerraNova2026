@@ -20,6 +20,11 @@ on:
 permissions:
   contents: read
 
+# Cancel superseded PR checks only; push and manual runs remain independent.
+concurrency:
+  group: cos-frontend-pr-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   build:
     runs-on: ubuntu-24.04
@@ -31,5 +36,9 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
+      - name: UX-05 snapshot realtime and connection truth
+        run: node tests/unit/cuw_ux05_realtime.mjs
+      - name: Tabler visual source and asset boundary
+        run: node tests/unit/cuw_tabler_visual_contract.mjs
       - name: Browser test syntax
         run: find tests/browser -maxdepth 1 -type f -name '*.mjs' -print0 | xargs -0 -n1 node --check

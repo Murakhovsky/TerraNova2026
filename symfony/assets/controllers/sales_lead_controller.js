@@ -29,6 +29,22 @@ export default class extends Controller {
         await this.run('owner', { owner_id: ownerId });
     }
 
+    async edit(event) {
+        event.preventDefault();
+        const form = event.currentTarget;
+        if (!form.reportValidity() || form.dataset.pending === '1') return;
+        const data = Object.fromEntries(new FormData(form));
+        form.dataset.pending = '1';
+        try {
+            await this.run('contact', data);
+            window.location.reload();
+        } catch (error) {
+            this.setStatus(form.querySelector('[data-sales-lead-contact-status]'), error.message, 'error');
+        } finally {
+            delete form.dataset.pending;
+        }
+    }
+
     async convert() {
         const result = await this.run('deal');
         const dealId = result.case_id || result.deal_id;
@@ -51,6 +67,7 @@ export default class extends Controller {
 
         const request = {
             status: { endpoint: `/api/v1/sales/leads/${id}`, method: 'PATCH' },
+            contact: { endpoint: `/api/v1/sales/leads/${id}`, method: 'PATCH' },
             owner: { endpoint: `/api/v1/sales/leads/${id}`, method: 'PATCH' },
             deal: { endpoint: `/api/v1/sales/leads/${id}/opportunity`, method: 'POST' },
             followups: { endpoint: `/api/v1/sales/leads/${id}/followups`, method: 'POST' },

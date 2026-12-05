@@ -1,0 +1,104 @@
+name: COS 431 isolated staging acceptance
+# Explicit operator-authorized entrypoint. Retrigger #431 at measured 496 MiB container budget; preserve 256 MiB host reserve.
+on:
+  push:
+    branches: [integration/cuw-wave2-unified-20261127]
+    paths: ['.github/workflows/cos-431-staging-acceptance.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: cos-431-staging-acceptance
+  cancel-in-progress: false
+jobs:
+  acceptance:
+    if: github.ref == 'refs/heads/integration/cuw-wave2-unified-20261127'
+    environment: AWS TN2026
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Wait for exact candidate smoke-tested image artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -Eeuo pipefail
+          mkdir -p staging-image-bundle
+          for _ in $(seq 1 120); do
+            runtime="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$GITHUB_SHA&event=pull_request&per_page=30" --jq '.workflow_runs[]|select(.name=="Runtime")|.id' | head -1)"
+            if [[ -n "$runtime" ]]; then
+              artifact="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$runtime/artifacts?name=isolated-staging-image-bundle" --jq '.artifacts[]|select(.expired==false)|.id' | head -1)"
+              if [[ -n "$artifact" ]]; then
+                gh run download "$runtime" --name isolated-staging-image-bundle --dir staging-image-bundle
+                break
+              fi
+              result="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$runtime" --jq '.conclusion // ""')"
+              if [[ -n "$result" && "$result" != success ]]; then echo "BLOCKED: exact Runtime $runtime result=$result"; exit 2; fi
+            fi
+            sleep 10
+          done
+          test -s staging-image-bundle/images.tar.gz
+          (cd staging-image-bundle && sha256sum --check SHA256SUMS)
+          source_sha="$(sed -n 's/^source_sha=//p' staging-image-bundle/revision.txt)"
+          checkout_sha="$(sed -n 's/^checkout_sha=//p' staging-image-bundle/revision.txt)"
+          tree_sha="$(sed -n 's/^tree_sha=//p' staging-image-bundle/revision.txt)"
+          [[ "$source_sha" == "$GITHUB_SHA" && "$tree_sha" == "$(git rev-parse HEAD^{tree})" && "$checkout_sha" =~ ^[a-f0-9]{40}$ ]]
+          echo "Exact smoke artifact verified: source=$source_sha checkout=$checkout_sha tree=$tree_sha"
+          echo "STAGING_CHECKOUT_SHA=$checkout_sha" >> "$GITHUB_ENV"
+          echo "STAGING_TREE_SHA=$tree_sha" >> "$GITHUB_ENV"
+      - name: Start limited staging on existing AWS host only
+        env:
+          DEV_HOST: ${{ secrets.DEV_HOST }}
+          DEV_USER: ${{ secrets.DEV_USER }}
+          DEV_PORT: ${{ secrets.DEV_PORT }}
+          DEV_SSH_KEY: ${{ secrets.DEV_SSH_KEY }}
+          DEV_SSH_KNOWN_HOSTS: ${{ secrets.DEV_SSH_KNOWN_HOSTS }}
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          for key in DEV_HOST DEV_USER DEV_PORT DEV_SSH_KEY; do test -n "${!key:-}"; done
+          [[ "$DEV_USER" =~ ^[A-Za-z0-9_.-]+$ && "$DEV_HOST" =~ ^[A-Za-z0-9.-]+$ && "$DEV_PORT" =~ ^[0-9]{1,5}$ ]]
+          install -d -m 700 "$HOME/.ssh"
+          umask 077
+          printf '%s\n' "$DEV_SSH_KEY" > "$HOME/.ssh/cos_431_key"
+          trap 'rm -f "$HOME/.ssh/cos_431_key" "$HOME/.ssh/cos_431_hosts"' EXIT
+          if [[ -n "$DEV_SSH_KNOWN_HOSTS" ]]; then
+            printf '%s\n' "$DEV_SSH_KNOWN_HOSTS" > "$HOME/.ssh/cos_431_hosts"
+          else
+            ssh-keyscan -T 10 -p "$DEV_PORT" -H "$DEV_HOST" > "$HOME/.ssh/cos_431_hosts" 2>/dev/null
+            echo 'Existing AWS host-key scan convention; independent S0 host attestation remains pending'
+          fi
+          test -s "$HOME/.ssh/cos_431_hosts"
+          SSH=(ssh -T -o BatchMode=yes -o ConnectTimeout=15 -o StrictHostKeyChecking=yes
+            -o IdentitiesOnly=yes -o ForwardAgent=no -o ClearAllForwardings=yes
+            -o UserKnownHostsFile="$HOME/.ssh/cos_431_hosts"
+            -i "$HOME/.ssh/cos_431_key" -p "$DEV_PORT" "$DEV_USER@$DEV_HOST")
+          # Read-only capacity check before transferring any bytes.
+          "${SSH[@]}" bash -s <<'REMOTE'
+          set -Eeuo pipefail
+          for attempt in $(seq 1 12); do
+            ram="$(free -m | awk '/^Mem:/ {print $7}')"
+            if (( ram >= 752 )); then break; fi
+            echo "Waiting for safe available RAM: $ram MiB (requires 752)"
+            sleep 5
+          done
+          disk="$(df -Pm "$HOME" | awk 'NR==2 {print $4}')"
+          echo "Pre-transfer: RAM=$ram MiB / disk=$disk MiB"
+          (( ram >= 752 && disk >= 12288 )) || { echo 'BLOCKED: insufficient safe host capacity'; exit 2; }
+          [[ -z "$(ss -H -ltn 'sport = :18081')" ]]
+          REMOTE
+          remote_dir="$("${SSH[@]}" 'umask 077; mktemp -d "$HOME/cos-staging-431.XXXXXX"')"
+          [[ "$remote_dir" =~ ^/[A-Za-z0-9_./-]+$ && "$remote_dir" != *..* && "$remote_dir" == */cos-staging-431.* ]]
+          tar -cf - deploy/staging bin/ops/cos_docker_fleet_audit.py docker/symfony staging-image-bundle |
+            "${SSH[@]}" "tar -xf - -C '$remote_dir'"
+          mkdir -p tmp/431-staging
+          "${SSH[@]}" "cd '$remote_dir' && COS_FED_STAGING_OPERATOR_APPROVAL=APPROVE_ISOLATED_FEDERATION_STAGING bash deploy/staging/acceptance-431-prebuilt.sh '$GITHUB_SHA' '$STAGING_CHECKOUT_SHA' '$STAGING_TREE_SHA'" | tee tmp/431-staging/s0-launch.txt
+      - name: Upload actual S0 launch output
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cos-431-staging-s0
+          path: tmp/431-staging/s0-launch.txt
+          if-no-files-found: ignore
+          retention-days: 14

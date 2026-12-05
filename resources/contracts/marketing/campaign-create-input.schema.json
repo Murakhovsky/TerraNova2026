@@ -27,6 +27,10 @@
         "type": "string",
         "pattern": "^[A-Za-z0-9_.:-]{1,100}$"
       }
+    },
+    "growth_candidate_id": {
+      "type": "string",
+      "pattern": "^GCND-[A-F0-9]{20}$"
     }
   },
   "additionalProperties": false

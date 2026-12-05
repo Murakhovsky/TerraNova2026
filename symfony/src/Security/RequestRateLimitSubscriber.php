@@ -132,6 +132,7 @@ final readonly class RequestRateLimitSubscriber implements EventSubscriberInterf
 
         return str_starts_with($path, '/api/v1')
             || str_starts_with($path, '/api/spatial')
+            || str_starts_with($path, '/account')
             || str_starts_with($path, '/cabinet')
             || str_starts_with($path, '/workspace')
             || str_starts_with($path, '/sales')

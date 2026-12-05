@@ -39,3 +39,5 @@ foreach($contracts as $definition){
     }
 }
 echo "Finance O4 canonical Action input schemas PASS.\n";
+
+require __DIR__.'/cuw_commercial_goal.php';

@@ -1,0 +1,29 @@
+{% set channel = null %}
+{% for fact in selectedFacts %}{% if fact.label == 'sales.p1.order.channel' %}{% set channel = fact.value %}{% endif %}{% endfor %}
+{% if workspace.entity and channel == 'native' and csrfToken and idempotencyKey %}
+  <p class="cos-card__copy">{{ 'sales.p1.finance.help'|trans({}, 'cuw_business') }}</p>
+  {% if not registerAvailable and not reconcileAvailable %}<p role="status">{{ 'sales.p1.finance.gate_blocked'|trans({}, 'cuw_business') }}</p>{% endif %}
+  {% if registerAvailable %}
+    <h2 class="cos-card__title">{{ 'sales.p1.finance.register'|trans({}, 'cuw_business') }}</h2>
+    <form method="post" action="{{ path('cos_cuw_finance_order_payment_propose') }}" class="cos-pattern-stack" data-turbo="false" data-cos-payment-proposal="register">
+      <input type="hidden" name="csrf_token" value="{{ csrfToken }}"><input type="hidden" name="order_id" value="{{ workspace.entity.id }}"><input type="hidden" name="idempotency_key" value="{{ idempotencyKey }}"><input type="hidden" name="operation" value="register">
+      <label class="cos-field"><span>{{ 'Kind'|trans({}, 'cuw_business') }}</span><select name="kind" class="cos-select"><option value="capture">{{ 'sales.p1.finance.capture'|trans({}, 'cuw_business') }}</option><option value="refund">{{ 'sales.p1.finance.refund'|trans({}, 'cuw_business') }}</option></select></label>
+      <label class="cos-field"><span>{{ 'Amount'|trans({}, 'cuw_business') }}</span><input name="amount" inputmode="decimal" required class="cos-input" pattern="(0|[1-9][0-9]{0,11})\.[0-9]{2}" placeholder="100.00"></label>
+      <label class="cos-field"><span>{{ 'sales.p1.finance.account'|trans({}, 'cuw_business') }}</span><input name="source_account" required maxlength="120" class="cos-input"></label>
+      <label class="cos-field"><span>{{ 'sales.p1.finance.source'|trans({}, 'cuw_business') }}</span><input name="source_reference" required maxlength="191" class="cos-input"></label>
+      <label class="cos-field"><span>{{ 'sales.p1.finance.parent'|trans({}, 'cuw_business') }}</span><input name="parent_id" maxlength="32" class="cos-input"></label>
+      <label><input type="checkbox" name="confirm" value="yes" required> {{ 'sales.p1.finance.attest'|trans({}, 'cuw_business') }}</label>
+      <button class="cos-button cos-button--primary" type="submit">{{ 'sales.p1.finance.propose'|trans({}, 'cuw_business') }}</button>
+    </form>
+  {% endif %}
+  {% if reconcileAvailable %}
+    <h2 class="cos-card__title">{{ 'sales.p1.finance.reconcile'|trans({}, 'cuw_business') }}</h2>
+    <form method="post" action="{{ path('cos_cuw_finance_order_payment_propose') }}" class="cos-pattern-stack" data-turbo="false" data-cos-payment-proposal="reconcile">
+      <input type="hidden" name="csrf_token" value="{{ csrfToken }}"><input type="hidden" name="order_id" value="{{ workspace.entity.id }}"><input type="hidden" name="idempotency_key" value="{{ idempotencyKey }}"><input type="hidden" name="operation" value="reconcile">
+      <label class="cos-field"><span>{{ 'sales.p1.finance.operation'|trans({}, 'cuw_business') }}</span><input name="operation_id" required pattern="[a-f0-9]{32}" class="cos-input"></label>
+      <label class="cos-field"><span>{{ 'sales.p1.finance.statement'|trans({}, 'cuw_business') }}</span><input name="statement_reference" required maxlength="191" class="cos-input"></label>
+      <label><input type="checkbox" name="confirm" value="yes" required> {{ 'sales.p1.finance.attest'|trans({}, 'cuw_business') }}</label>
+      <button class="cos-button cos-button--primary" type="submit">{{ 'sales.p1.finance.propose'|trans({}, 'cuw_business') }}</button>
+    </form>
+  {% endif %}
+{% endif %}

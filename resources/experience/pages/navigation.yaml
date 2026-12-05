@@ -1,0 +1,55 @@
+pages:
+  - id: workspace.navigation
+    route: { name: cos_workspace_navigation, path: "/workspace/navigation", methods: [GET, HEAD] }
+    surface: workspace
+    domain: Core
+    capability: workspace.navigation.read
+    owner: COS Experience Platform
+    priority: P1
+    status: CONTRACTED
+    personas: [manager, administrator]
+    product:
+      primary_goal: "Знайти доступний робочий простір або інструмент."
+      page_purpose: "Карта навігації, спільна з меню та командною палітрою."
+    archetype: collection
+    patterns: { required: [PageHeader], optional: [EntityList] }
+    states: [normal]
+    responsive: { desktop: canonical, tablet: canonical, mobile: entity_list }
+    qa: { functional: false, visual: false, responsive: false, accessibility: false, human_acceptance: false }
+    quality: { functionality: 0, ux: 0, visual: 0, responsive: 0, accessibility: 0, content: 0 }
+  - id: public.navigation
+    route: { name: cos_public_navigation, path: "/sitemap", methods: [GET, HEAD] }
+    surface: public
+    domain: Core
+    capability: public.navigation.read
+    owner: COS Experience Platform
+    priority: P1
+    status: CONTRACTED
+    personas: [visitor]
+    product:
+      primary_goal: "Знайти публічний розділ Terra Nova або COS."
+      page_purpose: "HTML-карта публічних сторінок без внутрішніх маршрутів."
+    archetype: public_detail_marketing
+    patterns: { required: [PageHeader], optional: [] }
+    states: [normal]
+    responsive: { desktop: canonical, tablet: canonical, mobile: single_column }
+    qa: { functional: false, visual: false, responsive: false, accessibility: false, human_acceptance: false }
+    quality: { functionality: 0, ux: 0, visual: 0, responsive: 0, accessibility: 0, content: 0 }
+  - id: workspace.my_work
+    route: { name: cos_workspace_my_work, path: "/workspace/my-work", methods: [GET, HEAD] }
+    surface: workspace
+    domain: Core
+    capability: workspace.my_work.read
+    owner: COS Experience Platform
+    priority: P1
+    status: CONTRACTED
+    personas: [manager, administrator]
+    product:
+      primary_goal: "Знайти поточну активність і рішення, які потребують уваги."
+      page_purpose: "Tenant-scoped робочий огляд на канонічних notification, activity та approval projections."
+    archetype: collection
+    patterns: { required: [PageHeader, EntityList], optional: [EmptyState, ErrorState] }
+    states: [normal, empty, error]
+    responsive: { desktop: canonical, tablet: canonical, mobile: entity_list }
+    qa: { functional: false, visual: false, responsive: false, accessibility: false, human_acceptance: false }
+    quality: { functionality: 0, ux: 0, visual: 0, responsive: 0, accessibility: 0, content: 0 }

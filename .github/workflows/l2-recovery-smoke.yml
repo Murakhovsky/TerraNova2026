@@ -13,6 +13,11 @@ on:
       - 'tests/live/l2_public_reconnect.php'
       - 'docker-compose.yml'
       - '.github/workflows/l2-recovery-smoke.yml'
+# Cancel superseded PR checks only; push and manual runs remain independent.
+concurrency:
+  group: cos-l2-recovery-pr-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   l2-smoke:
     runs-on: ubuntu-latest

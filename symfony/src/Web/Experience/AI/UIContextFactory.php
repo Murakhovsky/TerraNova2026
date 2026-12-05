@@ -52,7 +52,7 @@ final readonly class UIContextFactory
         if ($workspace === null) {
             throw new InvalidArgumentException('Unknown UIContext workspace: ' . $workspaceId);
         }
-        if ($workspace->entityType !== null && $entity !== null && $workspace->entityType !== $entity->type) {
+        if ($workspace->entityType !== null && $entity !== null && !AgentWorkspaceScope::permitsEntity($workspace, $entity)) {
             throw new InvalidArgumentException('UIContext entity type does not match Workspace definition.');
         }
 

@@ -1,0 +1,10 @@
+{% extends 'experience/workspace_shell.html.twig' %}
+{% block workspace_content %}
+<section class="cos-card cos-primitive-stack" data-cos-budget-proposal="{{ actionId }}">
+    <twig:CosPageHeader title="{{ 'sales.p1.budget.proposal_created'|trans({}, 'cuw_business') }}" />
+    <p role="status">{{ 'sales.p1.budget.pending'|trans({}, 'cuw_business') }}</p>
+    <p>{{ actionId }} · {{ status }}</p>
+    <a class="cos-button cos-button--primary" href="/workspace/my-work">{{ 'sales.p1.budget.my_work'|trans({}, 'cuw_business') }}</a>
+    <a class="cos-button cos-button--ghost" href="{{ back }}">{{ 'sales.p1.back'|trans({}, 'cuw_business') }}</a>
+</section>
+{% endblock %}

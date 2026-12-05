@@ -619,6 +619,10 @@ final readonly class ProductManagementPageController
             'brand'=>trim((string)$request->request->get('brand','')),
             'description'=>trim((string)$request->request->get('description','')),
         ];
+        if ($request->request->has('status')) {
+            if ($request->request->get('status')!=='active') return new Response('Invalid local activation.',422);
+            $input['status']='active';
+        }
         return $this->mutateProduct($actor,$request,$id,'product.update',$input);
     }
 
@@ -938,7 +942,8 @@ final readonly class ProductManagementPageController
             'product.update' => (int)($after['revision']??0)>=(int)$input['expected_revision']+1
                 &&($after['name']??null)===$input['name']
                 &&($after['brand']??null)===$input['brand']
-                &&($after['description']??null)===$input['description'],
+                &&($after['description']??null)===$input['description']
+                &&(!isset($input['status'])||(($receipt['status']??null)==='active'&&($after['status']??null)==='active')),
             'variant.create' => $this->containsId($after['variants']??[],'variant_id',(string)($receipt['variant_id']??'')),
             'translation.upsert' => $this->containsPair($after['translations']??[],'locale','name',
                 (string)$input['locale'],(string)$input['name']),
@@ -1062,7 +1067,7 @@ final readonly class ProductManagementPageController
         };
         $context=new WebExtensionContext(
             $actor->organizationId()->value(),$actor->role()->value(),
-            'workspace','product-management','pm-'.$section
+            'workspace','product-management',match($section){'price-lists'=>'pm-prices','product','product-attributes'=>'pm-catalog',default=>'pm-'.$section}
         );
         $shell=$this->shells->create($actor,$context,$label,[
             new ShellBreadcrumb('Workspace','/admin'),

@@ -12,7 +12,7 @@
     >
         <twig:CosEntityHeader
             eyebrow="Lead Workspace"
-            title="{{ lead.name ?? 'Lead #' ~ lead.id }}"
+            title="{{ lead.full_name ?? lead.name ?? 'Lead #' ~ lead.id }}"
             subtitle="{{ lead.message ?? 'Sales lead' }}"
             identity="Lead #{{ lead.id }}"
             statusLabel="{{ lead.status ?? 'new' }}"
@@ -62,6 +62,18 @@
                     <div><dt>{{ 'Email'|trans }}</dt><dd>{{ lead.email ?? '—' }}</dd></div>
                     <div><dt>{{ 'Source'|trans }}</dt><dd>{{ lead.source ?? 'Direct' }}</dd></div>
                 </dl>
+                {% if not (lead.deal_id ?? false) %}
+                    <form data-sales-lead-contact-edit data-action="submit->sales-lead#edit" class="cos-primitive-stack">
+                        <label class="cos-field"><span>{{ 'sales.p1.contact.name'|trans({}, 'cuw_business') }}</span><input class="cos-input" name="full_name" required maxlength="160" value="{{ lead.full_name ?? lead.name ?? '' }}"></label>
+                        <label class="cos-field"><span>{{ 'Email'|trans }}</span><input class="cos-input" type="email" name="email" maxlength="160" value="{{ lead.email ?? '' }}"></label>
+                        <label class="cos-field"><span>{{ 'sales.p1.contact.phone'|trans({}, 'cuw_business') }}</span><input class="cos-input" type="tel" name="phone" maxlength="50" value="{{ lead.phone ?? '' }}"></label>
+                        <label class="cos-field"><span>{{ 'sales.p1.contact.message'|trans({}, 'cuw_business') }}</span><textarea class="cos-input" name="message" maxlength="4000">{{ lead.message ?? '' }}</textarea></label>
+                        <button class="cos-button cos-button--primary" type="submit">{{ 'sales.p1.contact.save'|trans({}, 'cuw_business') }}</button>
+                        <p data-sales-lead-contact-status role="status"></p>
+                    </form>
+                {% else %}
+                    <p class="cos-card__copy">{{ 'sales.p1.contact.linked'|trans({}, 'cuw_business') }}</p>
+                {% endif %}
             </section>
 
             <section class="cos-card">
@@ -71,7 +83,7 @@
                     title="{{ lead.attention_reason ?? 'Create follow-up' }}"
                     copy="{{ lead.manager_note ?? 'Зафіксуйте наступний контакт для цього ліда.' }}"
                     due="{{ lead.next_action_at ?? 'Не заплановано' }}"
-                    tone="{{ lead.attention_reason ? 'warning' : 'neutral' }}"
+                    tone="{{ (lead.attention_reason ?? false) ? 'warning' : 'neutral' }}"
                 />
             </section>
         </div>

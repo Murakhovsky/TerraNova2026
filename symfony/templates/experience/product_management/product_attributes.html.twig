@@ -2,7 +2,7 @@
     <h2>{{ product.name }} · характеристики</h2>
     <a href="/product-management/products/{{ product.product_id }}">Повернутися до картки товару</a>
     <p>Набір об'єднує атрибути безпосередньо призначених категорій. Ревізія {{ attributes.revision }}.</p>
-    <div class="table-responsive"><table class="table"><thead><tr><th>Характеристика</th><th>Тип</th><th>Значення</th><th>Якість</th></tr></thead><tbody>
+    <div class="table-responsive" role="region" aria-label="Характеристики товару" tabindex="0"><table class="table"><thead><tr><th>Характеристика</th><th>Тип</th><th>Значення</th><th>Якість</th></tr></thead><tbody>
     {% for d in attributes.items %}<tr><td>{{ d.name }} ({{ d.code }})</td><td>{{ d.value_type }} {{ d.unit }} {% if d.choices %}({{ d.choices|join(', ') }}){% endif %}</td><td>{{ d.value is null ? '—' : d.value|json_encode }}</td><td>{{ d.missing_required ? 'Не заповнено обов’язкове' : '—' }}</td></tr>
     {% else %}<tr><td colspan="4">Призначте категорію з набором атрибутів.</td></tr>{% endfor %}
     </tbody></table></div>
@@ -66,7 +66,7 @@
         <button type="submit" class="btn btn-outline-primary">Попередній перегляд</button>
       </form>
       {% if preview %}
-        <div class="table-responsive" id="matrix-preview"><table class="table"><thead><tr><th>SKU</th><th>Комбінація</th><th>Статус</th></tr></thead><tbody>
+        <div class="table-responsive" id="matrix-preview" role="region" aria-label="Попередній перегляд варіацій" tabindex="0"><table class="table"><thead><tr><th>SKU</th><th>Комбінація</th><th>Статус</th></tr></thead><tbody>
           {% set blocked = false %}{% for r in preview.items %}<tr><td>{{ r.sku }}</td><td>{{ r.options|json_encode }}</td><td>{{ r.status }}</td></tr>{% if r.status != 'ready' %}{% set blocked = true %}{% endif %}{% endfor %}
         </tbody></table></div>
         {% if not blocked %}
@@ -82,5 +82,5 @@
       {% endif %}
     {% endif %}
     <h3>Наявні варіанти</h3>
-    <table class="table" id="matrix-existing-variants"><thead><tr><th>SKU</th><th>Опції</th><th>Статус</th></tr></thead><tbody>{% for v in product.variants %}<tr><td>{{ v.sku }}</td><td>{{ v.options_json ?? '—' }}</td><td>{{ v.status }}</td></tr>{% endfor %}</tbody></table>
+    <div class="table-responsive" role="region" aria-label="Наявні варіанти товару" tabindex="0"><table class="table" id="matrix-existing-variants"><thead><tr><th>SKU</th><th>Опції</th><th>Статус</th></tr></thead><tbody>{% for v in product.variants %}<tr><td>{{ v.sku }}</td><td>{{ v.options_json ?? '—' }}</td><td>{{ v.status }}</td></tr>{% endfor %}</tbody></table></div>
 </section>

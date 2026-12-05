@@ -53,6 +53,10 @@
                 <article class="cos-card">
                     <p class="cos-card__eyebrow">Customer</p>
                     <h2 class="cos-card__title">{{ deal.customer ?: deal.title }}</h2>
+                    {% if orderCreateAvailable|default(false) %}
+                    <a class="cos-button cos-button--ghost" href="{{ path('cos_cuw_sales_order_new', {deal_id:deal.id}) }}">{{ 'sales.p1.order.create'|trans({}, 'cuw_business') }}</a>
+                    {% endif %}
+                    <a class="cos-button cos-button--ghost" href="{{ path('cos_web_client_case_show', {id:deal.id}) }}">{{ 'sales.p1.contact.customer'|trans({}, 'cuw_business') }}</a>
                     <dl class="cos-entity-summary">
                         <div><dt>Phone</dt><dd>{{ deal.phone }}</dd></div>
                         <div><dt>{{ 'Email'|trans }}</dt><dd>{{ deal.email }}</dd></div>

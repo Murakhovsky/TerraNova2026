@@ -5,6 +5,7 @@ namespace Domains\Finance\Infrastructure\Persistence\MySql;
 use DomainException;
 use Domains\Finance\Application\Contract\FinanceOrderExecutionAuthority;
 use Domains\Finance\Automation\Action\FinanceOrderPaymentActionHandler;
+use Domains\Finance\Automation\Action\FinanceBudgetActionHandler;
 use Kernel\Action\Action;
 use Kernel\Approval\Approval;
 use Kernel\Approval\Contract\ApprovalAuthorityInterface;
@@ -16,7 +17,9 @@ final readonly class MysqlFinanceOrderApprovalAuthority implements ApprovalAutho
     public function __construct(private PDO $connection){}
     public function assertCanDecide(string $organizationId,string $userId,Approval $approval,Action $action):void
     {
-        if(!in_array($action->type,[FinanceOrderPaymentActionHandler::REGISTER,FinanceOrderPaymentActionHandler::RECONCILE],true))return;
+        $budgetProposal=str_starts_with($action->idempotencyKey??'','cuw-budget:') &&
+            in_array($action->type,[FinanceBudgetActionHandler::ACTIVATE,FinanceBudgetActionHandler::RESERVE],true);
+        if(!$budgetProposal&&!in_array($action->type,[FinanceOrderPaymentActionHandler::REGISTER,FinanceOrderPaymentActionHandler::RECONCILE],true))return;
         if($action->organizationId!==$organizationId||$approval->organizationId!==$organizationId||$approval->actionId!==$action->id
             ||$action->sourceType!=='USER'||$action->sourceId===$userId||$approval->approverType!=='ROLE'||$approval->approverId!=='manager')
             throw new DomainException('Finance requires an independent tenant manager.');
@@ -25,10 +28,23 @@ final readonly class MysqlFinanceOrderApprovalAuthority implements ApprovalAutho
     public function assertApproved(string $organizationId,string $orderId,string $actionType,array $parameters,
         string $requester,string $actionId,string $correlationId,string $key):void
     {
+        $this->assertTargetApproved($organizationId,'sales_order',$orderId,$actionType,$parameters,$requester,$actionId,$correlationId,$key);
+    }
+
+    /** Applies the same immutable approval proof to the human budget intake. */
+    public function assertBudgetApproved(string $organizationId,string $envelopeId,string $actionType,array $parameters,
+        string $requester,string $actionId,string $correlationId,string $key):void
+    {
+        $this->assertTargetApproved($organizationId,'finance_budget',$envelopeId,$actionType,$parameters,$requester,$actionId,$correlationId,$key);
+    }
+
+    private function assertTargetApproved(string $organizationId,string $targetType,string $targetId,string $actionType,array $parameters,
+        string $requester,string $actionId,string $correlationId,string $key):void
+    {
         if(!$this->connection->inTransaction())throw new DomainException('Finance approval must be checked inside its write transaction.');
         $q=$this->connection->prepare('SELECT type,target_type,target_id,parameters,source_type,source_id,status,execution_mode,idempotency_key,correlation_id FROM cos_actions WHERE organization_id=? AND id=? FOR UPDATE');
         $q->execute([$organizationId,$actionId]);$a=$q->fetch(PDO::FETCH_ASSOC);
-        if(!is_array($a)||$a['type']!==$actionType||$a['target_type']!=='sales_order'||$a['target_id']!==$orderId
+        if(!is_array($a)||$a['type']!==$actionType||$a['target_type']!==$targetType||$a['target_id']!==$targetId
             ||$a['source_type']!=='USER'||(string)$a['source_id']!==$requester||$a['status']!=='RUNNING'
             ||$a['execution_mode']!=='APPROVAL_REQUIRED'||$a['idempotency_key']===null
             ||$a['idempotency_key']!==$key||$a['correlation_id']!==$correlationId)

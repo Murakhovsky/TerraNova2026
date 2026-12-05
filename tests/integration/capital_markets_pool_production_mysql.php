@@ -237,16 +237,25 @@ try{
     $assert($reader->canaryHealthy($org,[$source]),'Trusted live MySQL canary rejected.');
     $assert(!$reader->soakCheckpoints($org,$start)['accepted'],
         'Absent live watchdog checkpoints passed production acceptance.');
+    // The historical report uses a completed 24h window. The current 5-minute
+    // watchdog bucket may fall outside it at a UTC boundary. Exercise persistence
+    // against an independently active epoch, well inside its 24h window.
     // Production PDO reads DATETIME(6), not a timestamp without fractional seconds.
-    $c=$reader->recordSoakCheckpoint($org,$start.'.000000',[$source]);
+    $activeEpoch=(string)$pdo->query("SELECT DATE_FORMAT(DATE_SUB(UTC_TIMESTAMP(),INTERVAL 10 MINUTE),'%Y-%m-%d %H:%i:%s.000000')")->fetchColumn();
+    $c=$reader->recordSoakCheckpoint($org,$activeEpoch,[$source]);
     $assert($c['healthy']===true
         &&$c['checkpoint']['observations']===1,
         'Live watchdog checkpoint was not persisted.');
+    $assert($reader->soakCheckpoints($org,$start.'.000000')['observations']===0,
+        'Active watchdog bucket leaked into another epoch.');
     $pdo->prepare(
         "UPDATE tn_capital_market_pool_soak_checkpoints SET healthy=0
-         WHERE organization_id=?")->execute([$org]);
-    $reader->recordSoakCheckpoint($org,$start.'.000000',[$source]);
-    $assert($reader->soakCheckpoints($org,$start.'.000000')['healthy']===0,
+         WHERE organization_id=? AND soak_started_at=?")->execute([$org,$activeEpoch]);
+    // Retry uses the same persisted epoch. A bucket remains poisoned even if a
+    // retry happens just across a five-minute boundary.
+    $reader->recordSoakCheckpoint($org,$activeEpoch,[$source]);
+    $checkpoint=$reader->soakCheckpoints($org,$activeEpoch);
+    $assert($checkpoint['healthy']<$checkpoint['observations'],
         'Healthy retry resurrected previously failing watchdog bucket.');
     $pdo->prepare("UPDATE tn_capital_market_pool_stream_assignments
                    SET shard_key='absent-worker' WHERE organization_id=? AND instrument_id=?")

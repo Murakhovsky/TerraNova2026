@@ -109,7 +109,15 @@ final readonly class MySqlProductManagementStore implements ProductManagementSto
                 if ($row===null||$row['status']==='archived') throw new DomainException('Product absent or archived.');
                 $this->assertShopifyLocalOwnership($organizationId,'product',$productId);
                 if ((int)$row['revision']!==$expectedRevision) throw new DomainException('Product revision conflict.');
-                $allowed=['name','description','brand'];
+                if (array_key_exists('status',$changes)) {
+                    // Local lifecycle only; owner lock, optimistic revision and receipt
+                    // already apply. Shopify publication remains a separate approved Action.
+                    if ($changes['status']!=='active'||$row['status']!=='draft'
+                        ||$this->one("SELECT variant_id FROM pm_variants WHERE organization_id=? AND product_id=? AND status='active' LIMIT 1 FOR UPDATE",[$organizationId,$productId])===null) {
+                        throw new DomainException('Activation requires a local draft with an active SKU.');
+                    }
+                }
+                $allowed=['name','description','brand','status'];
                 $set=[];$values=[];
                 foreach ($changes as $field=>$value) {
                     if (!in_array($field,$allowed,true)) throw new DomainException('Unexpected Product field.');
@@ -117,7 +125,7 @@ final readonly class MySqlProductManagementStore implements ProductManagementSto
                 }
                 $values[]=$organizationId;$values[]=$productId;
                 $this->execute('UPDATE pm_products SET '.implode(',',$set).',revision=revision+1 WHERE organization_id=? AND product_id=?',$values);
-                return ['product_id'=>$productId,'revision'=>$expectedRevision+1,'status'=>$row['status']];
+                return ['product_id'=>$productId,'revision'=>$expectedRevision+1,'status'=>$changes['status']??$row['status']];
             },'product_management.product.updated','Product');
     }
 

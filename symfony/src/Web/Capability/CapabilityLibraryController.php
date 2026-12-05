@@ -42,7 +42,7 @@ final readonly class CapabilityLibraryController
             try {
                 $result = $this->capabilities->invoke(
                     $actor, 'property.asset.get', ['reference'=>$reference],
-                    'human_ui', '', CorrelationId::generate()->value(),
+                    'human_ui', '', $this->correlation($request),
                 );
                 if (is_array($result)) $verified = $reference;
             } catch (Throwable) {
@@ -91,7 +91,7 @@ final readonly class CapabilityLibraryController
         try {
             $result=$this->capabilities->invoke(
                 $actor,'property.asset.create',$input,'human_ui',
-                $key,CorrelationId::generate()->value(),
+                $key,$this->correlation($request),
             );
             // Idempotent replay reads the same native Asset via PropertyReferencePort.
             // Its read-model shape is `property`, not the fresh Command's `asset`.
@@ -110,5 +110,10 @@ final readonly class CapabilityLibraryController
             error_log('cos.capability.ui.property.create_failed '.$error->getMessage());
             return new RedirectResponse($failureBase.'?notice=unavailable',303);
         }
+    }
+    private function correlation(Request $request): string
+    {
+        $value = $request->attributes->get('_cos_correlation_id');
+        return $value instanceof CorrelationId ? $value->value() : CorrelationId::generate()->value();
     }
 }

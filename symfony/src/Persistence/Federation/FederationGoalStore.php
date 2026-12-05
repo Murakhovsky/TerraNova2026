@@ -12,6 +12,7 @@ use Kernel\Tenant\Model\TenantContext;
 use Kernel\Tenant\Model\TenantPermissions;
 use LogicException;
 use Platform\Orchestration\Goal\ExecutionRunPolicy;
+use Platform\Orchestration\Goal\FederationCommercialGoalProfile;
 use Platform\Orchestration\Goal\FederationStepCursor;
 use Platform\Orchestration\Goal\GoalOutcomeEvaluator;
 use Platform\Orchestration\Goal\GoalPlanValidator;
@@ -90,18 +91,20 @@ final readonly class FederationGoalStore
      *
      * @return list<array<string,mixed>>
      */
-    public function listGoals(TenantContext $viewer, int $limit = 50): array
+    public function listGoals(TenantContext $viewer, int $limit = 50, ?string $goalId = null): array
     {
         $this->writer($viewer);
         $limit = max(1, min(50, $limit));
+        if ($goalId !== null) $this->identifier($goalId);
         $rows = $this->db->fetchAllAssociative(
             'SELECT g.goal_id, g.owner_id, g.state, g.current_spec_version, g.created_at, s.specification
              FROM cos_federation_goals g
              INNER JOIN cos_federation_goal_specs s
                ON s.organization_id = g.organization_id AND s.goal_id = g.goal_id
               AND s.spec_version = g.current_spec_version
-             WHERE g.organization_id = :org ORDER BY g.created_at DESC LIMIT ' . $limit,
-            ['org' => $viewer->organizationId()->value()],
+             WHERE g.organization_id = :org' . ($goalId !== null ? ' AND g.goal_id=:goal' : '')
+             . ' ORDER BY g.created_at DESC LIMIT ' . $limit,
+            ['org' => $viewer->organizationId()->value()] + ($goalId !== null ? ['goal'=>$goalId] : []),
         );
         $goals = [];
         foreach ($rows as $row) {
@@ -113,6 +116,7 @@ final readonly class FederationGoalStore
                 'version' => (int) $row['current_spec_version'],
                 'created_at' => $row['created_at'],
                 'desired_result' => $spec->desiredResult,
+                'deadline' => $spec->deadline,
                 'criteria' => $spec->criteria,
                 'allowed_capabilities' => $spec->allowedCapabilities,
             ];
@@ -178,16 +182,18 @@ final readonly class FederationGoalStore
     }
 
     /** Bounded, tenant-scoped persisted Plan state for the Goals UI. */
-    public function listGoalPlans(TenantContext $actor, int $limit = 50): array
+    public function listGoalPlans(TenantContext $actor, int $limit = 50, ?string $planId = null): array
     {
         $this->writer($actor);
         $limit = max(1,min(100,$limit));
+        if ($planId !== null) $this->identifier($planId);
         $org = $actor->organizationId()->value();
         $rows = $this->db->fetchAllAssociative(
             'SELECT p.plan_id,p.goal_id,p.state,p.plan_version,p.created_at,p.plan_json
              FROM cos_federation_plans p
-             WHERE p.organization_id=:org ORDER BY p.created_at DESC,p.plan_id DESC LIMIT '.$limit,
-            ['org'=>$org],
+             WHERE p.organization_id=:org' . ($planId !== null ? ' AND p.plan_id=:plan' : '')
+             . ' ORDER BY p.created_at DESC,p.plan_id DESC LIMIT '.$limit,
+            ['org'=>$org] + ($planId !== null ? ['plan'=>$planId] : []),
         );
         $plans=[];
         foreach($rows as $p) {
@@ -197,6 +203,11 @@ final readonly class FederationGoalStore
                 'capability'=>(string)($step['capability_id']??''),
                 'target'=>(string)($step['input']['target_id']??''),
                 'title'=>(string)($step['input']['parameters']['title']??''),
+                'due_in_minutes'=>($step['capability_id']??null)==='sales.create_task' ? (int)($step['input']['parameters']['due_in_minutes']??0) : null,
+                'discovery_limit'=>($step['capability_id']??null)==='growth.market.discovery' ? (int)($step['input']['parameters']['limit']??0) : null,
+                'depends_on'=>(array)($step['depends_on']??[]),
+                'side_effect'=>(string)($step['side_effect_level']??'unknown'),
+                'version'=>(string)($step['capability_version']??''),
             ], is_array($json['steps']??null) ? $json['steps'] : []);
             unset($p['plan_json']);
             $p['approval'] = $this->planApprovalAction($actor,(string)$p['plan_id']);
@@ -240,10 +251,11 @@ final readonly class FederationGoalStore
      *
      * @return list<array<string,mixed>>
      */
-    public function listRuns(TenantContext $viewer, int $limit = 8): array
+    public function listRuns(TenantContext $viewer, int $limit = 8, ?string $runId = null): array
     {
         $this->writer($viewer);
         $limit = max(1, min(20, $limit));
+        if ($runId !== null) $this->identifier($runId);
         return $this->db->fetchAllAssociative(
             'SELECT run_id,goal_id,plan_id,state,revision,created_at FROM (
                 SELECT r.run_id,r.goal_id,r.plan_id,r.state,r.revision,r.created_at
@@ -259,10 +271,11 @@ final readonly class FederationGoalStore
                 INNER JOIN cos_federation_plans p
                   ON p.organization_id=w.organization_id AND p.plan_id=w.source_plan_id
                 WHERE w.organization_id=:canonical_org AND w.definition_id=:definition
-             ) AS executions ORDER BY created_at DESC,run_id DESC LIMIT ' . $limit,
+             ) AS executions' . ($runId !== null ? ' WHERE run_id=:selected_run' : '')
+             . ' ORDER BY created_at DESC,run_id DESC LIMIT ' . $limit,
             ['legacy_org'=>$viewer->organizationId()->value(),
              'canonical_org'=>$viewer->organizationId()->value(),
-             'definition'=>'federation.approved-plan'],
+             'definition'=>'federation.approved-plan'] + ($runId !== null ? ['selected_run'=>$runId] : []),
         );
     }
 
@@ -741,6 +754,18 @@ final readonly class FederationGoalStore
             }
             $from = new DateTimeImmutable((string) $row['created_at'], new DateTimeZone('UTC'));
             $to = new DateTimeImmutable('now', new DateTimeZone('UTC'));
+            // A commercial period KPI explicitly measures the Goal window,
+            // not just the duration of the last technical Run.
+            if (FederationCommercialGoalProfile::supports($spec)) {
+                $created = $this->db->fetchOne(
+                    'SELECT created_at FROM cos_federation_goals WHERE organization_id=:org AND goal_id=:goal',
+                    ['org'=>$org,'goal'=>$spec->goalId],
+                );
+                if (!is_string($created)) throw new DomainException('Commercial Goal creation time unavailable.');
+                [$from,$to] = FederationCommercialGoalProfile::window(
+                    new DateTimeImmutable($created, new DateTimeZone('UTC')), $spec->deadline, $to,
+                );
+            }
             $observations = $this->outcomes->collect($spec, $from, $to, $actor, $runId);
             $evaluation = $this->evaluator->evaluate($spec, $observations);
             $evaluation['run_id'] = $runId;

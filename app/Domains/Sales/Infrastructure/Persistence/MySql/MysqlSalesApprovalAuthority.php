@@ -154,7 +154,7 @@ final readonly class MysqlSalesApprovalAuthority implements ApprovalAuthorityInt
                 throw new DomainException('Invalid Sales manager identity.');
             }
             $query = $this->connection->prepare('SELECT 1 FROM cos_organization_memberships m
-                JOIN tn_users u ON u.id=m.user_id AND u.organization_id=m.organization_id
+                JOIN tn_users u ON u.id=m.user_id
                 WHERE m.organization_id=? AND BINARY m.organization_id=BINARY ? AND m.user_id=?
                 AND m.status="ACTIVE" AND m.role IN ("manager","admin") AND u.status="active" LIMIT 1'.
                 ($this->connection->inTransaction() ? ' FOR UPDATE' : ''));
@@ -175,7 +175,7 @@ final readonly class MysqlSalesApprovalAuthority implements ApprovalAuthorityInt
         $users=[$action->sourceId,$userId];sort($users,SORT_STRING);
         foreach($users as $uid){
             if(!ctype_digit($uid)||(int)$uid<1||(string)(int)$uid!==$uid)throw new DomainException('Invalid Sales manager.');
-            $q=$this->connection->prepare('SELECT 1 FROM cos_organization_memberships m JOIN tn_users u ON u.id=m.user_id AND u.organization_id=m.organization_id
+            $q=$this->connection->prepare('SELECT 1 FROM cos_organization_memberships m JOIN tn_users u ON u.id=m.user_id
                 WHERE m.organization_id=? AND m.user_id=? AND m.status="ACTIVE" AND m.role IN ("manager","admin") AND u.status="active" LIMIT 1'.
                 ($this->connection->inTransaction()?' FOR UPDATE':''));
             $q->execute([$org,(int)$uid]);if($q->fetchColumn()===false)throw new DomainException('Sales order manager inactive.');

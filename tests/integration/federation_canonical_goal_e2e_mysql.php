@@ -95,6 +95,14 @@ $db=DriverManager::getConnection([
     'driver'=>'pdo_mysql','host'=>$host,'port'=>$port,'dbname'=>$name,
     'user'=>$user,'password'=>$password,'charset'=>'utf8mb4',
 ]);
+// The browser proof reuses the completed, independently attested fixture
+// in the disposable Compose job. Normal integration runs still clean up.
+$exportForUi=getenv('COS_G3_UI_FIXTURE_SAFE')==='1';
+if ($exportForUi && (getenv('GITHUB_ACTIONS')!=='true' || $host!=='mysql'
+    || $name!=='cos' || !is_string(getenv('COS_G3_UI_PASSWORD')) || strlen(getenv('COS_G3_UI_PASSWORD'))<16)) {
+    throw new RuntimeException('G3 browser fixture requires disposable GitHub Actions Compose.');
+}
+$uiReady=false;
 $token=bin2hex(random_bytes(7));
 $org='fed-e2e-'.$token;
 $effect=getenv('COS_TEST_WORKFLOW_EFFECT')?:'external';
@@ -127,13 +135,24 @@ $personId=0;
 try {
     $pdo->prepare('INSERT INTO cos_organizations (id,name,status) VALUES (:org,:name,"ACTIVE")')
         ->execute(['org'=>$org,'name'=>'Federation acceptance isolated tenant']);
-    if(in_array($effect,['financial','irreversible'],true)){
+    if($exportForUi || in_array($effect,['financial','irreversible'],true)){
         $users=[];
         foreach(['owner','reviewer'] as $label){
-            $pdo->prepare('INSERT INTO tn_users (organization_id,email,password_hash,full_name,role,status) VALUES (?,?,?,?, "manager","active")')->execute([$org,$label.'-'.$token.'@example.invalid','test-only',$label]);
+            $pdo->prepare('INSERT INTO tn_users (organization_id,email,password_hash,full_name,role,status) VALUES (?,?,?,?, "manager","active")')->execute([$org,$label.'-'.$token.'@example.invalid',
+                $exportForUi ? password_hash((string)getenv('COS_G3_UI_PASSWORD'), PASSWORD_DEFAULT) : 'test-only',$label]);
             $uid=(string)$pdo->lastInsertId();
             $pdo->prepare('INSERT INTO cos_organization_memberships (organization_id,user_id,role,status) VALUES (?,?,"manager","ACTIVE")')->execute([$org,(int)$uid]);
             $users[]=$uid;
+            if ($exportForUi) {
+                // Login lookup uses the configured default org, not a tenant
+                // override. Keep that membership at buyer, home org manager.
+                $pdo->prepare('INSERT INTO cos_organization_memberships (organization_id,user_id,role,status) VALUES ("default",?,"buyer","ACTIVE")')->execute([(int)$uid]);
+            }
+        }
+        if ($exportForUi) {
+            foreach (['sales','federation'] as $module) {
+                $db->insert('cos_organization_modules',['organization_id'=>$org,'module_id'=>$module,'enabled'=>1]);
+            }
         }
         [$owner,$approver]=$users;
         $actor=new TenantContext(UserId::fromString($owner),OrganizationId::fromString($org),
@@ -148,6 +167,17 @@ try {
         VALUES (:org,:public,:person,"buy",:title,"active")')
         ->execute(['org'=>$org,'public'=>'CC-'.$token,'person'=>$personId,'title'=>'Acceptance case']);
     $caseId=(int)$pdo->lastInsertId();
+    if ($exportForUi) {
+        // Sales detail is owner-scoped: an unassigned case requires
+        // DirectorView. Give this disposable case to its actual manager,
+        // not blanket tenant-wide access or a bypass of the HTTP subscriber.
+        $changed=$db->executeStatement(
+            'UPDATE tn_client_cases SET assigned_user_id=:owner
+             WHERE organization_id=:org AND id=:case AND assigned_user_id IS NULL',
+            ['owner'=>(int)$owner,'org'=>$org,'case'=>$caseId],
+        );
+        $assert($changed===1,'Browser fixture must have its native Sales owner');
+    }
 
     // Only the CRM boundary is isolated. The real Sales Action handler writes
     // a native Sales activity through this test-local gateway, never to a
@@ -525,9 +555,36 @@ try {
         'SELECT COUNT(*) FROM tn_client_case_activities
          WHERE organization_id=:org AND activity_type="task"',
         ['org'=>$org])===1,'Sales wrote more than one native task');
+    if ($exportForUi) {
+        $status=$bridge->status($actor,$runId);
+        $trusted=$goals->latestTrustedEvaluation($actor,$runId);
+        $assert($trusted!==null && $status['steps'][0]['receipt']==='action:'.$actionId,
+            'Browser fixture must have a verified canonical Action receipt and persisted evaluation');
+        $assert(count($goals->listRuns($actor,1,$runId))===1
+            && $goals->listRuns($foreignReaderActor,1,$runId)===[],
+            'Exact read selection escaped its tenant');
+        $nativeTaskId=(string)$db->fetchOne('SELECT id FROM tn_client_case_activities WHERE organization_id=:org AND activity_type="task"',['org'=>$org]);
+        echo 'G3_UI_FIXTURE '.json_encode([
+            'organization'=>$org,'email'=>'owner-'.$token.'@example.invalid','owner'=>$owner,
+            'reviewer_email'=>'reviewer-'.$token.'@example.invalid','reviewer'=>$approver,
+            'goal'=>$goalId,'plan'=>$planId,'plan_version'=>1,'run'=>$runId,
+            'action'=>$actionId,'receipt'=>$status['steps'][0]['receipt'],
+            'evaluation'=>$trusted['evaluation_id'],'outcome'=>$trusted['result'],
+            'observed'=>$trusted['criteria'][0]['observed'],'evidence'=>$trusted['criteria'][0]['evidence'],
+            'case_id'=>(string)$caseId,'native_task_id'=>$nativeTaskId,
+            'crm_boundary'=>'test-local gateway, native MySQL Sales activity',
+        ],JSON_THROW_ON_ERROR)."\n";
+        $uiReady=true;
+    }
     echo "Federation canonical Goal $effect fixture full MySQL E2E PASS: Goal/Plan -> Approval -> one Action -> worker -> attested receipt -> Run -> native Sales Outcome; negative replay/receipt/tenant fences.\n";
 } finally {
-    // Isolated test tenant only. Retain no temporary business records.
+    // Only the explicitly marked, successfully completed browser fixture may
+    // survive until the disposable Compose job's teardown. On failure clean up.
+    if (!$uiReady) {
+        if ($exportForUi) {
+            $db->executeStatement('DELETE FROM cos_organization_memberships WHERE organization_id="default" AND user_id IN (SELECT id FROM tn_users WHERE organization_id=:org)',['org'=>$org]);
+            $db->executeStatement('DELETE FROM cos_organization_modules WHERE organization_id=:org',['org'=>$org]);
+        }
     foreach (['cos_federation_evaluations','cos_workflow_steps','cos_workflow_runs',
         'cos_approvals','cos_policy_evaluations','cos_action_attempts','cos_actions',
         'cos_policies','cos_federation_steps','cos_federation_runs','cos_federation_plans',
@@ -536,6 +593,7 @@ try {
         $pdo->prepare("DELETE FROM $table WHERE organization_id=:org")->execute(['org'=>$org]);
     }
     $pdo->prepare('DELETE FROM cos_organizations WHERE id=:org')->execute(['org'=>$org]);
+    }
     if($oldRollout===false)putenv('COS_FEDERATION_CANONICAL_ORGANIZATION');
     else putenv('COS_FEDERATION_CANONICAL_ORGANIZATION='.$oldRollout);
 }

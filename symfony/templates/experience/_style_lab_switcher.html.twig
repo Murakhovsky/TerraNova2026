@@ -7,7 +7,7 @@
     aria-label="COS Style Lab"
 >
     <div class="cos-style-lab__identity">
-        <strong>PHASE 2 · Style Lab</strong>
+        <strong>Style Lab · Tabler 1.7.5</strong>
         <small>Перемикай стиль на живому UI. Без persistence, без магії, без голосування CSS-фреймворків.</small>
     </div>
 
@@ -15,6 +15,7 @@
         {% for value, label in {
             'light': 'Light',
             'dark': 'Dark',
+            'system': 'System',
             'origin-a': 'Origin A',
             'origin-b': 'Origin B',
             'origin-c': 'Origin C',
@@ -43,4 +44,21 @@
             >{{ label }}</button>
         {% endfor %}
     </div>
+    {% if app.request.pathInfo starts with '/dev/' %}
+        <details class="cos-style-lab__references">
+            <summary>Tabler 1.7.5 · visual references (MIT)</summary>
+            <p>Приклади upstream, не дані COS. Light/Dark/System — робочі теми; Origin/Glass — лабораторні кандидати.</p>
+            <div class="cos-section-grid">
+                <figure class="cos-card">
+                    <a href="{{ asset('images/tabler-reference/light.png') }}"><img src="{{ asset('images/tabler-reference/light.png') }}" width="2880" height="2080" loading="lazy" alt="Tabler 1.7.5 light dashboard reference" class="img-fluid"></a>
+                    <figcaption>Light · dashboard reference</figcaption>
+                </figure>
+                <figure class="cos-card">
+                    <a href="{{ asset('images/tabler-reference/dark.png') }}"><img src="{{ asset('images/tabler-reference/dark.png') }}" width="2880" height="2080" loading="lazy" alt="Tabler 1.7.5 dark dashboard reference" class="img-fluid"></a>
+                    <figcaption>Dark · dashboard reference</figcaption>
+                </figure>
+            </div>
+            <p><a href="https://github.com/tabler/tabler/blob/%40tabler%2Fcore%401.7.5/LICENSE">MIT · The Tabler Authors</a></p>
+        </details>
+    {% endif %}
 </section>

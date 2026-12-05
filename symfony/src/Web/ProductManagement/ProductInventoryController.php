@@ -66,6 +66,20 @@ final readonly class ProductInventoryController
                     ])['items']??[];
                 }
             }
+            // The URL selects evidence only; it cannot assert success. Read the
+            // tenant-scoped immutable ledger and the current balance independently.
+            $movementId=trim((string)$request->query->get('movement',''));
+            if($movementId!==''&&!preg_match('/^[a-f0-9]{32}$/D',$movementId))return new Response('Invalid movement identity.',422);
+            $movementReceipt=null;
+            if($movementId!==''&&$variant!==''&&$location!==''&&$balance!==null){
+                foreach($movements as $movement){
+                    if(($movement['movement_id']??null)===$movementId
+                        &&($movement['variant_id']??null)===$variant
+                        &&($movement['location_id']??null)===$location){
+                        $movementReceipt=$movement;break;
+                    }
+                }
+            }
             $countId=trim((string)$request->query->get('count_id',''));
             if($countId!==''&&!preg_match('/^[a-f0-9]{32}$/D',$countId))return new Response('Invalid count identity.',422);
             $count=$countId===''?null:($this->read($actor,'stock.count.get',['count_id'=>$countId])['count']??null);
@@ -88,7 +102,7 @@ final readonly class ProductInventoryController
             ]);
             return new Response($this->twig->render('experience/product_management/stock.html.twig',[
                 'shell'=>$shell,'locations'=>$loc['items']??[], 'catalog'=>$products['items']??[],
-                'variantId'=>$variant,'locationId'=>$location,
+                'variantId'=>$variant,'locationId'=>$location,'movementId'=>$movementId,'movementReceipt'=>$movementReceipt,
                 'sessionId'=>$sessionId,'session'=>$session,'sessionPage'=>$sessionPage,'candidates'=>$candidates,'countId'=>$countId,'count'=>$count,'balance'=>$balance,'movements'=>$movements,'reservations'=>$reservations,'reservationPage'=>$reservationPage,
                 'csrfToken'=>$this->csrf->token($request),
                 'mutationKey'=>bin2hex(random_bytes(16)),
@@ -98,6 +112,10 @@ final readonly class ProductInventoryController
                 'Cache-Control'=>'no-store, private',
                 'X-Robots-Tag'=>'noindex, nofollow',
             ]);
+        }catch(DomainException|\InvalidArgumentException){
+            // Known native rejection (unknown/foreign selection, invalid
+            // filter or unavailable binding). Never disclose the tenant data.
+            return new Response('Native stock selection is not available in this tenant.',422);
         }catch(Throwable $e){
             error_log('product_management.stock_workspace.unavailable '.$e::class);
             return new Response('Native stock information unavailable. No external stock fallback.',503);
@@ -177,8 +195,9 @@ final readonly class ProductInventoryController
                     throw new DomainException('Movement receipt is incomplete.');
                 }
             }
+            $movementId=(string)($kind==='transfer'?$result['in_movement_id']:$result['movement_id']);
             return new RedirectResponse('/product-management/stock?variant='.rawurlencode($variant).
-                '&location='.rawurlencode($kind==='transfer'?$to:$from).'&notice=posted',303);
+                '&location='.rawurlencode($kind==='transfer'?$to:$from).'&notice=posted&movement='.$movementId,303);
         }catch(DomainException|\InvalidArgumentException){
             return new Response('Stock operation blocked. Verify available quantity, location, source document and permissions.',422);
         }catch(Throwable $e){

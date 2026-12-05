@@ -2764,6 +2764,15 @@ services:
   Kernel\Module\ModuleExtensionRegistry:
     arguments:
       $catalog: '@Kernel\Module\ModuleCatalog'
+  # Platform-level Operations Center is independent of tenant module switches.
+  App\Web\Experience\Action\UIActionRegistry:
+    arguments:
+      $platformProviders: ['@App\Web\Operations\OperationsRecoveryActionProvider']
+
+  App\Web\Experience\Shell\CoreCommandCatalog:
+    arguments:
+      $tenants: '@Kernel\Tenant\Contract\TenantContextProviderInterface'
+
 
   App\Web\Experience\Extension\WebExtensionProviderRegistry:
     arguments:
@@ -2791,7 +2800,12 @@ services:
       $connection: '@cos.database.pdo'
   Domains\Marketing\Application\Contract\MarketingCampaignRepository:
     alias: Domains\Marketing\Infrastructure\Persistence\MySql\MysqlMarketingCampaignRepository
-  Domains\Marketing\Application\Service\MarketingCampaignService: ~
+  App\Infrastructure\Marketing\GrowthOpportunityReadAdapter: ~
+  Domains\Marketing\Application\Contract\MarketingGrowthOpportunityReadPort:
+    alias: App\Infrastructure\Marketing\GrowthOpportunityReadAdapter
+  Domains\Marketing\Application\Service\MarketingCampaignService:
+    arguments:
+      $growth: '@Domains\Marketing\Application\Contract\MarketingGrowthOpportunityReadPort'
   Domains\Marketing\Domain\MarketingPlanningPolicy: ~
   Domains\Marketing\Infrastructure\Persistence\MySql\MysqlMarketingPlanningRepository:
     arguments:
@@ -3127,6 +3141,7 @@ services:
   App\Persistence\Finance\FinancePaidSettlementOutcomeProvider: ~
   App\Persistence\Finance\FinanceMarketingSpendImportOutcomeProvider: ~
   App\Persistence\Finance\FinanceOrderRunOutcomeProvider: ~
+  App\Persistence\Finance\ConfirmedSalesOutcomeProvider: ~
   App\Persistence\Sales\SalesOrderRunOutcomeProvider: ~
   App\Persistence\Sales\SalesBusinessRunOutcomeProvider: ~
   Domains\Finance\Bootstrap\FinanceDomainModule:
@@ -4121,6 +4136,17 @@ services:
 
   Domains\Content\Application\Service\PublicPageCatalog: ~
 
+  App\Web\Seo\PublicNavigationExtension:
+    tags: ['twig.extension']
+
+  App\Web\Seo\PublicNavigationController:
+    public: true
+    tags: ['controller.service_arguments']
+
+  App\Web\Experience\Shell\WorkspaceNavigationController:
+    public: true
+    tags: ['controller.service_arguments']
+
   App\Web\Seo\SitemapController:
     public: true
     tags: ['controller.service_arguments']
@@ -4319,6 +4345,7 @@ services:
 
   Platform\Orchestration\Goal\FederationDiscoveryPlanFactory: ~
   Platform\Orchestration\Goal\FederationSmallTaskPlanFactory: ~
+  Platform\Orchestration\Goal\FederationCommercialGoalPlanFactory: ~
   Platform\Orchestration\Goal\FederationCandidateFanoutPlanner: ~
   Platform\Orchestration\Goal\FederationGoalAggregateProjector: ~
   Platform\Orchestration\Goal\FederationDiscoverySourceMatcher: ~
@@ -4426,6 +4453,7 @@ services:
         - '@App\Persistence\Finance\FinancePaidSettlementOutcomeProvider'
         - '@App\Persistence\Finance\FinanceMarketingSpendImportOutcomeProvider'
         - '@App\Persistence\Finance\FinanceOrderRunOutcomeProvider'
+        - '@App\Persistence\Finance\ConfirmedSalesOutcomeProvider'
         - '@App\Persistence\Sales\SalesOrderRunOutcomeProvider'
         - '@App\Persistence\Sales\SalesBusinessRunOutcomeProvider'
         - '@Domains\Growth\Application\Service\GrowthInboundResponseOutcomeEvidenceProvider'
@@ -4702,4 +4730,6 @@ services:
     arguments:
       $productPlans: '@App\Persistence\ProductManagement\ProductGovernedPlanProposalService'
       $salesPlans: '@App\Persistence\Sales\SalesGovernedPlanProposalService'
+      $commercialPlans: '@App\Persistence\Federation\FederationCommercialPlanProposalService'
+      $goals: '@App\Persistence\Federation\FederationGoalStore'
       $catalog: '@Kernel\Module\CanonicalCapabilityCatalog'

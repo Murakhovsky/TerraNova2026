@@ -7,6 +7,8 @@ namespace App\Web\Experience\Search;
 use App\Web\Experience\Extension\Model\SearchResult;
 use App\Web\Experience\Extension\Model\WebExtensionContext;
 use App\Web\Experience\Extension\WebExtensionCatalog;
+use App\Web\Experience\Extension\ProviderBackedShellNavigation;
+use Symfony\Contracts\Translation\TranslatorInterface;
 use App\Web\Experience\Shell\CoreCommandCatalog;
 use App\Web\Experience\Shell\ShellCommandItem;
 
@@ -16,6 +18,8 @@ final readonly class GlobalSearchService
         private WebExtensionCatalog $extensions,
         private SearchResultMatcher $matcher,
         private CoreCommandCatalog $coreCommands,
+        private ProviderBackedShellNavigation $navigation,
+        private ?TranslatorInterface $translator = null,
     ) {
     }
 
@@ -26,20 +30,16 @@ final readonly class GlobalSearchService
     ): GlobalSearchResultSet {
         $query = trim($query);
         $limit = max(1, min(50, $limit));
-        $catalog = $this->extensions->forContext($context);
-
-        $commands = [
-            ...$this->coreCommands->commands($context),
-            ...$catalog->commands(),
-        ];
+        // The same composer drives the sidebar, sitemap and both palette states.
+        $commands = $this->navigation->compose($context)['commands'];
 
         $commandResults = array_map(
-            static fn (ShellCommandItem $command): SearchResult => new SearchResult(
+            fn (ShellCommandItem $command): SearchResult => new SearchResult(
                 id: 'command:' . $command->id,
-                label: $command->label,
+                label: $this->translator?->trans($command->label) ?? $command->label,
                 path: $command->path,
                 kind: 'command',
-                subtitle: $command->hint,
+                subtitle: ($command->hint === null || $command->hint === '') ? null : ($this->translator?->trans($command->hint) ?? $command->hint),
                 score: 0.0,
             ),
             $commands,
@@ -51,7 +51,9 @@ final readonly class GlobalSearchService
             return new GlobalSearchResultSet($query, $commandMatches, $limit);
         }
 
-        $providerResults = $catalog->search($query, $limit);
+        $providerResults = $this->coreCommands->canOpenOperations($context)
+            ? $this->extensions->forContext($context)->search($query, $limit)
+            : [];
         $merged = $this->deduplicate([...$commandMatches, ...$providerResults]);
 
         usort(

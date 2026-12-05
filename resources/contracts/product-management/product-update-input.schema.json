@@ -29,6 +29,13 @@
     "brand": {
       "type": "string",
       "maxLength": 190
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "active"
+      ],
+      "description": "Explicit local draft-to-active transition; no channel publication."
     }
   },
   "additionalProperties": false

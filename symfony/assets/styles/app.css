@@ -23,6 +23,10 @@
 @import './shell.css';
 @import './mobile-foundation.css';
 @import './unified-workspace.css';
+@import './quality.css';
+
+@import './navigation.css';
+@import './workspace-visual.css';
 
 :root {
   font-family: var(--cos-font-sans);

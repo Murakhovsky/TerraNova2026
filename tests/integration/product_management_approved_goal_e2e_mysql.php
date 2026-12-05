@@ -187,12 +187,17 @@ try {
     fputcsv($stream,\Domains\ProductManagement\Domain\ExtendedProductCsvRow::HEADER,',','"','');
     fputcsv($stream,[$sku1,'Alpha','stock','pcs','1','USD','25.5',json_encode([$category]),json_encode([['code'=>'finish','value'=>'oak']]),json_encode([['file_id'=>$fileId,'sku'=>$sku1,'role'=>'cover']]),json_encode([['sku'=>$sku1.'-EXTRA','price'=>['currency'=>'EUR','amount'=>'31.2']]])],',','"','');
     fputcsv($stream,[$sku2,'Beta','stock','pcs','1','','','','','',''],',','"','');
+    $extraSkus=[];
+    for($n=3;$n<=10;$n++){
+        $extraSkus[]=$sku2.'-'.$n;
+        fputcsv($stream,[$sku2.'-'.$n,'Test product '.$n,'stock','pcs','1','','','','','',''],',','"','');
+    }
     rewind($stream);$source=stream_get_contents($stream);fclose($stream);
     $batch=$imports->preview($org,$source,$owner,'ci-goal-preview-'.$token);
-    $assert(($batch['counts']['ready']??0)===2 && $products->searchProducts($org,$sku1)===[],
+    $assert(($batch['counts']['ready']??0)===10 && $products->searchProducts($org,$sku1)===[],
         'CSV preview created a Product or lost ready rows');
     $proposal=$planner->propose($actor,$batch['batch_id'],$batch['digest'],$batch['rows_digest']);
-    $assert(($proposal['state']??null)==='proposed' && $proposal['ready_count']===2,
+    $assert(($proposal['state']??null)==='proposed' && $proposal['ready_count']===10,
         'Real Federation Goal/Plan proposal failed');
     $deny(fn()=>$planner->propose($actor,$batch['batch_id'],$batch['digest'],$batch['rows_digest']),
         'Same CSV batch was planned twice');
@@ -265,16 +270,23 @@ try {
     $assert($actionService->execute($org,$actionId,'pm-second-worker')===null,
         'completed Product Action was executed a second time');
     $assert(count($products->searchProducts($org,$sku1))===2
-        &&count($products->searchProducts($org,$sku2))===1,
-        'two native Products not independently readable');
+        &&count(array_filter($products->searchProducts($org,$sku2),static fn(array $row):bool=>$row['sku']===$sku2))===1,
+        'initial native Products not independently readable');
+    foreach($extraSkus as $sku) {
+        $exact=array_filter($products->searchProducts($org,$sku),static fn(array $row):bool=>$row['sku']===$sku);
+        $assert(count($exact)===1,'Missing or duplicated CSV Product '.$sku);
+    }
+    $applied=$imports->report($org,$batch['batch_id']);
+    $assert($applied['state']==='applied'&&($applied['counts']['applied']??0)===10,
+        'CSV batch did not independently verify all ten Products');
     $assert($bridge->advance($actor,$runId,$planApproval)['state']==='step_completed',
         'native Product Action receipt failed canonical Step attestation');
     $assert($bridge->advance($actor,$runId,$planApproval)['state']==='completed',
         'Platform Workflow failed to complete after native Products');
     $outcomeResult=$goals->recordEvaluation($actor,'pm-eval-'.$token,$runId);
     $assert(($outcomeResult['result']??null)==='satisfied'
-        &&($outcomeResult['criteria'][0]['observed']??null)===2,
-        'Goal was not independently satisfied by 2 native Product receipts');
+        &&($outcomeResult['criteria'][0]['observed']??null)===10,
+        'Goal was not independently satisfied by 10 native Product receipts');
     $assert((int)$db->fetchOne('SELECT COUNT(*) FROM cos_actions
         WHERE organization_id=:org AND type=:type',
         ['org'=>$org,'type'=>ProductImportApplyHandler::TYPE])===1,

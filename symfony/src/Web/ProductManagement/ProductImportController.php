@@ -5,6 +5,7 @@ namespace App\Web\ProductManagement;
 
 use App\Application\Capability\CanonicalCapabilityGateway;
 use App\Persistence\ProductManagement\ProductImportPlanProposalService;
+use App\Persistence\Federation\FederationGoalStore;
 use App\Security\SessionCsrfValidator;
 use App\Web\Experience\Extension\Model\WebExtensionContext;
 use App\Web\Experience\Shell\ShellBreadcrumb;
@@ -32,6 +33,7 @@ final readonly class ProductImportController
         private ProductImportPlanProposalService $plans,
         private SessionCsrfValidator $csrf,
         private WorkspaceShellFactory $shells,
+        private ?FederationGoalStore $goals = null,
     ) {}
 
     public function index(Request $request):Response
@@ -47,7 +49,17 @@ final readonly class ProductImportController
         if($actor instanceof Response)return $actor;
         try{
             $report=$this->report($actor,$id);
-            return $this->render($request,$actor,'batch',['batch'=>$report]);
+            $plan=null;$planAvailable=true;
+            if (!empty($report['plan_id'])) {
+                try {
+                    $plans=$this->goals?->listGoalPlans($actor,1,(string)$report['plan_id'])??[];
+                    $plan=$plans[0]??null;
+                    if ($plan===null||$plan['plan_id']!==$report['plan_id']||$plan['goal_id']!==$report['goal_id']) {
+                        $plan=null;$planAvailable=false;
+                    }
+                } catch (Throwable) { $planAvailable=false; }
+            }
+            return $this->render($request,$actor,'batch',['batch'=>$report,'plan'=>$plan,'planAvailable'=>$planAvailable]);
         }catch(DomainException|\InvalidArgumentException){
             return new Response('CSV import batch not found in tenant.',404);
         }catch(Throwable $e){

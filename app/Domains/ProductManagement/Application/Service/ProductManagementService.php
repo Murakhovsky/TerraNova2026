@@ -118,6 +118,10 @@ final readonly class ProductManagementService
                 $changes[$field]=trim($input[$field]);
             }
         }
+        if (array_key_exists('status',$input)) {
+            if ($input['status']!=='active') throw new DomainException('Only explicit local activation is permitted.');
+            $changes['status']='active';
+        }
         if ($changes===[]) throw new DomainException('At least one permitted field must change.');
         return $this->store->updateProduct($org,$productId,$changes,$expectedRevision,$key,$actor,$correlation);
     }

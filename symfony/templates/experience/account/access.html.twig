@@ -1,46 +1,188 @@
 {% extends 'experience/workspace_shell.html.twig' %}
-
-{% block title %}Доступ і дозволи | Terra Nova COS{% endblock %}
-
+{% block title %}{{ 'company.access_title'|trans }} | Terra Nova COS{% endblock %}
 {% block workspace_content %}
 <section class="cos-page__stack" data-cos-account-access>
-    <twig:CosPageHeader
-        eyebrow="Identity"
-        title="Доступ і дозволи"
-        subtitle="Поточний organization membership і core tenant permissions, з якими COS авторизує цей сеанс."
-    >
-        <twig:CosButton label="До кабінету" href="/cabinet" variant="ghost" />
+    <twig:CosPageHeader eyebrow="Identity / Company" title="{{ 'company.heading'|trans }}" subtitle="{{ 'company.subtitle'|trans }}">
+        <twig:CosButton label="{{ 'company.cabinet'|trans }}" href="/cabinet" variant="ghost" />
+        {% if admin %}<twig:CosButton label="{{ 'company.workspace'|trans }}" href="/admin" variant="ghost" />{% endif %}
     </twig:CosPageHeader>
-
-    <section class="cos-page__section cos-section-grid" aria-label="Identity context">
-        <article class="cos-card">
-            <p class="cos-card__eyebrow">{{ 'Identity'|trans }}</p>
-            <h2 class="cos-card__title">Поточний контекст</h2>
+    {% for message in messages %}<p class="alert alert-success" role="status">{{ message|trans }}</p>{% endfor %}
+    {% for error in errors %}<p class="alert alert-warning" role="alert">{{ error|trans }}</p>{% endfor %}
+    {% for code in invitationCodes %}
+        <section class="cos-card" role="status" data-company-invitation-code>
+            <h2>{{ 'company.invite_code_once'|trans }}</h2>
+            <p>{{ 'company.invite_code_help'|trans }}</p>
+            <label for="invitation-secret-{{ loop.index }}">{{ 'company.copy_code'|trans }}</label>
+            <input id="invitation-secret-{{ loop.index }}" type="text" class="form-control" value="{{ code }}" readonly autocomplete="off" spellcheck="false">
+        </section>
+    {% endfor %}
+    {% if unavailable %}
+        <twig:CosAlert title="{{ 'company.unavailable'|trans }}" copy="{{ 'company.unavailable_copy'|trans }}" tone="warning" />
+    {% else %}
+    <section class="cos-section-grid" aria-label="{{ 'company.companies'|trans }}">
+        <article class="cos-card cos-page__stack" id="company-current" data-company-current="{{ organizationId }}">
+            <h2>{{ 'company.current'|trans }}</h2>
             <dl class="cos-entity-summary">
+                <div class="cos-entity-summary__item"><dt>{{ 'company.name'|trans }}</dt><dd>{{ company.name|default(organizationId) }}</dd></div>
+                <div class="cos-entity-summary__item"><dt>{{ 'Organization'|trans }}</dt><dd class="text-break">{{ organizationId }}</dd></div>
                 <div class="cos-entity-summary__item"><dt>{{ 'User'|trans }}</dt><dd>#{{ userId }}</dd></div>
-                <div class="cos-entity-summary__item"><dt>{{ 'Organization'|trans }}</dt><dd>{{ organizationId }}</dd></div>
-                <div class="cos-entity-summary__item"><dt>{{ 'Role'|trans }}</dt><dd>{{ role }}</dd></div>
+                <div class="cos-entity-summary__item"><dt>{{ 'Role'|trans }}</dt><dd>{{ ('company.role.' ~ role)|trans }}{% if company.owner_user_id|default(0) == userId %} · {{ 'company.owner'|trans }}{% endif %}</dd></div>
+                <div class="cos-entity-summary__item"><dt>{{ 'company.timezone'|trans }}</dt><dd>{{ company.timezone|default('Europe/Kiev') }}</dd></div>
             </dl>
+            <form action="/account/access" method="post" data-turbo="false" class="cos-page__stack">
+                <input type="hidden" name="csrf_token" value="{{ csrfToken }}">
+                <input type="hidden" name="operation" value="switch">
+                <label for="company-switch">{{ 'company.switch'|trans }}</label>
+                <select id="company-switch" name="organization_id" class="form-select" required>
+                    {% for membership in memberships %}
+                        <option value="{{ membership.id }}" {% if membership.id == organizationId %}selected{% endif %}>{{ membership.name }} · {{ ('company.role.' ~ membership.role)|trans }}</option>
+                    {% endfor %}
+                </select>
+                <button class="btn btn-primary" type="submit">{{ 'company.switch_submit'|trans }}</button>
+            </form>
         </article>
-
-        <article class="cos-card">
-            <p class="cos-card__eyebrow">Core permissions</p>
-            <h2 class="cos-card__title">Effective tenant access</h2>
-            <div class="cos-entity-list" role="list">
-                {% for permission in permissions %}
-                    <div class="cos-entity-summary__item" role="listitem">
-                        <span><code>{{ permission.code }}</code>code</span>
-                        <strong>{{ permission.allowed ? 'ALLOWED' : 'DENIED' }}</strong>
-                    </div>
-                {% endfor %}
-            </div>
+        <article class="cos-card cos-page__stack" id="company-create">
+            <h2>{{ 'company.create'|trans }}</h2>
+            <p>{{ 'company.create_intro'|trans }}</p>
+            <form action="/account/access" method="post" data-turbo="false" class="cos-page__stack">
+                <input type="hidden" name="csrf_token" value="{{ csrfToken }}">
+                <input type="hidden" name="operation" value="create">
+                <input type="hidden" name="creation_key" value="{{ creationKey }}">
+                <label for="company-new-name">{{ 'company.company_name'|trans }}</label>
+                <input id="company-new-name" name="name" class="form-control" required maxlength="180" autocomplete="organization">
+                <label for="company-new-timezone">{{ 'company.timezone'|trans }}</label>
+                <select id="company-new-timezone" class="form-select" name="timezone" required>
+                    {% for timezone in timezones %}<option value="{{ timezone }}" {% if timezone == 'Europe/Kiev' %}selected{% endif %}>{{ timezone }}</option>{% endfor %}
+                </select>
+                <button class="btn btn-primary" type="submit">{{ 'company.create_submit'|trans }}</button>
+            </form>
         </article>
     </section>
-
-    <twig:CosAlert
-        title="Роль щойно змінили?"
-        copy="Активна сесія може ще містити старий authentication context. Вийдіть із COS і увійдіть знову, після чого перевірте цю сторінку."
-        tone="info"
-    />
+    <section class="cos-card cos-page__stack" id="company-accept">
+        <h2>{{ 'company.join'|trans }}</h2>
+        <p>{{ 'company.join_intro'|trans }}</p>
+        <form action="/account/access" method="post" data-turbo="false" class="cos-page__stack">
+            <input type="hidden" name="csrf_token" value="{{ csrfToken }}">
+            <input type="hidden" name="operation" value="accept">
+            <label for="company-invitation-code">{{ 'company.invite_code'|trans }}</label>
+            <input id="company-invitation-code" name="invitation_code" class="form-control" required minlength="64" maxlength="64" pattern="[a-f0-9]{64}" autocomplete="off" spellcheck="false">
+            <button class="btn btn-primary" type="submit">{{ 'company.accept'|trans }}</button>
+        </form>
+    </section>
+    {% if admin %}
+    <section class="cos-card cos-page__stack" id="company-settings">
+        <h2>{{ 'company.settings'|trans }}</h2>
+        <form action="/account/access" method="post" data-turbo="false" class="cos-page__stack">
+            <input type="hidden" name="csrf_token" value="{{ csrfToken }}">
+            <input type="hidden" name="operation" value="configure">
+            <label for="company-name">{{ 'company.name'|trans }}</label>
+            <input id="company-name" name="name" class="form-control" value="{{ company.name|default('') }}" required maxlength="180">
+            <label for="company-timezone">{{ 'company.timezone'|trans }}</label>
+            <select id="company-timezone" class="form-select" name="timezone" required>
+                {% for timezone in timezones %}<option value="{{ timezone }}" {% if timezone == company.timezone|default('Europe/Kiev') %}selected{% endif %}>{{ timezone }}</option>{% endfor %}
+            </select>
+            <button class="btn btn-primary" type="submit">{{ 'company.save'|trans }}</button>
+        </form>
+    </section>
+    {% endif %}
+    <section class="cos-card cos-page__stack" id="company-domains">
+        <h2>{{ 'company.domains'|trans }}</h2>
+        <p>{{ 'company.domains_intro'|trans }}</p>
+        <div class="cos-section-grid">
+            {% for module in modules %}
+                <article class="cos-card cos-page__stack" data-company-module="{{ module.id }}" data-company-module-active="{{ module.active ? 'true' : 'false' }}">
+                    <h3>{{ module.name }}</h3>
+                    <p>{{ module.description }}</p>
+                    <p><strong>{{ (module.active ? 'company.active' : (module.configured_enabled ? 'company.blocked' : 'company.disabled'))|trans }}</strong> · {{ (module.installed ? 'company.installed' : 'company.not_installed')|trans }}{% if module.installed and not module.current %} · {{ 'company.upgrade_needed'|trans }}{% endif %}</p>
+                    {% if module.dependencies is not empty %}<p>{{ 'company.dependencies'|trans }} {{ module.dependencies|join(', ') }}</p>{% endif %}
+                    {% if admin and module.readiness %}<p>{{ 'company.readiness'|trans }} {{ module.readiness }}{% if not module.schema_ready %} · {{ 'company.schema_unavailable'|trans }}{% endif %}</p>{% endif %}
+                    {% if not module.runtime_available %}<small>{{ 'company.runtime_missing'|trans }}</small>{% endif %}
+                    {% if admin and (module.runtime_available or module.configured_enabled) %}
+                    <form action="/account/access" method="post" data-turbo="false" class="cos-uw__row">
+                        <input type="hidden" name="csrf_token" value="{{ csrfToken }}">
+                        <input type="hidden" name="module_id" value="{{ module.id }}">
+                        {% if module.installed and not module.current %}
+                            <button class="btn btn-outline-primary" type="submit" name="operation" value="upgrade_module">{{ 'company.upgrade'|trans }}</button>
+                        {% elseif not module.active and module.runtime_available and module.schema_ready %}
+                            <button class="btn btn-primary" type="submit" name="operation" value="enable_module">{{ 'company.enable'|trans }}</button>
+                        {% endif %}
+                        {% if module.configured_enabled %}
+                            <button class="btn btn-outline-secondary" type="submit" name="operation" value="disable_module">{{ 'company.disable'|trans }}</button>
+                        {% endif %}
+                    </form>
+                    {% endif %}
+                </article>
+            {% else %}<p>{{ 'company.no_domains'|trans }}</p>{% endfor %}
+        </div>
+    </section>
+    {% if admin %}
+    <section class="cos-card cos-page__stack" id="company-team">
+        <h2>{{ 'company.team'|trans }}</h2>
+        <form action="/account/access" method="post" data-turbo="false" class="cos-page__stack">
+            <input type="hidden" name="csrf_token" value="{{ csrfToken }}">
+            <input type="hidden" name="operation" value="invite">
+            <label for="company-invite-email">{{ 'company.employee_email'|trans }}</label>
+            <input id="company-invite-email" name="email" type="email" class="form-control" maxlength="160" required autocomplete="off">
+            <label for="company-invite-role">{{ 'company.role'|trans }}</label>
+            <select id="company-invite-role" name="role" class="form-select" required>
+                {% for item in roles %}<option value="{{ item }}">{{ ('company.role.' ~ item)|trans }}</option>{% endfor %}
+            </select>
+            <button class="btn btn-primary" type="submit">{{ 'company.invite'|trans }}</button>
+        </form>
+        <h3>{{ 'company.members'|trans }}</h3>
+        {% for member in team %}
+            <article class="cos-card cos-page__stack" data-company-member="{{ member.user_id }}">
+                <strong class="text-break">{{ member.full_name }} · {{ member.email }}</strong>
+                <p>{{ ('company.role.' ~ member.role)|trans }} · {{ ('company.status.' ~ member.status)|trans }}{% if member.user_id == company.owner_user_id|default(0) %} · {{ 'company.owner'|trans }}{% endif %}</p>
+                {% if member.user_id != userId and member.user_id != company.owner_user_id|default(0) and member.role != 'admin' and member.status != 'INVITED' and member.home_org != organizationId %}
+                    <form action="/account/access" method="post" data-turbo="false" class="cos-page__stack">
+                        <input type="hidden" name="csrf_token" value="{{ csrfToken }}">
+                        <input type="hidden" name="operation" value="change_member">
+                        <input type="hidden" name="member_id" value="{{ member.user_id }}">
+                        <label for="member-role-{{ member.user_id }}">{{ 'company.member_role'|trans }}</label>
+                        <select id="member-role-{{ member.user_id }}" name="role" class="form-select" required>
+                            {% for item in roles %}<option value="{{ item }}" {% if item == member.role %}selected{% endif %}>{{ ('company.role.' ~ item)|trans }}</option>{% endfor %}
+                        </select>
+                        <label for="member-status-{{ member.user_id }}">{{ 'company.status'|trans }}</label>
+                        <select id="member-status-{{ member.user_id }}" name="status" class="form-select" required>
+                            {% for item in ['ACTIVE','SUSPENDED','REVOKED'] %}<option value="{{ item }}" {% if item == member.status %}selected{% endif %}>{{ ('company.status.' ~ item)|trans }}</option>{% endfor %}
+                        </select>
+                        <button type="submit" class="btn btn-outline-primary">{{ 'company.save_access'|trans }}</button>
+                    </form>
+                {% elseif member.home_org == organizationId and member.user_id != userId %}
+                    <small>{{ 'company.legacy_account'|trans }}</small>
+                {% endif %}
+            </article>
+        {% else %}<p>{{ 'company.no_members'|trans }}</p>{% endfor %}
+        <h3>{{ 'company.invitations'|trans }}</h3>
+        {% for item in invitations %}
+            <article class="cos-card cos-page__stack" data-company-invitation="{{ item.id }}">
+                <strong class="text-break">{{ item.email }} · {{ ('company.role.' ~ item.role)|trans }}</strong>
+                <span>{{ ('company.status.' ~ item.effective_status)|trans }} · {{ item.expires_at }} UTC</span>
+                {% if item.effective_status == 'PENDING' %}
+                    <form action="/account/access" method="post" data-turbo="false">
+                        <input type="hidden" name="csrf_token" value="{{ csrfToken }}">
+                        <input type="hidden" name="operation" value="revoke_invitation">
+                        <input type="hidden" name="invitation_id" value="{{ item.id }}">
+                        <button class="btn btn-outline-secondary" type="submit">{{ 'company.revoke'|trans }}</button>
+                    </form>
+                {% endif %}
+            </article>
+        {% else %}<p>{{ 'company.no_invites'|trans }}</p>{% endfor %}
+    </section>
+    {% endif %}
+    {% endif %}
+    <section class="cos-card cos-page__stack">
+        <h2>{{ 'company.effective'|trans }}</h2>
+        <div class="cos-entity-list" role="list">
+            {% for permission in permissions %}
+                <div class="cos-entity-summary__item" role="listitem">
+                    <span><code>{{ permission.code }}</code></span>
+                    <strong>{{ (permission.allowed ? 'company.allowed' : 'company.denied')|trans }}</strong>
+                </div>
+            {% endfor %}
+        </div>
+        <p>{{ 'company.permission_help'|trans }}</p>
+    </section>
 </section>
 {% endblock %}
