@@ -73,7 +73,12 @@ final readonly class FederationTrustedOutcomeEvidenceResolver
                     continue;
                 }
             } else {
-                $observation = $owner->observe($goal->organizationId, $id, $from, $to);
+                try {
+                    $observation = $owner->observe($goal->organizationId, $id, $from, $to);
+                } catch (FederationOutcomeSourceNotReady) {
+                    // An incomplete bounded Domain read is unknown, never a verified zero.
+                    continue;
+                }
             }
             if (!is_array($observation)
                 || !is_scalar($observation['value'] ?? null)

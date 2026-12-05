@@ -19,6 +19,7 @@ $body='{"capability_id":"property.bulk.create","items":[]}';
 $sign=static fn(string $origin,string $secret,string $payload):string=>hash_hmac(
     'sha256',implode("\n",[$origin,$time,$nonce,$payload]),$secret);
 $verifier->verify('ai',$time,$nonce,$sign('ai',$ai,$body),$body,(int)$time);
+if (!$verifier->aiEnabledFor('tenant-1') || $verifier->aiEnabledFor('tenant-2')) throw new RuntimeException('AI intake readiness crossed tenant.');
 $verifier->verify('cron',$time,$nonce,$sign('cron',$cron,$body),$body,(int)$time);
 $deny=static function(callable $call):void {
     try { $call(); } catch(DomainException) { return; }
@@ -36,6 +37,8 @@ $deny(fn()=>(new AutomationIntentSignatureVerifier('short','','tenant-1'))
 $store=file_get_contents($root.'/symfony/src/Persistence/Capability/CanonicalAutomationIntentStore.php');
 if (!str_contains($store,'$this->property->stage(')
     || !str_contains($store,'pending_review')
+    || !str_contains($store,'public function submitCommercial(')
+    || !str_contains($store,'public function adoptCommercial(')
     || str_contains($store,'->advance(')
     || str_contains($store,'->executeApproved(')
     || str_contains($store,'cos_workflow_runs')

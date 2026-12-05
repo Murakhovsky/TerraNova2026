@@ -30,6 +30,10 @@ use Kernel\Tenant\Model\TenantContext;
 use Kernel\Tenant\Model\TenantPermissions;
 use Platform\Orchestration\Goal\GoalSpecification;
 use Platform\Orchestration\Goal\FederationGolden50GoalProfile;
+use Platform\Orchestration\Goal\FederationCommercialGoalProfile;
+use App\Persistence\Federation\FederationCommercialPlanProposalService;
+use App\Persistence\Capability\CanonicalAutomationIntentStore;
+use Platform\Orchestration\Goal\FederationCommercialPlanIntent;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -58,6 +62,8 @@ final readonly class GoalsWorkspaceController
         private QueryBusInterface $queries,
         private GrowthMarketDiscoveryBoundary $growth,
         private FederationCanonicalReceiptInspector $receiptInspector,
+        private FederationCommercialPlanProposalService $commercialPlans,
+        private CanonicalAutomationIntentStore $automationIntents,
     ) {
     }
 
@@ -82,6 +88,11 @@ final readonly class GoalsWorkspaceController
         $goals = $this->goals->listGoals($tenant, 50, $goalFilter);
         if ($goalFilter!==null && count($goals)!==1) return new Response('Goal not found.',404);
         if ($focusedRun===''&&$focusedGoal!=='') $runs=array_values(array_filter($runs,static fn(array $r):bool=>$r['goal_id']===$focusedGoal));
+        // Historical KPI preview is bounded to a focused Goal; do not issue a
+        // full cross-Domain aggregate for every row in the list.
+        if ($goalFilter!==null) {
+            $goals[0]['commercial_progress']=GoalMetricPresentation::commercialProgress($tenant,$this->outcomes,$goals[0],$now);
+        }
         $goalTitles = array_column($goals, 'desired_result', 'id');
         $goalOwners = array_column($goals, 'owner', 'id');
         $context = new WebExtensionContext(
@@ -94,6 +105,30 @@ final readonly class GoalsWorkspaceController
             aiAvailable: false, connectionState: ShellConnectionState::Stale,
         );
         $targets = $this->planningTargets($tenant, $metrics);
+        if ($goalFilter!==null && ($goals[0]['criteria'][0]['id']??null)===FederationCommercialGoalProfile::METRIC
+            && $goals[0]['owner']===$tenant->userId()->value()) {
+            // Do not advertise operations outside the immutable Goal allowlist.
+            if (!in_array(FederationCommercialGoalProfile::DISCOVERY,$goals[0]['allowed_capabilities'],true)) $targets['universes']=[];
+            if (!in_array(FederationCommercialGoalProfile::SALES_TASK,$goals[0]['allowed_capabilities'],true)) $targets['deals']=[];
+            $goals[0]['ai_intake_enabled']=$this->automationIntents->commercialIntakeEnabled($tenant);
+            $goals[0]['ai_proposals']=[];
+            try { $goals[0]['ai_proposals']=$this->automationIntents->pendingCommercial($tenant,$goals[0]['id']); }
+            catch (Throwable) { $goals[0]['ai_proposals_unavailable']=true; }
+            // The user may share this explicitly with the configured agent.
+            // No customer names, contact information, secrets or automatic transmission.
+            $goals[0]['ai_context']=[
+                'kind'=>FederationCommercialPlanIntent::KIND,'goal_id'=>$goals[0]['id'],'goal_version'=>$goals[0]['version'],
+                'criterion'=>$goals[0]['criteria'][0],'deadline'=>$goals[0]['deadline'],
+                'available_operations'=>array_values(array_filter([
+                    $targets['universes']!==[]?FederationCommercialGoalProfile::DISCOVERY:null,
+                    $targets['deals']!==[]?FederationCommercialGoalProfile::SALES_TASK:null,
+                ])),
+                'universe_ids'=>array_slice(array_keys($targets['universes']),0,20),
+                'deal_ids'=>array_map('strval',array_slice(array_keys($targets['deals']),0,20)),
+                'limits'=>['discovery_limit'=>200,'due_in_minutes'=>43200,'max_operations'=>2],
+                'execution_authority'=>'none',
+            ];
+        }
         $capabilityLabels = [];
         $plansByGoal = [];
         $planVersions = [];
@@ -292,6 +327,8 @@ final readonly class GoalsWorkspaceController
             $allowedCapabilities = FederationGolden50GoalProfile::capabilities($criterion,$target);
             if (in_array($criterion, FederationSmallTaskPlanFactory::CRITERIA, true)) {
                 $allowedCapabilities = [FederationSmallTaskPlanFactory::CAPABILITY];
+            } elseif ($criterion === FederationCommercialGoalProfile::METRIC) {
+                $allowedCapabilities = FederationCommercialGoalProfile::CAPABILITIES;
             }
         } catch (DomainException) {
             return new RedirectResponse('/workspace/goals?error=invalid_input',303);
@@ -324,7 +361,8 @@ final readonly class GoalsWorkspaceController
                     return new RedirectResponse('/workspace/goals?error=invalid_input', 303);
                 }
             }
-            return new RedirectResponse('/workspace/goals?created=1', 303);
+            return new RedirectResponse('/workspace/goals?created=1'.($criterion===FederationCommercialGoalProfile::METRIC
+                ? '&goal='.rawurlencode($goal->goalId) : ''), 303);
         } catch (DomainException) {
             return self::denied();
         } catch (Throwable) {
@@ -359,6 +397,29 @@ final readonly class GoalsWorkspaceController
                     throw new DomainException('Discovery slot and limit must be positive integers.');
                 }
                 $this->discoveryPlans->propose($actor,$goalId,$universe,(int)$slot,(int)$limit);
+            } elseif ($kind==='commercial-ai-adopt') {
+                if (!FederationCommercialGoalProfile::supports($goal)) throw new DomainException('Commercial Goal is required.');
+                $plan=$this->automationIntents->adoptCommercial($actor,$goalId,
+                    (string)$request->request->get('intent_id',''),(string)$request->request->get('reviewed_digest',''));
+                return new RedirectResponse('/workspace/goals?'.http_build_query([
+                    'goal'=>$goalId,'plan'=>$plan['plan_id'],'notice'=>'plan_proposed',
+                ]),303);
+            } elseif ($kind==='commercial') {
+                if (!FederationCommercialGoalProfile::supports($goal)) throw new DomainException('Commercial Goal is required.');
+                $universe=trim((string)$request->request->get('universe_id',''));
+                $deal=trim((string)$request->request->get('deal_id',''));
+                $limit=(string)$request->request->get('discovery_limit','');
+                $minutes=(string)$request->request->get('due_in_minutes','');
+                if (($universe!==''&&!ctype_digit($limit)) || ($deal!==''&&!ctype_digit($minutes))) {
+                    throw new DomainException('Commercial operation input is invalid.');
+                }
+                if ($deal!==''&&!isset($this->salesTargets($actor)[$deal])) throw new DomainException('Task deal unavailable in tenant.');
+                $plan=$this->commercialPlans->propose($actor,$goalId,
+                    $universe!==''?['universe_id'=>$universe,'limit'=>(int)$limit]:null,
+                    $deal!==''?['deal_id'=>$deal,'title'=>trim((string)$request->request->get('title','')),'due_in_minutes'=>(int)$minutes]:null);
+                return new RedirectResponse('/workspace/goals?'.http_build_query([
+                    'goal'=>$goalId,'plan'=>$plan['plan_id'],'notice'=>'plan_proposed',
+                ]),303);
             } elseif ($kind==='small-tasks') {
                 $count=(string)$request->request->get('task_count','');
                 if (!in_array($count,['1','2','3'],true)) {
@@ -495,7 +556,9 @@ final readonly class GoalsWorkspaceController
                 // Missing read source: no arbitrary target input.
             }
         }
-        if ($metrics[FederationGolden50GoalProfile::METRIC]['plan_ready']) {
+        if ($metrics[FederationGolden50GoalProfile::METRIC]['plan_ready'] || $metrics[FederationCommercialGoalProfile::METRIC]['plan_ready']) {
+            try { $this->bindings->requireExecutable($actor,FederationCommercialGoalProfile::DISCOVERY); }
+            catch (Throwable) { return $targets; }
             try {
                 foreach ($this->growth->universes($actor->organizationId()->value()) as $item) {
                     if (($item['enabled'] ?? false) && ($item['organization_id'] ?? '') === $actor->organizationId()->value()

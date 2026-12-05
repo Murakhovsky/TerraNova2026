@@ -15,6 +15,7 @@ security:
       access_denied_handler: App\Security\JsonAccessDeniedHandler
 
   access_control:
+    - { path: '^/api/v1/capability-intents/commercial-goal$', roles: PUBLIC_ACCESS, methods: [POST] }
     - { path: '^/api/v1/capability-intents/sales-business$', roles: PUBLIC_ACCESS, methods: [POST] }
     - { path: '^/api/v1/capability-intents/sales-business/review(?:/|$)', roles: IS_AUTHENTICATED_FULLY }
     - { path: '^/api/v1/capability-intents/product-business$', roles: PUBLIC_ACCESS, methods: [POST] }

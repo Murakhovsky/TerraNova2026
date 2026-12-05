@@ -12,6 +12,7 @@ use Kernel\Tenant\Model\TenantContext;
 use Kernel\Tenant\Model\TenantPermissions;
 use LogicException;
 use Platform\Orchestration\Goal\ExecutionRunPolicy;
+use Platform\Orchestration\Goal\FederationCommercialGoalProfile;
 use Platform\Orchestration\Goal\FederationStepCursor;
 use Platform\Orchestration\Goal\GoalOutcomeEvaluator;
 use Platform\Orchestration\Goal\GoalPlanValidator;
@@ -203,6 +204,7 @@ final readonly class FederationGoalStore
                 'target'=>(string)($step['input']['target_id']??''),
                 'title'=>(string)($step['input']['parameters']['title']??''),
                 'due_in_minutes'=>($step['capability_id']??null)==='sales.create_task' ? (int)($step['input']['parameters']['due_in_minutes']??0) : null,
+                'discovery_limit'=>($step['capability_id']??null)==='growth.market.discovery' ? (int)($step['input']['parameters']['limit']??0) : null,
                 'depends_on'=>(array)($step['depends_on']??[]),
                 'side_effect'=>(string)($step['side_effect_level']??'unknown'),
                 'version'=>(string)($step['capability_version']??''),
@@ -752,6 +754,18 @@ final readonly class FederationGoalStore
             }
             $from = new DateTimeImmutable((string) $row['created_at'], new DateTimeZone('UTC'));
             $to = new DateTimeImmutable('now', new DateTimeZone('UTC'));
+            // A commercial period KPI explicitly measures the Goal window,
+            // not just the duration of the last technical Run.
+            if (FederationCommercialGoalProfile::supports($spec)) {
+                $created = $this->db->fetchOne(
+                    'SELECT created_at FROM cos_federation_goals WHERE organization_id=:org AND goal_id=:goal',
+                    ['org'=>$org,'goal'=>$spec->goalId],
+                );
+                if (!is_string($created)) throw new DomainException('Commercial Goal creation time unavailable.');
+                [$from,$to] = FederationCommercialGoalProfile::window(
+                    new DateTimeImmutable($created, new DateTimeZone('UTC')), $spec->deadline, $to,
+                );
+            }
             $observations = $this->outcomes->collect($spec, $from, $to, $actor, $runId);
             $evaluation = $this->evaluator->evaluate($spec, $observations);
             $evaluation['run_id'] = $runId;

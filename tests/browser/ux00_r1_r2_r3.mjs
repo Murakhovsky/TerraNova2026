@@ -1721,6 +1721,48 @@ try {
       Number(sqlExecute("SELECT COUNT(*) FROM cos_workflow_runs WHERE organization_id='default' AND source_plan_id IN ('"+firstPlanId+"','"+secondPlanId+"')"))===0,
       'P1 revision mutated an old plan or executed');
     add('P1.immutable_manual_plan_revision',{goal_id:goalRevisionId,first_plan:firstPlanId,second_plan:secondPlanId,runs:0});
+    // Commercial KPI is a real period read; building and revising a Plan never creates a Run.
+    await page.goto(abs('/workspace/goals'),{waitUntil:'domcontentloaded'});
+    const commercialDraftKey=await page.locator('form[action="/workspace/goals/create"] input[name="draft_key"]').inputValue();
+    const commercialDraft={csrf_token:csrf,draft_key:commercialDraftKey,desired_result:'P1 confirmed sales '+uid,
+      criterion:'finance.confirmed_sales',target:'10',deadline:'2099-11-27'};
+    const commercialCreated=await admin.request.post(abs('/workspace/goals/create'),{form:commercialDraft,maxRedirects:0});
+    const commercialUrl=new URL(commercialCreated.headers()['location']||'/',base);
+    const commercialGoal=commercialUrl.searchParams.get('goal');
+    assert(commercialCreated.status()===303&&/^goal-[a-f0-9]{24}$/.test(commercialGoal||''),'Commercial KPI Goal not created');
+    const commercialReplay=await admin.request.post(abs('/workspace/goals/create'),{form:commercialDraft,maxRedirects:0});
+    assert(commercialReplay.headers()['location']===commercialCreated.headers()['location'],'Commercial Goal replay created another Goal');
+    await page.goto(commercialUrl.toString(),{waitUntil:'domcontentloaded'});
+    const commercialCard=page.locator('[data-goal-id="'+commercialGoal+'"]');
+    assert(await commercialCard.locator('[data-confirmed-sales-value="0"]').count()===1,'Commercial KPI did not show verified zero for new Goal');
+    const commercialForm=commercialCard.locator('[data-commercial-plan-form]');
+    assert(await commercialForm.locator('select[name="deal_id"] option[value="'+dealNumber+'"]').count()===1,'Native deal not available in commercial planner');
+    const commercialBuild='/workspace/goals/'+commercialGoal+'/plans/build';
+    const cp={csrf_token:csrf,scenario:'commercial',deal_id:String(dealNumber),title:'Commercial follow up',due_in_minutes:'60'};
+    const badCP=await admin.request.post(abs(commercialBuild),{form:{...cp,deal_id:'999999999'},maxRedirects:0});
+    assert((badCP.headers()['location']||'').includes('blocker='),'Unavailable commercial target was accepted');
+    const commercialPlan=await admin.request.post(abs(commercialBuild),{form:cp,maxRedirects:0});
+    const commercialPlanUrl=new URL(commercialPlan.headers()['location']||'/',base);
+    const commercialPlanId=commercialPlanUrl.searchParams.get('plan');
+    assert(commercialPlan.status()===303&&/^plan-[a-f0-9]{24}$/.test(commercialPlanId||''),'Native commercial Plan was not proposed');
+    const commercialPlanReplay=await admin.request.post(abs(commercialBuild),{form:cp,maxRedirects:0});
+    assert(commercialPlanReplay.headers()['location']===commercialPlan.headers()['location'],'Commercial Plan replay duplicated');
+    await page.goto(commercialPlanUrl.toString(),{waitUntil:'domcontentloaded'});
+    const commercialEdit=page.locator('[data-commercial-plan-form]');
+    assert(await commercialEdit.locator('[name="title"]').inputValue()===cp.title &&
+      await commercialEdit.locator('[name="deal_id"]').inputValue()===cp.deal_id,'Commercial Plan revision did not preload');
+    const editedCommercial=await admin.request.post(abs(commercialBuild),{form:{...cp,title:'Edited commercial follow up'},maxRedirects:0});
+    const cp2=new URL(editedCommercial.headers()['location']||'/',base).searchParams.get('plan');
+    assert(/^plan-[a-f0-9]{24}$/.test(cp2||'')&&cp2!==commercialPlanId&&
+      sqlExecute("SELECT CONCAT(plan_version,'|',state) FROM cos_federation_plans WHERE organization_id='default' AND plan_id='"+cp2+"'")==='2|proposed'&&
+      Number(sqlExecute("SELECT COUNT(*) FROM cos_workflow_runs WHERE organization_id='default' AND source_plan_id IN ('"+commercialPlanId+"','"+cp2+"')"))===0,
+      'Commercial Plan revision was not immutable or executed');
+    const unsignedAI=await admin.request.post(abs('/api/v1/capability-intents/commercial-goal'),{
+      data:{kind:'federation.commercial_plan.v1',goal_id:commercialGoal,goal_version:1,rationale:'Unsigned',discovery:null,task:{deal_id:String(dealNumber),title:'Unsafe',due_in_minutes:60}}});
+    assert(unsignedAI.status()===403,'Unsigned commercial AI proposal accepted or misrouted');
+    assert(Number(sqlExecute("SELECT COUNT(*) FROM cos_capability_automation_intents WHERE organization_id='default' AND JSON_UNQUOTE(JSON_EXTRACT(payload_json,'$.goal_id'))='"+commercialGoal+"'"))===0,
+      'Unsigned AI proposal created a durable intent');
+    add('P1.commercial_kpi_and_manual_fallback',{goal_id:commercialGoal,observed:0,plan_id:commercialPlanId,new_plan:cp2,runs:0,unsigned_ai:'denied'});
     await page.goto(abs('/sales/deals/'+dealNumber),{waitUntil:'domcontentloaded'});
     const createHref=await page.locator('a[href^="/workspace/unified/business/sales.order/new"]').getAttribute('href');
     assert(new URL(createHref,base).searchParams.get('deal_id')===String(dealNumber),'P1 missing linked CRM order intake');

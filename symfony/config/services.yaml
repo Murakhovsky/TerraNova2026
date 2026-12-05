@@ -3136,6 +3136,7 @@ services:
   App\Persistence\Finance\FinancePaidSettlementOutcomeProvider: ~
   App\Persistence\Finance\FinanceMarketingSpendImportOutcomeProvider: ~
   App\Persistence\Finance\FinanceOrderRunOutcomeProvider: ~
+  App\Persistence\Finance\ConfirmedSalesOutcomeProvider: ~
   App\Persistence\Sales\SalesOrderRunOutcomeProvider: ~
   App\Persistence\Sales\SalesBusinessRunOutcomeProvider: ~
   Domains\Finance\Bootstrap\FinanceDomainModule:
@@ -4339,6 +4340,7 @@ services:
 
   Platform\Orchestration\Goal\FederationDiscoveryPlanFactory: ~
   Platform\Orchestration\Goal\FederationSmallTaskPlanFactory: ~
+  Platform\Orchestration\Goal\FederationCommercialGoalPlanFactory: ~
   Platform\Orchestration\Goal\FederationCandidateFanoutPlanner: ~
   Platform\Orchestration\Goal\FederationGoalAggregateProjector: ~
   Platform\Orchestration\Goal\FederationDiscoverySourceMatcher: ~
@@ -4446,6 +4448,7 @@ services:
         - '@App\Persistence\Finance\FinancePaidSettlementOutcomeProvider'
         - '@App\Persistence\Finance\FinanceMarketingSpendImportOutcomeProvider'
         - '@App\Persistence\Finance\FinanceOrderRunOutcomeProvider'
+        - '@App\Persistence\Finance\ConfirmedSalesOutcomeProvider'
         - '@App\Persistence\Sales\SalesOrderRunOutcomeProvider'
         - '@App\Persistence\Sales\SalesBusinessRunOutcomeProvider'
         - '@Domains\Growth\Application\Service\GrowthInboundResponseOutcomeEvidenceProvider'
@@ -4722,4 +4725,6 @@ services:
     arguments:
       $productPlans: '@App\Persistence\ProductManagement\ProductGovernedPlanProposalService'
       $salesPlans: '@App\Persistence\Sales\SalesGovernedPlanProposalService'
+      $commercialPlans: '@App\Persistence\Federation\FederationCommercialPlanProposalService'
+      $goals: '@App\Persistence\Federation\FederationGoalStore'
       $catalog: '@Kernel\Module\CanonicalCapabilityCatalog'

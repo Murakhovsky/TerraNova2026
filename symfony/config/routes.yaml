@@ -230,6 +230,11 @@ cos_automation_intents_product_submit:
   controller: App\Http\Api\V1\Controller\CanonicalAutomationIntentController::submitProduct
   methods: [POST]
 
+cos_automation_intents_commercial_submit:
+  path: /api/v1/capability-intents/commercial-goal
+  controller: App\Http\Api\V1\Controller\CanonicalAutomationIntentController::submitCommercial
+  methods: [POST]
+
 cos_automation_intents_sales_submit:
   path: /api/v1/capability-intents/sales-business
   controller: App\Http\Api\V1\Controller\CanonicalAutomationIntentController::submitSales

@@ -166,9 +166,36 @@
 
                 {% endif %}
                 {% set criterionId = goal.criteria[0].id|default('') %}
+                {% if criterionId == 'finance.confirmed_sales' %}
+                    <section class="cos-card" data-confirmed-sales-progress>
+                        <h4 class="cos-card__title">Підтверджені продажі за період цілі</h4>
+                        {% if goal.commercial_progress is not defined %}
+                            <a class="cos-button cos-button--ghost" href="{{ path('cos_federation_goals_index',{goal:goal.id}) }}">Переглянути фактичний прогрес</a>
+                        {% elseif goal.commercial_progress.status|default('unknown') == 'observed' %}
+                            <p class="cos-card__copy" data-confirmed-sales-value="{{ goal.commercial_progress.value }}"><strong>{{ goal.commercial_progress.value }} / {{ goal.criteria[0].expected }}</strong> підтверджених замовлень.</p>
+                            <p class="cos-card__copy">{{ goal.commercial_progress.window_start }} — {{ goal.commercial_progress.window_end }}. Це вимірювання бізнес-результату за період, а не причинний результат Workflow.</p>
+                            {% if mode == 'expert' %}
+                                <details><summary>Джерело та докази</summary>
+                                    <p><code>{{ goal.commercial_progress.source }}</code></p>
+                                    {% for reference in goal.commercial_progress.evidence %}<p><code>{{ reference }}</code></p>{% endfor %}
+                                </details>
+                            {% endif %}
+                        {% else %}
+                            <p class="cos-card__copy" role="status">Дані недоступні або неповні. Значення невідоме, не нуль.</p>
+                        {% endif %}
+                    </section>
+                {% endif %}
                 {% if actorId is not defined or goal.owner == actorId %}
                 {% set revisionSteps = [] %}
+                {% set priorDiscovery = null %}
+                {% set priorCommercialTask = null %}
                 {% for existingPlan in plansByGoal[goal.id]|default([]) %}
+                    {% if criterionId == 'finance.confirmed_sales' and existingPlan.plan_id == focusedPlan|default('') %}
+                        {% for step in existingPlan.steps %}
+                            {% if step.capability == 'growth.market.discovery' %}{% set priorDiscovery = step %}{% endif %}
+                            {% if step.capability == 'sales.create_task' %}{% set priorCommercialTask = step %}{% endif %}
+                        {% endfor %}
+                    {% endif %}
                     {% if existingPlan.plan_id == focusedPlan|default('') and existingPlan.steps|length >= 1 and existingPlan.steps|length <= 3 %}
                         {% set validTaskPlan = true %}
                         {% for step in existingPlan.steps %}
@@ -177,9 +204,9 @@
                         {% if validTaskPlan %}{% set revisionSteps = existingPlan.steps %}{% endif %}
                     {% endif %}
                 {% endfor %}
-                <details class="cos-page__stack" data-goal-plan-builder {% if revisionSteps %}open{% endif %}>
-                    <summary class="cos-button cos-button--primary">{% if revisionSteps %}Створити нову версію плану{% else %}Побудувати план{% endif %}</summary>
-                    {% if revisionSteps %}<p role="status">Початкові значення взято з обраного плану. Змінена версія потребує власного погодження; попередня версія та її запуски залишаються незмінними.</p>{% endif %}
+                <details class="cos-page__stack" data-goal-plan-builder {% if revisionSteps or priorDiscovery or priorCommercialTask %}open{% endif %}>
+                    <summary class="cos-button cos-button--primary">{% if revisionSteps or priorDiscovery or priorCommercialTask %}Створити нову версію плану{% else %}Побудувати план{% endif %}</summary>
+                    {% if revisionSteps or priorDiscovery or priorCommercialTask %}<p role="status">Початкові значення взято з обраного плану. Змінена версія потребує власного погодження; попередня версія та її запуски залишаються незмінними.</p>{% endif %}
                     {% if criterionId == 'federation.verified_proposals' and goal.criteria[0].expected|default(0) == 50 and planningTargets.universes is not empty %}
                         <p class="cos-card__copy">Еталонний Golden 50. Спочатку побудуємо один Discovery-крок із реального Growth Universe, а не 50 фіктивних лідів.</p>
                         <form method="post" action="{{ path('cos_federation_goals_build_plan', {goalId:goal.id}) }}" class="cos-page__stack">
@@ -198,6 +225,80 @@
                             </div>
                             <button class="cos-button cos-button--primary" type="submit">Зберегти Discovery-план</button>
                         </form>
+                    {% elseif criterionId == 'finance.confirmed_sales' and (('growth.market.discovery' in goal.allowed_capabilities and planningTargets.universes is not empty) or ('sales.create_task' in goal.allowed_capabilities and planningTargets.deals is not empty)) %}
+                        <p class="cos-card__copy">Ручний міждоменний план: оберіть одне або два завдання. Growth шукає можливості у вже підключеному джерелі, Sales створює завдання для окремо обраної реальної угоди. Немає автоматичного зв'язку нових результатів Growth з цією угодою; виконання потребує погодження.</p>
+                        <form method="post" action="{{ path('cos_federation_goals_build_plan', {goalId:goal.id}) }}" class="cos-page__stack" data-commercial-plan-form>
+                            <input type="hidden" name="csrf_token" value="{{ csrfToken }}">
+                            <input type="hidden" name="scenario" value="commercial">
+                            {% if 'growth.market.discovery' in goal.allowed_capabilities and planningTargets.universes is not empty %}
+                                <fieldset class="cos-card">
+                                    <legend>Growth · пошук можливостей (необов'язково)</legend>
+                                    <label class="cos-field"><span>Активне джерело</span><select class="cos-input" name="universe_id">
+                                        <option value="">Не додавати пошук</option>
+                                        {% for id,name in planningTargets.universes %}<option value="{{ id }}" {% if priorDiscovery and priorDiscovery.target == id %}selected{% endif %}>{{ name }}</option>{% endfor %}
+                                    </select></label>
+                                    <label class="cos-field"><span>Максимальна кількість кандидатів</span>
+                                        <input class="cos-input" type="number" min="1" max="200" name="discovery_limit" value="{{ priorDiscovery.discovery_limit|default(3) }}"></label>
+                                </fieldset>
+                            {% endif %}
+                            {% if 'sales.create_task' in goal.allowed_capabilities and planningTargets.deals is not empty %}
+                                <fieldset class="cos-card">
+                                    <legend>Sales · завдання для наявної угоди (необов'язково)</legend>
+                                    <label class="cos-field"><span>Угода</span><select class="cos-input" name="deal_id">
+                                        <option value="">Не додавати завдання</option>
+                                        {% for id,name in planningTargets.deals %}<option value="{{ id }}" {% if priorCommercialTask and priorCommercialTask.target == id %}selected{% endif %}>{{ name }}</option>{% endfor %}
+                                    </select></label>
+                                    <label class="cos-field"><span>Назва завдання</span>
+                                        <input class="cos-input" name="title" maxlength="220" value="{{ priorCommercialTask.title|default('') }}" placeholder="Уточнити потреби клієнта"></label>
+                                    <label class="cos-field"><span>Термін, хвилин від створення</span>
+                                        <input class="cos-input" type="number" min="1" max="43200" name="due_in_minutes" value="{{ priorCommercialTask.due_in_minutes|default(60) }}"></label>
+                                </fieldset>
+                            {% endif %}
+                            <p class="cos-card__copy">AI може бути недоступним; цей ручний план не використовує зовнішній агент, не резервує бюджет і не генерує продажі.</p>
+                            <button type="submit" class="cos-button cos-button--primary">Зберегти комерційний план на погодження</button>
+                        </form>
+                        {% if goal.ai_context is defined %}
+                            <section class="cos-card" data-commercial-ai-proposals>
+                                <h4 class="cos-card__title">Пропозиції від зовнішнього AI</h4>
+                                <p class="cos-card__copy">Агент може запропонувати лише наявні операції. Після приймання створюється чернетка канонічного плану; незалежне погодження та запуск залишаються окремими.</p>
+                                {% if goal.ai_intake_enabled %}
+                                    <details><summary>Контекст для підключеного агента</summary>
+                                        <p class="cos-card__copy">Скопіюйте контекст до дозволеного агента. Підписаний прийом: POST <code>/api/v1/capability-intents/commercial-goal</code>. COS не надсилає ці дані автоматично.</p>
+                                        <pre class="cos-card__copy">{{ goal.ai_context|json_encode(constant('JSON_PRETTY_PRINT')) }}</pre>
+                                    </details>
+                                {% else %}
+                                    <p class="cos-card__copy" role="status">Підписаний прийом AI для цієї компанії не налаштовано. Ручний план доступний.</p>
+                                {% endif %}
+                                {% if goal.ai_proposals_unavailable|default(false) %}
+                                    <p role="status">Не вдалося перевірити пропозиції. Нічого не прийнято.</p>
+                                {% elseif goal.ai_proposals is empty %}
+                                    <p class="cos-card__copy">Немає нових підписаних пропозицій для цієї версії цілі.</p>
+                                {% else %}
+                                    {% for proposal in goal.ai_proposals %}
+                                        {% set discoveryAvailable = proposal.discovery is null or planningTargets.universes[proposal.discovery.universe_id] is defined %}
+                                        {% set taskAvailable = proposal.task is null or planningTargets.deals[proposal.task.deal_id] is defined %}
+                                        <article class="cos-card" data-commercial-ai-intent="{{ proposal.intent_id }}">
+                                            <p class="cos-card__copy"><strong>Обґрунтування агента (неперевірена пропозиція):</strong> {{ proposal.rationale }}</p>
+                                            {% if proposal.discovery %}<p class="cos-card__copy">Growth: {{ planningTargets.universes[proposal.discovery.universe_id]|default('Джерело недоступне') }}, до {{ proposal.discovery.limit }} кандидатів.</p>{% endif %}
+                                            {% if proposal.task %}<p class="cos-card__copy">Sales: {{ planningTargets.deals[proposal.task.deal_id]|default('Угода недоступна') }} · {{ proposal.task.title }} · {{ proposal.task.due_in_minutes }} хв.</p>{% endif %}
+                                            {% if discoveryAvailable and taskAvailable %}
+                                                <form method="post" action="{{ path('cos_federation_goals_build_plan',{goalId:goal.id}) }}" class="cos-page__stack">
+                                                    <input type="hidden" name="csrf_token" value="{{ csrfToken }}">
+                                                    <input type="hidden" name="scenario" value="commercial-ai-adopt">
+                                                    <input type="hidden" name="intent_id" value="{{ proposal.intent_id }}">
+                                                    <input type="hidden" name="reviewed_digest" value="{{ proposal.digest }}">
+                                                    <button type="submit" class="cos-button cos-button--primary">Прийняти як чернетку плану</button>
+                                                </form>
+                                            {% else %}
+                                                <p role="status">Операція або бізнес-запис недоступні; приймання заблоковано.</p>
+                                            {% endif %}
+                                        </article>
+                                    {% endfor %}
+                                {% endif %}
+                            </section>
+                        {% else %}
+                            <a class="cos-button cos-button--ghost" href="{{ path('cos_federation_goals_index',{goal:goal.id}) }}">Переглянути підписані AI-пропозиції</a>
+                        {% endif %}
                     {% elseif criterionId in ['sales.local_tasks_created','sales.won_deals','sales.closed_deals'] and planningTargets.deals is not empty %}
                         <p class="cos-card__copy">Малий сценарій: 1–3 послідовні створення завдань для наявних угод у CRM. Без запуску до погоджень.</p>
                         <form method="post" action="{{ path('cos_federation_goals_build_plan', {goalId:goal.id}) }}" class="cos-page__stack">
@@ -237,7 +338,7 @@
                     <section class="cos-card" data-goal-plan="{{ plan.plan_id }}" data-goal-plan-version="{{ plan.plan_version }}">
                         <h4 class="cos-card__title">План №{{ plan.plan_version }} · {{ plan.steps|length }} операцій</h4>
                         <p class="cos-card__copy">Статус: <strong>{{ stateLabels[plan.state]|default('Потребує перевірки') }}</strong></p>
-                        {% if goal.owner == actorId and plan.steps|length >= 1 and plan.steps|length <= 3 and plan.steps[0].capability == 'sales.create_task' %}
+                        {% if goal.owner == actorId and plan.steps|length >= 1 and plan.steps|length <= 3 and (plan.steps[0].capability == 'sales.create_task' or (criterionId == 'finance.confirmed_sales' and plan.steps[0].capability == 'growth.market.discovery')) %}
                             <a class="cos-button cos-button--ghost" data-goal-plan-edit href="{{ path('cos_federation_goals_index', {goal:goal.id,plan:plan.plan_id}) }}">Редагувати як нову версію</a>
                         {% endif %}
                         <ol class="cos-card__copy">

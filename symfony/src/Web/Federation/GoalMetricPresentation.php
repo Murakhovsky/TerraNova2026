@@ -10,6 +10,7 @@ use DateTimeZone;
 use Kernel\Tenant\Model\TenantContext;
 use Kernel\Tenant\Model\TenantPermissions;
 use Platform\Orchestration\Goal\FederationGolden50GoalProfile;
+use Platform\Orchestration\Goal\FederationCommercialGoalProfile;
 use Platform\Orchestration\Goal\FederationSmallTaskPlanFactory;
 use Platform\Orchestration\Goal\GoalSpecification;
 use Throwable;
@@ -22,6 +23,7 @@ use Throwable;
 final class GoalMetricPresentation
 {
     private const METRICS = [
+        FederationCommercialGoalProfile::METRIC => ['Підтверджені й повністю звірені продажі', 'замовлень', 'Унікальні замовлення, створені у вимірюваний період, підтверджені або завершені без повернень і повністю оплачені за незалежно звіреними записами Finance станом на кінець періоду. Не виручка та не причинний ефект Workflow.', 'Sales · нативні замовлення та життєвий цикл; Finance · звірені надходження, повернення та chargeback', 'period'],
         'sales.local_tasks_created' => ['Створені завдання CRM', 'завдань', 'Кількість фактично створених локальних Sales-завдань; не кількість завершених Workflow.', 'Sales · журнал завдань CRM', 'period'],
         'sales.won_deals' => ['Виграні угоди', 'угод', 'Кількість угод, закритих із виграшем за період.', 'Sales · історія закриття угод', 'period'],
         'sales.closed_deals' => ['Закриті угоди', 'угод', 'Кількість усіх закритих угод, включно з програними.', 'Sales · історія закриття угод', 'period'],
@@ -91,6 +93,12 @@ final class GoalMetricPresentation
                 $capability = in_array($id, FederationSmallTaskPlanFactory::CRITERIA, true)
                     ? FederationSmallTaskPlanFactory::CAPABILITY
                     : ($id === FederationGolden50GoalProfile::METRIC ? 'growth.market.discovery' : null);
+                if ($id === FederationCommercialGoalProfile::METRIC) {
+                    foreach (FederationCommercialGoalProfile::CAPABILITIES as $candidate) {
+                        try { $bindings->requireExecutable($actor,$candidate); $entry['plan_ready']=true; }
+                        catch (Throwable) {}
+                    }
+                }
                 if ($capability !== null) {
                     $bindings->requireExecutable($actor, $capability);
                     $entry['plan_ready'] = $id !== FederationGolden50GoalProfile::METRIC
@@ -102,6 +110,31 @@ final class GoalMetricPresentation
             }
         }
         unset($entry);
+        return $result;
+    }
+
+    /** Read-only current commercial KPI, not a persisted evaluation or a Workflow receipt. */
+    public static function commercialProgress(
+        TenantContext $actor, FederationTrustedOutcomeEvidenceResolver $outcomes, array $goal, DateTimeImmutable $now,
+    ): ?array {
+        if (!$actor->isManager() || !$actor->allows(TenantPermissions::MANAGE)
+            || ($goal['criteria'][0]['id']??null)!==FederationCommercialGoalProfile::METRIC) return null;
+        $result=['value'=>null,'status'=>'unknown','window_start'=>null,'window_end'=>null,'source'=>null,'evidence'=>[]];
+        try {
+            [$from,$to]=FederationCommercialGoalProfile::window(
+                new DateTimeImmutable((string)$goal['created_at'],new DateTimeZone('UTC')), $goal['deadline'], $now);
+            $result['window_start']=$from->format('Y-m-d H:i').' UTC';
+            $result['window_end']=$to->format('Y-m-d H:i').' UTC';
+            $spec=new GoalSpecification((string)$goal['id'],$actor->organizationId()->value(),(string)$goal['owner'],
+                (string)$goal['desired_result'],$goal['criteria'],$goal['allowed_capabilities'],(int)$goal['version'],$goal['deadline']);
+            $fact=$outcomes->collect($spec,$from,$to)[FederationCommercialGoalProfile::METRIC]??null;
+            if (is_int($fact['value']??null) && $fact['value']>=0) {
+                $result['value']=$fact['value']; $result['status']='observed';
+                $result['source']=$fact['source']; $result['evidence']=$fact['evidence'];
+            }
+        } catch (Throwable) {
+            // Source unavailable or incomplete is displayed distinctly from zero.
+        }
         return $result;
     }
 
