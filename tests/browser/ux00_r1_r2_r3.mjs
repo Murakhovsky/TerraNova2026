@@ -1238,7 +1238,7 @@ try {
 
   // CUW-E: activate the three optional domains only in this disposable CI
   // database, exercise the actual Domain APIs and UI, and restore overrides.
-  const optionalModules = ['finance','marketing','product_management'];
+  const optionalModules = ['finance','marketing','product_management','growth'];
   const previousModules = new Map();
   for (const module of optionalModules) {
     const state = sqlExecute("SELECT enabled FROM cos_organization_modules WHERE organization_id='default' AND module_id='"+module+"'");
@@ -1263,27 +1263,92 @@ try {
     assert(productCreate.status()===303&&productId,'CUW-E native Product form failed');
     const product=await invoke(admin,'product_management.product.get',{product_id:productId},csrf);
     assert(product.data?.product?.product_id===productId,'CUW-E native product independent readback failed');
-    const nativeMarketing=await page.goto(abs('/marketing/campaigns'),{waitUntil:'domcontentloaded'});
+    // Local manual Growth evidence (fixture, not an external market observation).
+    // Use the existing Growth lifecycle, not direct SQL to invent a qualified state.
+    const growthPost=async(path,data,suffix,status=200)=>{
+      const res=await admin.request.post(abs('/api/v1/growth/'+path),{
+        data,headers:{'X-CSRF-Token':csrf,'X-Idempotency-Key':'r6-growth-'+uid+'-'+suffix},maxRedirects:0});
+      return (await json(res,'R6 Growth '+suffix,status)).data;
+    };
+    const subject={subject_type:'product',subject_id:productId};
+    const signal=await growthPost('signals',{...subject,signal_type:'pilot_manual_observation',
+      source_reference:'ci-fixture:'+uid,facts:{observed:'local pilot fixture'},confidence:0.8,
+      occurred_at:new Date(Date.now()-60000).toISOString()},'signal',201);
+    const signalId=signal.signal_id;
+    assert(/^GSIG-[A-F0-9]{20}$/.test(signalId||''),'R6 native signal missing');
+    const candidate=await growthPost('candidates',{...subject,opportunity_type:'customer_acquisition',
+      growth_mode:'acquire',target_domain:'marketing',signal_ids:[signalId]},'candidate',201);
+    const candidateId=candidate.candidate_id;
+    assert(/^GCND-[A-F0-9]{20}$/.test(candidateId||'')&&candidate.status==='detected','R6 candidate not detected');
+    const premature=await page.goto(abs('/marketing/campaigns?growth_candidate='+candidateId),{waitUntil:'domcontentloaded'});
+    assert(premature?.status()===200&&await page.locator('[data-growth-source-unavailable]').count()===1,
+      'R6 unqualified candidate offered as verified');
+    const initialForm=page.locator('form[method="post"][action="/marketing/campaigns"]');
+    const invalidCampaign=await admin.request.post(abs('/marketing/campaigns'),{form:{
+      csrf_token:await initialForm.locator('[name="csrf_token"]').inputValue(),
+      idempotency_key:'r6-unqualified-'+uid,name:'Invalid Growth draft '+uid,
+      business_objective:'No unqualified source',growth_candidate_id:candidateId},maxRedirects:0});
+    assert(invalidCampaign.status()===422,'R6 unqualified source accepted');
+    await growthPost('candidates/'+candidateId+'/research/manual',{why_it_matters:'Pilot local demand',
+      problem_hypothesis:'Product demand to be tested',why_now:'Local acceptance fixture',
+      evidence_ids:[signalId],confidence:0.8},'research');
+    const dimension={score:70,reason:'Fixture planning evidence',evidence_ids:[signalId],model_version:'ci-fixture-v1'};
+    await growthPost('candidates/'+candidateId+'/score',{fit:dimension,need:dimension,timing:dimension,
+      access:dimension,value:dimension,confidence:0.8},'score');
+    const growthQualified=await growthPost('candidates/'+candidateId+'/qualify',{reason:'Local pilot review'},'qualify');
+    assert(growthQualified.status==='qualified','R6 Growth candidate not qualified');
+    const opportunityPage=await page.goto(abs('/growth/candidates/'+candidateId),{waitUntil:'domcontentloaded'});
+    assert(opportunityPage?.status()===200,'R6 Growth opportunity page unavailable');
+    const growthLink=page.locator('[data-growth-marketing-draft] a');
+    assert(await growthLink.count()===1,'R6 Growth to Marketing draft link missing');
+    const growthPath=await growthLink.getAttribute('href');
+    assert(new URL(growthPath,base).searchParams.get('growth_candidate')===candidateId,'R6 wrong Growth source');
+    const nativeMarketing=await page.goto(abs(growthPath),{waitUntil:'domcontentloaded'});
     assert(nativeMarketing?.status()===200&&new URL(page.url()).pathname==='/marketing/campaigns','CUW-E native Marketing authentication/route unavailable');
+    assert(await page.locator('[data-growth-source-preview="'+candidateId+'"]').count()===1,'R6 native Growth source preview unavailable');
     const campaignForm=page.locator('form[method="post"][action="/marketing/campaigns"]');
     assert(await campaignForm.count()===1,'CUW-E native Marketing create form unavailable');
-    const campaignCreate=await admin.request.post(abs('/marketing/campaigns'),{form:{
+    const campaignPost={
       csrf_token:await campaignForm.locator('input[name="csrf_token"]').inputValue(),
       idempotency_key:await campaignForm.locator('input[name="idempotency_key"]').inputValue(),
-      name:'CUW E Campaign '+uid,business_objective:'CI local read projection',brief:'No provider execution',product_refs:productId
-    },maxRedirects:0});
+      name:'CUW E Campaign '+uid,business_objective:'CI local read projection',brief:'No provider execution',product_refs:productId,
+      growth_candidate_id:await campaignForm.locator('[name="growth_candidate_id"]').inputValue()
+    };
+    assert(campaignPost.growth_candidate_id===candidateId,'R6 candidate was not prefilled');
+    const invalidSource=await admin.request.post(abs('/marketing/campaigns'),{form:{...campaignPost,
+      growth_candidate_id:'GCND-'+'F'.repeat(20)},maxRedirects:0});
+    assert(invalidSource.status()===422,'R6 missing Growth source accepted');
+    const campaignCreate=await admin.request.post(abs('/marketing/campaigns'),{form:campaignPost,maxRedirects:0});
     const campaignId=(campaignCreate.headers()['location']||'').match(/campaigns\/(mkt-[a-f0-9]{24})/)?.[1];
     assert(campaignCreate.status()===303&&campaignId,'CUW-E native Marketing form failed');
     const campaign=await invoke(admin,'marketing.campaign.get',{id:campaignId},csrf);
     assert(campaign.data?.campaign?.id===campaignId,'CUW-E native campaign independent readback failed');
+    const growthSource=campaign.data.campaign.growth_source;
+    assert(growthSource?.candidate_id===candidateId&&growthSource.candidate_status==='qualified'
+      &&growthSource.signal_ids.length===1&&growthSource.signal_ids[0]===signalId
+      &&/^[a-f0-9]{64}$/.test(growthSource.evidence_sha256||'')&&!('facts' in growthSource),
+      'R6 verified Growth source not persisted or raw facts escaped owner');
+    const replayCampaign=await admin.request.post(abs('/marketing/campaigns'),{form:campaignPost,maxRedirects:0});
+    assert(replayCampaign.status()===303&&replayCampaign.headers()['location']===campaignCreate.headers()['location'],
+      'R6 campaign replay duplicated');
+    const savedSnapshot=sqlExecute("SELECT JSON_UNQUOTE(JSON_EXTRACT(snapshot_json,'$.growth_source.evidence_sha256')) FROM marketing_campaign_revisions WHERE organization_id='default' AND campaign_id='"+campaignId+"' AND revision=1");
+    assert(savedSnapshot===growthSource.evidence_sha256,'R6 immutable source revision differs');
     add('CUWE.native_product_marketing_forms',{product_id:productId,campaign_id:campaignId});
+    add('R6.growth_marketing_provenance',{candidate_id:candidateId,signal_id:signalId,campaign_id:campaignId,
+      evidence_hash:growthSource.evidence_sha256,unqualified:'denied',missing:'denied',replay:'verified',source:'LOCAL_FIXTURE'});
 
     await page.goto(abs('/workspace/unified/business/finance.budget'),{waitUntil:'domcontentloaded'});
     const budgetPath='/workspace/unified/business/finance.budget/new';
     const draftLink=page.locator('a[href="'+budgetPath+'"]');
     assert(await draftLink.count()===1,'CUW-E Finance draft link missing');
-    await draftLink.click();
+    await page.goto(abs('/marketing/campaigns/'+campaignId),{waitUntil:'domcontentloaded'});
+    const budgetDraftLink=page.locator('[data-r6-budget-draft]');
+    assert(await budgetDraftLink.count()===1,'R6 native Marketing to Finance draft link missing');
+    const budgetDraftHref=await budgetDraftLink.getAttribute('href');
+    assert(new URL(budgetDraftHref,base).searchParams.get('campaign')===campaignId,'R6 wrong budget source');
+    await page.goto(abs(budgetDraftHref),{waitUntil:'domcontentloaded'});
     const budgetForm=page.locator('[data-cos-budget-draft-form]');
+    assert(await budgetForm.locator('[name="source_ref"]').inputValue()===campaignId,'R6 budget source not prefilled');
     await budgetForm.waitFor({state:'visible'});
     const budgetPost={csrf_token:await budgetForm.locator('input[name="csrf_token"]').inputValue(),
       idempotency_key:await budgetForm.locator('input[name="idempotency_key"]').inputValue(),
@@ -1355,7 +1420,18 @@ try {
     const evidenceHash=await salesStage.getAttribute('data-r6-evidence');
     assert(await salesStage.getAttribute('data-r6-basis')==='OPERATOR_RECORDED_UTM'
       &&/^[a-f0-9]{64}$/.test(evidenceHash||''),'R6 native placement evidence not exact');
-    for(const name of ['shopify','growth','proposal','meta','outcome','operations'])await boundary(page,name,'BLOCKED');
+    const growthStage=await boundary(page,'growth','READ_ONLY',candidateId);
+    assert(await growthStage.getAttribute('data-growth-evidence')===growthSource.evidence_sha256,'R6 Growth source digest mismatch');
+    // An inactive Growth Domain must not present the historical source as current.
+    sqlExecute("UPDATE cos_organization_modules SET enabled=0 WHERE organization_id='default' AND module_id='growth'");
+    try {
+      await r6Visit(page);
+      const stale=await boundary(page,'growth','BLOCKED',candidateId);
+      assert(await stale.getAttribute('data-growth-evidence')===growthSource.evidence_sha256,'R6 historical source lost');
+    } finally {sqlExecute("UPDATE cos_organization_modules SET enabled=1 WHERE organization_id='default' AND module_id='growth'");}
+    await r6Visit(page);
+    await boundary(page,'growth','READ_ONLY',candidateId);
+    for(const name of ['shopify','proposal','meta','outcome','operations'])await boundary(page,name,'BLOCKED');
     const inspect=await invoke(admin,'marketing.attribution.commerce.inspect',
       {campaign_id:campaignId,plan_id:null,order_id:orderId},csrf);
     const placement=inspect.data?.evidence;
@@ -1528,15 +1604,17 @@ try {
       checkout_tree:execFileSync('git',['rev-parse','HEAD^{tree}'],{encoding:'utf8'}).trim(),run_id:process.env.GITHUB_RUN_ID,
       tested_at:new Date().toISOString(),actor_id:sqlExecute("SELECT id FROM tn_users WHERE organization_id='default' AND email='"+email+"'"),
       reviewer_id:r6ReviewerId,product_id:productId,variant_id:variantId,campaign_id:campaignId,
+      growth_candidate_id:candidateId,growth_signal_id:signalId,growth_evidence_sha256:growthSource.evidence_sha256,
+      growth_source_kind:'LOCAL_FIXTURE',
       creative_id:proposalPost.creative_id,proposal_id:proposalId,budget_id:budgetId,order_id:orderId,
       placement_event_id:placement.placement_event_id,evidence_hash:evidenceHash,capture_id:captureId,
       occurred_at:placement.occurred_at,currency:'EUR',placed_total_minor:1200,
-      boundaries:{shopify:'BLOCKED',product:'READ_ONLY',growth:'BLOCKED',marketing:'READ_ONLY',manual_proposal:'SIMULATED',
+      boundaries:{shopify:'BLOCKED',product:'READ_ONLY',growth:'READ_ONLY',marketing:'READ_ONLY',manual_proposal:'SIMULATED',
         hermes:'BLOCKED',budget_draft:'SIMULATED',external_provider:'BLOCKED',native_sales_placement:'SIMULATED',
         attribution_capture:'SIMULATED',finance_actual_payment:'BLOCKED',operations_goal_correlation:'BLOCKED',business_outcome:'BLOCKED'},
       budget:{state:'DRAFT',reserved_minor:0,committed_minor:0},financial_evidence_status:'NO_EVIDENCE',
       causal_attribution:false,recognized_revenue:null,roas:null,manual_acceptance:'NOT_TESTED',
-      gaps:['Shopify store and Product/Order provider provenance','Growth opportunity correlation','native Product-line activation and identity',
+      gaps:['Shopify store and Product/Order provider provenance','Live independently sourced Growth market observation','native Product-line activation and identity',
         'certified live Hermes/Meta worker and independent paid approval','actual Finance payment/settlement','same journey Goal/Run correlation','independent staging review']};
     writeFileSync(evidenceDir+'/r6-commercial-journey.json',JSON.stringify(r6Evidence,null,2)+'\n');
     const samples=[

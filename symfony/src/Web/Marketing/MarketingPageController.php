@@ -123,12 +123,15 @@ final readonly class MarketingPageController
         if(!$this->csrf->isValid($request))return new Response('CSRF validation failed',400);
         try {
             $refs=preg_split('/[\s,]+/',trim((string)$request->request->get('product_refs','')), -1,PREG_SPLIT_NO_EMPTY)?:[];
-            $created=$this->campaigns->createDraft($actor,[
+            $input=[
                 'name'=>(string)$request->request->get('name',''),
                 'business_objective'=>(string)$request->request->get('business_objective',''),
                 'brief'=>(string)$request->request->get('brief',''),
                 'product_refs'=>$refs,
-            ],(string)$request->request->get('idempotency_key',''));
+            ];
+            $candidate=MarketingWorkspacePlanningInput::field($request->request->all(),'growth_candidate_id');
+            if ($candidate!=='') $input['growth_candidate_id']=$candidate;
+            $created=$this->campaigns->createDraft($actor,$input,(string)$request->request->get('idempotency_key',''));
             return new RedirectResponse('/marketing/campaigns/'.$created['id'],303);
         }catch(DomainException $e){return new Response('Draft validation blocked: '.$e->getMessage(),422);}
         catch(Throwable $e){error_log('marketing.workspace.create_failed '.$e::class);return new Response('Draft creation failed; check operation receipt before resubmitting.',503);}
@@ -421,6 +424,20 @@ final readonly class MarketingPageController
         if($actor instanceof Response)return $actor;
         try {
             $paidPlans=[];$selectedPaidPlan=null;$paidStatus=null;$paidFunding=null;$paidSpend=null;$paidError=null;$settlementPreview=null;$settlementCandidate=null;$settlementReceipt=null;$settlementError=null;
+            $growthPreview=null;$growthPreviewUnavailable=false;$growthSourceCurrent=false;
+            if ($section==='campaigns' && $request->query->has('growth_candidate')) {
+                try {
+                    $growthPreview=$this->campaigns->previewGrowth($actor,MarketingWorkspacePlanningInput::field($request->query->all(),'growth_candidate'));
+                } catch (Throwable) { $growthPreviewUnavailable=true; }
+            }
+            if ($section==='campaign' && is_array($selected['growth_source']??null)) {
+                try {
+                    $saved=$selected['growth_source'];
+                    $current=$this->campaigns->previewGrowth($actor,$saved['candidate_id']);
+                    $growthSourceCurrent=is_string($saved['evidence_sha256']??null)
+                        && hash_equals($saved['evidence_sha256'],$current['evidence_sha256']);
+                } catch (Throwable) { /* Historical snapshot remains; current readback is unavailable. */ }
+            }
             $r6Budget=null;$r6Order=null;$r6BudgetUnavailable=false;$r6OrderUnavailable=false;$r6ScopeAvailable=true;
             $creatives=[];$proposals=[];$audiences=[];$adsets=[];$analystRuns=[];$analystOffset=0;$analystRuntime=null;$productCheck=null;$productCheckError=null;$productPage=null;$productSearchError=null;
             if($section==='campaign'&&is_array($selected)&&is_string($selected['id']??null)){
@@ -639,6 +656,9 @@ final readonly class MarketingPageController
                 'analystRuns'=>$analystRuns,'analystOffset'=>$analystOffset,'analystRuntime'=>$analystRuntime,
                 'productCheck'=>$productCheck,'productCheckError'=>$productCheckError,
                 'productPage'=>$productPage,'productSearchError'=>$productSearchError,
+                'growthPreview'=>$growthPreview,'growthPreviewUnavailable'=>$growthPreviewUnavailable,
+                'growthSourceCurrent'=>$growthSourceCurrent,
+                'canDraftFinance'=>$this->modules->isEnabled($actor->organizationId()->value(),'finance'),
                 'r6Budget'=>$r6Budget,'r6Order'=>$r6Order,'r6BudgetUnavailable'=>$r6BudgetUnavailable,
                 'r6OrderUnavailable'=>$r6OrderUnavailable,'r6ScopeAvailable'=>$r6ScopeAvailable,
                 'currentUserId'=>$actor->userId()->value(),

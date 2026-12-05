@@ -63,6 +63,17 @@ final readonly class FinanceBudgetDraftController
         ];
         $key='cuw-'.bin2hex(random_bytes(16));
         $error=null;$receipt=null;$status=200;
+        if ($request->isMethod('GET')&&$request->query->has('campaign')) {
+            try {
+                $campaign=$request->query->get('campaign');
+                if (!is_string($campaign)||!preg_match('/^mkt-[a-f0-9]{24}$/D',$campaign)) throw new DomainException('Campaign unavailable.');
+                $source=$this->read->query($context,'marketing.campaign.get',['id'=>$campaign]);
+                if (($source['campaign']['id']??null)!==$campaign) throw new DomainException('Campaign unavailable.');
+                $form['source_ref']=$campaign;
+            } catch (\Throwable) {
+                $error='Marketing campaign is unavailable or unauthorized.';$status=422;
+            }
+        }
         if ($request->isMethod('POST')) {
             foreach (array_keys($form) as $field) $form[$field]=trim((string)$request->request->get($field,''));
             $key=(string)$request->request->get('idempotency_key','');

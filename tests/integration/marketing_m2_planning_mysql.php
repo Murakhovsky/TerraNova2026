@@ -407,3 +407,85 @@ $denied(static fn()=> $journal->finish($orgA,$fundPlan['id'],'CREATE_CAMPAIGN',s
 $assert($journal->get($orgB,$fundPlan['id'],'CREATE_CAMPAIGN')===null,'Cross-tenant journal leaked.');
 echo "Marketing M2 real MySQL two-person review, tenant fence, immutable Creative revisions, stale gate PASS\n";
 
+
+/* Growth -> Marketing -> Finance native source chain; observed test fixture only. */
+$growthTx=new \Infrastructure\Platform\Persistence\MySql\Transaction\TransactionManager($db);
+$growthOwner=new \Domains\Growth\Application\Service\GrowthWorkflowService(
+    new \Domains\Growth\Infrastructure\Persistence\MySql\MysqlGrowthRepository($db),
+    new \Domains\Growth\Infrastructure\Persistence\MySql\MysqlGrowthMutationReceipt($db),
+    new \Kernel\Event\EventBus(new \Infrastructure\Platform\Persistence\MySql\Event\MysqlEventStore($db),$growthTx),
+    $growthTx,new \Infrastructure\Platform\Persistence\MySql\Audit\MysqlAuditRepository($db));
+$growthCatalog=new \Kernel\Module\ModuleCatalog([\Kernel\Module\ModuleDefinition::fromArray(require $root.'/app/Domains/Growth/module.php')]);
+$growthState=new class implements \Kernel\Module\Contract\ModuleStateRepositoryInterface {
+    public bool $enabled=true;
+    public function enabledOverride(string $organizationId,string $moduleId):?bool {return $this->enabled;}
+    public function setEnabled(string $organizationId,string $moduleId,bool $enabled):void {throw new RuntimeException('Read-only fixture.');}
+};
+$growthRead=new \App\Infrastructure\Marketing\GrowthOpportunityReadAdapter($growthOwner,
+    new \Kernel\Module\ActiveModuleResolver($growthCatalog,$growthState));
+$campaignService=new \Domains\Marketing\Application\Service\MarketingCampaignService($campaigns,new MarketingDraftPolicy(),$growthRead);
+$correlation='r6-growth-fixture-'.bin2hex(random_bytes(8));
+$subject=['subject_type'=>'product','subject_id'=>'fixture-product'];
+$signal=$growthOwner->detectSignal($orgA,101,$correlation,'growth-mkt-signal',[
+    ...$subject,'signal_type'=>'pilot_manual_observation','source_reference'=>'ci-fixture:local',
+    'facts'=>['observed'=>'local fixture'],'confidence'=>0.8,'occurred_at'=>(new DateTimeImmutable('-1 minute'))->format(DATE_ATOM),
+]);
+$signalId=$signal['signal_id'];
+$candidate=$growthOwner->detectCandidate($orgA,101,$correlation,'growth-mkt-candidate',[
+    ...$subject,'opportunity_type'=>'customer_acquisition','growth_mode'=>'acquire',
+    'target_domain'=>'marketing','signal_ids'=>[$signalId],
+]);
+$candidateId=$candidate['candidate_id'];
+$input=['name'=>'Growth-native campaign','business_objective'=>'Review qualified evidence',
+    'product_refs'=>['fixture-product'],'growth_candidate_id'=>$candidateId];
+$denied(fn()=> $campaignService->createDraft($actor,$input,'growth-mkt-draft'),'Unqualified opportunity admitted.');
+$growthOwner->researchCandidate($orgA,101,$correlation,$candidateId,'growth-mkt-research',[
+    'why_it_matters'=>'Test source visibility','problem_hypothesis'=>'Local fixture','why_now'=>'Pilot check',
+    'evidence_ids'=>[$signalId],'confidence'=>0.8,
+]);
+$dimension=['score'=>70,'reason'=>'Local fixture','evidence_ids'=>[$signalId],'model_version'=>'ci-fixture-v1'];
+$growthOwner->scoreCandidate($orgA,101,$correlation,$candidateId,'growth-mkt-score',[
+    'fit'=>$dimension,'need'=>$dimension,'timing'=>$dimension,'access'=>$dimension,'value'=>$dimension,'confidence'=>0.8,
+]);
+$growthOwner->qualifyCandidate($orgA,101,$correlation,$candidateId,'Qualified fixture','growth-mkt-qualify');
+$preview=$campaignService->previewGrowth($actor,$candidateId);
+$assert($preview['signal_ids']===[$signalId]&&$preview['candidate_id']===$candidateId
+    &&$preview['candidate_status']==='qualified'&&preg_match('/^[a-f0-9]{64}$/D',$preview['evidence_sha256'])===1
+    &&!array_key_exists('facts',$preview),'Missing native Growth evidence or raw source disclosure.');
+$denied(fn()=> $campaignService->previewGrowth($contextActor($orgB),$candidateId),'Foreign opportunity leaked.');
+$denied(fn()=> $campaignService->previewGrowth($contextActor(strtoupper($orgA)),$candidateId),'Case-folded tenant leaked.');
+$growthState->enabled=false;
+$denied(fn()=> $campaignService->createDraft($actor,$input,'growth-mkt-draft'),'Inactive Growth admitted.');
+$growthState->enabled=true;
+$linkedCampaign=$campaignService->createDraft($actor,$input,'growth-mkt-draft');
+$linkedId=$linkedCampaign['id'];
+$assert($linkedCampaign['growth_source']==$preview&&$linkedCampaign['status']==='DRAFT'
+    &&$campaignService->get($actor,$linkedId)['growth_source']==$preview,
+    'Canonical Campaign initial revision lost source evidence.');
+$assert($campaignService->get($contextActor($orgB),$linkedId)===null,'Foreign Campaign source leaked.');
+$assert($campaignService->createDraft($actor,$input,'growth-mkt-draft')['id']===$linkedId,'Replay duplicated Campaign.');
+$denied(fn()=> $campaignService->createDraft($actor,[...$input,'name'=>'Different request'],'growth-mkt-draft'),
+    'Changed input reused draft identity.');
+// A native lifecycle change yields new evidence; replay still preserves the initial revision.
+$growthOwner->prepareHandoff($orgA,101,$correlation,$candidateId,'growth-mkt-prepare',[
+    'expected_value'=>'Fixture value','recommended_play'=>'Review only','recommended_action'=>'Human decision',
+]);
+$newPreview=$campaignService->previewGrowth($actor,$candidateId);
+$assert($newPreview['candidate_status']==='ready_for_handoff'&&$newPreview['evidence_sha256']!==$preview['evidence_sha256'],
+    'Changed Growth source was represented as current old evidence.');
+$assert($campaignService->createDraft($actor,$input,'growth-mkt-draft')['growth_source']==$preview,
+    'Replay replaced immutable initial source evidence.');
+$linkedBudget=(new \Domains\Finance\Infrastructure\Persistence\MySql\MysqlFinanceBudgetRepository($db))->createDraft(
+    $orgA,'101',['name'=>'Growth campaign draft budget','source_domain'=>'marketing','source_ref'=>$linkedId,
+        'currency'=>'EUR','period_start'=>'2026-11-01','period_end'=>'2026-12-31','limit_minor'=>10000],
+    'growth-mkt-budget');
+$assert($linkedBudget['source_ref']===$linkedId&&$linkedBudget['state']==='DRAFT'&&$linkedBudget['reserved_minor']===0
+    &&$linkedBudget['committed_minor']===0,'Native Finance draft lost source or mutated funds.');
+$growthOwner->disqualifyCandidate($orgA,101,$correlation,$candidateId,'Fixture withdrawn','growth-mkt-withdraw');
+$growthState->enabled=false;
+$assert($campaignService->createDraft($actor,$input,'growth-mkt-draft')['growth_source']==$preview,
+    'Disabled Growth blocked exact historical receipt recovery or mutated it.');
+$growthState->enabled=true;
+$denied(fn()=> $campaignService->createDraft($actor,$input,'growth-mkt-new'),'Stale opportunity admitted to new draft.');
+$assert($campaignService->get($actor,$linkedId)['growth_source']==$preview,'Historical source was erased.');
+echo "R6 Growth native qualified signal to immutable Marketing Campaign and linked Finance draft; tenant, replay and stale source PASS (local fixture).\n";

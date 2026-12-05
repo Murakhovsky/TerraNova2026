@@ -2800,7 +2800,12 @@ services:
       $connection: '@cos.database.pdo'
   Domains\Marketing\Application\Contract\MarketingCampaignRepository:
     alias: Domains\Marketing\Infrastructure\Persistence\MySql\MysqlMarketingCampaignRepository
-  Domains\Marketing\Application\Service\MarketingCampaignService: ~
+  App\Infrastructure\Marketing\GrowthOpportunityReadAdapter: ~
+  Domains\Marketing\Application\Contract\MarketingGrowthOpportunityReadPort:
+    alias: App\Infrastructure\Marketing\GrowthOpportunityReadAdapter
+  Domains\Marketing\Application\Service\MarketingCampaignService:
+    arguments:
+      $growth: '@Domains\Marketing\Application\Contract\MarketingGrowthOpportunityReadPort'
   Domains\Marketing\Domain\MarketingPlanningPolicy: ~
   Domains\Marketing\Infrastructure\Persistence\MySql\MysqlMarketingPlanningRepository:
     arguments:

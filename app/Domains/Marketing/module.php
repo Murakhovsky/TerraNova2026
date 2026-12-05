@@ -29,6 +29,13 @@ $manifest = [
         ],
         'cross_domain_contracts' => [
             [
+                'contract' => 'Domains\\Marketing\\Application\\Contract\\MarketingGrowthOpportunityReadPort',
+                'role' => 'requires',
+                'counterpart' => 'growth',
+                'kind' => 'synchronous_port',
+                'purpose' => 'Read bounded qualified commercial opportunity and native signal evidence for immutable campaign planning provenance, without Growth handoff or paid authority.',
+            ],
+            [
                 'contract' => 'Domains\\Marketing\\Application\\Contract\\MarketingOptimizationReviewEvidenceReadPort',
                 'role'=>'requires','counterpart'=>'federation','kind'=>'synchronous_port',
                 'purpose'=>'Read exact persisted trusted review Outcome for learning; no new approval or execution authority.',

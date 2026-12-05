@@ -47,6 +47,10 @@
                 <label>Business objective <input class="form-control" name="business_objective" required maxlength="250"></label>
                 <label>Brief <textarea class="form-control" name="brief" maxlength="5000"></textarea></label>
                 <label>Product references (optional, comma-separated) <input class="form-control" name="product_refs"></label>
+                {% if growthPreviewUnavailable %}<p role="alert" data-growth-source-unavailable>{{ 'r6.growth_unavailable'|trans({}, 'cuw_r6') }}</p>{% endif %}
+                <label>{{ 'r6.growth_candidate_input'|trans({}, 'cuw_r6') }} <input class="form-control" name="growth_candidate_id" pattern="GCND-[A-F0-9]{20}" maxlength="25" value="{{ growthPreview ? growthPreview.candidate_id : '' }}"></label>
+                {% if growthPreview %}<p data-growth-source-preview="{{ growthPreview.candidate_id }}">{{ 'r6.growth_current'|trans({}, 'cuw_r6') }} · {{ growthPreview.candidate_status }} · {{ growthPreview.signal_ids|length }} {{ 'r6.growth_signals'|trans({}, 'cuw_r6') }}.</p>{% endif %}
+                <p>{{ 'r6.growth_draft_explain'|trans({}, 'cuw_r6') }}</p>
                 <button class="btn btn-primary" type="submit">Save draft</button>
             </form>
         </section>

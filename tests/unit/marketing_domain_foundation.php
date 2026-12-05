@@ -13,11 +13,16 @@ $assert($manifest['id']==='marketing'&&$manifest['enabled_by_default']===false,'
 $policy=new MarketingDraftPolicy();
 $draft=$policy->validate(['name'=>'Autumn product campaign','business_objective'=>'Lead generation','product_refs'=>['P-1','P-1']]);
 $assert($draft['product_refs']===['P-1'],'Product link deduplication');
+$growthId='GCND-'.str_repeat('A',20);
+$linked=$policy->validate(['name'=>'Growth campaign','business_objective'=>'Lead generation','growth_candidate_id'=>$growthId]);
+$assert($linked['growth_candidate_id']===$growthId&&!isset($linked['growth_source']),'Optional Growth input must carry only a native candidate ID.');
 foreach([
     ['name'=>'AB','business_objective'=>'leads'],
     ['name'=>'Valid name','business_objective'=>'go','organization_id'=>'forged'],
     ['name'=>'Valid name','business_objective'=>'go','status'=>'ACTIVE'],
     ['name'=>'Valid name','business_objective'=>'go','product_refs'=>['../../secret']],
+    ['name'=>'Valid name','business_objective'=>'go','growth_candidate_id'=>'forged'],
+    ['name'=>'Valid name','business_objective'=>'go','growth_candidate_id'=>$growthId,'growth_source'=>['candidate_id'=>$growthId]],
 ] as $bad) {
     try { $policy->validate($bad); } catch(DomainException) { continue; }
     throw new RuntimeException('Invalid marketing draft was accepted');
