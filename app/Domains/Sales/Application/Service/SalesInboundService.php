@@ -112,6 +112,17 @@ final readonly class SalesInboundService
                 return ClientCaseCommandResult::failure('linked_contact_requires_customer_edit');
             }
             if ($contact!==[]) {
+                // Validate at the owning transaction boundary too; callers other
+                // than the Symfony facade cannot supply malformed contact data.
+                foreach (['full_name'=>160,'email'=>160,'phone'=>50,'message'=>4000] as $field=>$limit) {
+                    if (!array_key_exists($field,$contact)) continue;
+                    $value=$contact[$field];
+                    if (($field==='full_name' && (!is_string($value)||trim($value)===''))
+                        || ($value!==null && (!is_string($value)||mb_strlen($value)>$limit))
+                        || ($field==='email' && $value!==null && filter_var($value,FILTER_VALIDATE_EMAIL)===false)) {
+                        return ClientCaseCommandResult::failure('invalid_contact');
+                    }
+                }
                 $email=$contact['email']??(array_key_exists('email',$contact)?null:($request['email']??null));
                 $phone=$contact['phone']??(array_key_exists('phone',$contact)?null:($request['phone']??null));
                 if (trim((string)$email)==='' && trim((string)$phone)==='') return ClientCaseCommandResult::failure('contact_required');

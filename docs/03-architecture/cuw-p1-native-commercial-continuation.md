@@ -1,20 +1,28 @@
-# CUW Wave 2 — P1 native commercial acceptance continuation
+---
+title: "CUW Wave 2 — нативний комерційний сценарій P1"
+description: "Продовження приймання CRM, замовлень, бюджетів і версій планів з межами безпечного запуску."
+status: active
+updated: 2026-12-05
+kind: architecture
+---
 
-Scope: existing integration branch / PR #532; no new runtime, no CI workflow, no production provider operation. This package continues the native P1 journey begun in cb8943d6.
+# Продовження комерційного сценарію P1
 
-## Implemented paths and evidence required
+Межі: чинна інтеграційна гілка та PR #532. Не створюємо нового середовища виконання чи workflow CI і не здійснюємо операцій у виробничих системах провайдерів. Цей пакет продовжує нативний сценарій із коміту cb8943d6.
 
-| Pilot cases | Native path | Acceptance evidence |
+## Реалізовані маршрути та потрібні докази
+
+| Сценарії пілоту | Нативний маршрут | Необхідний доказ приймання |
 | --- | --- | --- |
-| T15–17 | Lead Workspace uses authoritative full_name, editable unlinked inquiry, tenant-scoped Sales write, linked customer edit via Client Case, conversion reuses matching person and rejects contradictory email/phone match. Existing Deal pipeline. | Browser: create/replay/read/edit/deny invalid and linked edits/convert distinct inquiry to same customer. Runtime and manual QA still required. |
-| T18–21, T53 | Sales order native form supports 1–10 ordered quote lines. Independently read every product variant and exact order line, integer money sum, tenant-owned Deal, native lifecycle reservation/release and documentary proposal. | Browser: two lines, exact total, receipt/replay, reservation and cancellation product balance. Real payment or refund is not inferred. |
-| T28–31, T56 | Finance draft linked to real Marketing campaign; activation/reservation submitted as canonical Actions under explicitly required approval policy. Worker rechecks matching action, independent unexpired Approval and live participants inside Finance transaction; ledger retains cap/revision checks. No provider spend. | Browser: CSRF, pending proposal/replay, self-approval denial, independent manager, canonical queue, native revision and ledger readback, over-limit rejected. |
-| T33–36, T40, T42 | Existing semantic Goal KPI/deadline and bounded native Sales task planner. Focused plan opens prefilled 1–3 operations; changes are new immutable plan versions, approval does not transfer. | Browser: original/new version both proposed, no Run; existing Result/Process/Expert parity tests. Manual fallback does not claim Hermes execution. |
-| T20–21, T32 | Documentary payment registration/reconciliation via existing canonical Goal/Workflow proposal, separate from bank/provider payment. | Browser: registration proposal and replay if configured, otherwise fail closed without money mutation. Actual independently approved execution + reconciled native receipt required for acceptance. |
+| T15–17 | Картка ліда читає належне поле full_name; редагування непов’язаної заявки через Sales; редагування клієнта через Client Case; конвертація повторної заявки використовує того самого клієнта й відхиляє суперечливі email/phone. Зберігається чинний Pipeline. | Браузер: створення, повтор, читання, редагування, відхилення невалідних та пов’язаних змін, повторна заявка того самого клієнта. Потрібне приймання CI та ручна QA. |
+| T18–21, T53 | Форма Sales підтримує 1–10 позицій. Незалежне читання кожної варіації товару й кожної позиції замовлення, точне цілочислове обчислення, угода поточної компанії, нативне резервування та звільнення залишку. | Браузер: дві позиції, точна сума, квитанція, повтор, резервування й звільнення залишку після скасування. Надходження грошей чи повернення не виводяться з цих фактів. |
+| T28–31, T56 | Чернетка Finance пов’язана з реальною кампанією Marketing. Активація й резерв подаються як канонічні Action з обов’язковим незалежним погодженням. Worker перевіряє відповідність Action, чинне погодження і повноваження учасників усередині транзакції Finance; реєстр повторно перевіряє ліміт і ревізію. | Браузер: CSRF, повтор пропозиції, заборона самопогодження, другий менеджер, канонічна черга, ревізія й залишок ліміту, відхилення перевищення. Витрат провайдера немає. |
+| T33–36, T40, T42 | Чинний вибір KPI та строку цілі, планування 1–3 нативних завдань Sales. Редагування обраного плану з попередніми значеннями створює незмінну нову версію; погодження не переноситься. | Браузер: початкова і нова версії в статусі proposed, без Run; чинні перевірки однакових ідентифікаторів Result/Process/Expert. Ручний маршрут не доводить виконання Hermes. |
+| T20–21, T32 | Документальні реєстрація оплати та звірка через чинну канонічну пропозицію Goal/Workflow, окремо від банківського платежу. | Браузер: пропозиція та повтор за чинного допуску або відхилення без зміни фінансових даних. Для приймання потрібні незалежно погоджене виконання і підтверджена квитанція Finance. |
 
-## Remaining acceptance boundaries
+## Межі приймання
 
-- P1 is **not** a release sign-off or proof of every manual T01–T57 scenario. Run the existing CI suite and inspect the exact commit, then execute manual QA in the approved staging company. Do not use a provider-side operation in acceptance without a separate operator gate.
-- Actual Shopify access/import and duplicate checks (T13–14), certified Hermes assistance (T35), paid campaign/provider result and verified metrics (T22–27), actual cost/payment/refund evidence and settlement (T20–21, T30–32), native confirmed-sales outcome and the real integrated T57 journey require the corresponding sandbox credentials, independent approval and verified receipts. The small task planner and budget reserve do not prove ten sales.
-- Existing Goals execution admission remains fail-closed per tenant; no UI toggle enables the worker, no approval bypass, no fake metrics.
-- No workflow changes; one integration commit/push should launch the normal checks. The prior Runtime browser failed on missing lead title, despite successful creation/replay. New CI must prove the corrected readback and downstream cases.
+- P1 не є рішенням про готовність випуску й не підтверджує всі T01–T57. Спершу перевірити чинні CI для точного коміту, потім виконати ручну QA в дозволеній staging-компанії. Операції провайдерів потребують окремого допуску.
+- Фактичний доступ до Shopify, імпорт та повтор без дублікатів (T13–14), робота Hermes (T35), платна кампанія, результат провайдера й перевірені метрики (T22–27), фактичні витрати, оплата, повернення та звірка (T20–21, T30–32), KPI підтверджених продажів і повний T57 потребують відповідного тестового середовища, дозволів та незалежних доказів. Планування завдань і резерв бюджету не підтверджують десять продажів.
+- Допуск до виконання Goals залишається закритим до авторизації конкретної компанії. Перемикач інтерфейсу не активує worker, не обходить погодження й не створює вигаданих показників.
+- Попередній Runtime зупинився на відсутній назві ліда попри успішне створення та повтор. У Runtime коміту 7d58d625 усі функціональні кроки, включно з наскрізною перевіркою P1, пройшли; докази зібрано в [запуску 47494143457](https://github.com/Murakhovsky/TerraNova2026/actions/runs/47494143457). Це доказ конкретного коміту, не дозвіл на випуск. Workflow не змінено.

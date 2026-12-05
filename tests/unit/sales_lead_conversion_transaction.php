@@ -96,7 +96,14 @@ $repository = new class($transactions) implements ClientCaseCommandRepositoryInt
     public function propertyMatch(string $organizationId, int $matchId): ?array { return $matchId === 60 ? ['id' => 60, 'client_case_id' => 10, 'property_id' => 50, 'public_id' => 'PR-50', 'title' => 'Property'] : null; }
     public function inboundRequest(string $organizationId, int $requestId): ?array { return $organizationId === 'org-1' ? ($this->inbound[$requestId] ?? null) : null; }
     public function lockInboundRequest(string $organizationId, int $requestId): ?array { ensure($this->transactions->isActive(), 'Lead lock outside transaction.'); $this->lockCalls++; return $this->inboundRequest($organizationId, $requestId); }
-    public function findPerson(string $organizationId, ?string $email, ?string $phone): ?array { return null; }
+    public array $peopleByEmail = [];
+    public array $peopleByPhone = [];
+    public function findPerson(string $organizationId, ?string $email, ?string $phone): ?array
+    {
+        if ($organizationId!=='org-1') return null;
+        $id=($email!==null?$this->peopleByEmail[$email]??null:null)??($phone!==null?$this->peopleByPhone[$phone]??null:null);
+        return $id===null?null:['id'=>$id];
+    }
     public function createPerson(string $organizationId, array $person): int { $id = ++$this->nextPersonId; $this->writes[] = ['create_person', $organizationId, $id, $person]; return $id; }
     public function refreshPerson(string $organizationId, int $personId, array $person): bool { $this->writes[] = ['refresh_person', $organizationId, $personId, $person]; return true; }
     public function updatePerson(string $organizationId, int $personId, array $person): bool { $this->writes[] = ['update_person', $organizationId, $personId, $person]; return $personId === 20; }
@@ -148,4 +155,19 @@ foreach (['new'=>['contacted','qualified','disqualified','spam','closed','lost']
     foreach ($targets as $to) ensure(\Domains\Sales\Domain\Policy\LeadLifecyclePolicy::allows($from,$to),'Missing lifecycle edge.');
 }
 foreach (['won','lost','closed','spam','disqualified'] as $terminal) ensure(!\Domains\Sales\Domain\Policy\LeadLifecyclePolicy::allows($terminal,'new'),'Terminal reopened.');
-echo "Sales lead conversion, transactional qualification and replay PASS.\n";
+// Matching email and phone may not silently merge two people. The owning
+// person resolver has to detect the conflict before any persistent refresh.
+$repository->peopleByEmail=['known@example.test'=>601];
+$repository->peopleByPhone=['+380501234567'=>602];
+$writes=count($repository->writes);
+try {
+    \Domains\Sales\Application\Support\ClientCasePeople::findOrCreate($repository,$organizationId,[
+        'full_name'=>'Conflicting identifiers','email'=>'known@example.test','phone'=>'+380501234567',
+        'telegram'=>null,'notes'=>null,
+    ]);
+    throw new RuntimeException('Mixed customer identities were accepted.');
+} catch (DomainException) {}
+ensure(count($repository->writes)===$writes,'Conflicting identity changed person state.');
+ensure(!$inbound->updateRequest(42,['full_name'=>'Wrong customer name'],$user)->ok,'Linked lead identity rewrote the customer.');
+ensure(count($repository->writes)===$writes,'Linked identity denial wrote data.');
+echo "Sales lead conversion, transactional qualification, contact identity and replay PASS.\n";
