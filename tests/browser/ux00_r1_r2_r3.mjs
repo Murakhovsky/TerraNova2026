@@ -1444,7 +1444,10 @@ try {
       ['finance','/workspace/unified/business/finance.budget','finance.budget:'+budgetId],
       ['sales','/workspace/unified/business/sales.order','sales.order:'+orderId]
     ]){
-      const destination=await stage(page,name).locator('a[href^="'+prefix+'"]').getAttribute('href');
+      // Match the record-opening URL, not the separate draft-creation route.
+      const ownerLink=stage(page,name).locator('a[href^="'+prefix+(name==='product'?'':'?')+'"]');
+      assert(await ownerLink.count()===1,'R6 owner record link missing or ambiguous: '+name);
+      const destination=await ownerLink.getAttribute('href');
       const destUrl=new URL(destination,base);
       assert(name==='product'?destUrl.pathname===prefix+selection:destUrl.searchParams.get('selected')===selection,
         'R6 wrong owner deep link: '+name);
