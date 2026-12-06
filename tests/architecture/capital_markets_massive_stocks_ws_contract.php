@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once dirname(__DIR__).'/_support/ci_fast_registration.php';
 $root=dirname(__DIR__,2);
 $load=static function(string $path)use($root):string{
     $text=file_get_contents($root.'/'.$path);
@@ -11,7 +12,6 @@ $decoder=$load('app/Domains/CapitalMarkets/Infrastructure/MarketData/Adapter/Mas
 $numbers=$load('app/Domains/CapitalMarkets/Infrastructure/MarketData/Streaming/StreamingExactJsonNumbers.php');
 $command=$load('symfony/src/Command/CapitalMarketsMassiveStocksStreamingCommand.php');
 $sweeper=$load('app/Domains/CapitalMarkets/Infrastructure/MarketData/Streaming/MysqlStreamingExpiredLeaseSweeper.php');
-$ci=$load('.github/workflows/ci.yml');
 foreach(['auth_success','subscribed to: Q.','one_sided','StreamingExactJsonNumbers::events',
     'MarketDataMode::Delayed','massive.stocks.ws.nbbo','ReferenceType'] as $required){
     if(!str_contains($protocol,$required) && $required!=='ReferenceType'){
@@ -33,7 +33,7 @@ foreach(['COS_CM_STREAMING_MASSIVE_STOCKS_PILOT','MarketDataMassive',
 }
 if(!str_contains($sweeper,'massive-stocks-single-bbo')
     ||!str_contains($numbers,'public static function events(')
-    ||!str_contains($ci,'capital_markets_massive_stocks_ws_protocol.php')){
+    ||!cosCiFastContains('capital_markets_massive_stocks_ws_protocol.php')){
     throw new RuntimeException('Massive source recovery/CI coverage missing.');
 }
 echo "Massive stock websocket canonical integration contract passed.\n";

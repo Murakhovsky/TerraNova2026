@@ -1,44 +1,11 @@
 name: Documentation
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - 'docs/**'
-      - 'resources/processes/**'
-      - 'app/Domains/**'
-      - 'app/Kernel/Module/**'
-      - 'app/Kernel/Process/**'
-      - 'app/Kernel/Execution/**'
-      - 'app/Infrastructure/Process/**'
-      - 'app/Infrastructure/Visualization/Architecture/**'
-      - 'app/migrations/**'
-      - 'symfony/config/routes.yaml'
-      - 'deploy/configure-company-os-http.sh'
-      - 'deploy/configure-dev-tls.sh'
-      - 'package.json'
-      - '.github/workflows/docs.yml'
-      - '.github/workflows/ci.yml'
-      - '.github/workflows/runtime.yml'
-  pull_request:
-    branches: [main, feat/sales-domain-completion]
-    paths:
-      - 'docs/**'
-      - 'resources/processes/**'
-      - 'app/Domains/**'
-      - 'app/Kernel/Module/**'
-      - 'app/Kernel/Process/**'
-      - 'app/Kernel/Execution/**'
-      - 'app/Infrastructure/Process/**'
-      - 'app/Infrastructure/Visualization/Architecture/**'
-      - 'app/migrations/**'
-      - 'symfony/config/routes.yaml'
-      - 'deploy/configure-company-os-http.sh'
-      - 'deploy/configure-dev-tls.sh'
-      - 'package.json'
-      - '.github/workflows/docs.yml'
-      - '.github/workflows/ci.yml'
-      - '.github/workflows/runtime.yml'
+  workflow_call:
+    inputs:
+      deploy_docs:
+        type: boolean
+        default: false
   workflow_dispatch:
     inputs:
       deploy_docs:
@@ -50,9 +17,6 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: cos-documentation-${{ github.ref }}
-  cancel-in-progress: true
 
 jobs:
   build:
@@ -111,7 +75,7 @@ jobs:
         run: npm run docs:check
 
       - name: Build documentation
-        run: COS_DOCS_BASE='/docs/' npm run docs:build
+        run: COS_DOCS_BASE='/docs/' npx --yes vitepress@1.6.4 build docs
 
       - name: Upload generated documentation
         uses: actions/upload-artifact@v4
@@ -124,7 +88,7 @@ jobs:
   deploy:
     name: Deploy docs to AWS dev
     needs: build
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.deploy_docs == true
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.deploy_docs == true && github.workflow == 'Documentation'
     runs-on: ubuntu-latest
     environment: AWS TN2026
     concurrency:

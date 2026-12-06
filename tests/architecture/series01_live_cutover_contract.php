@@ -60,7 +60,9 @@ foreach([
     'SERIES01_AWAITING_INDEPENDENT_COS_PLAN_AND_ACTION_APPROVAL',
 ] as $item)$assert(str_contains($script,$item),'missing bootstrap invariant '.$item);
 foreach([
-    'workflow_run:','workflows: [Runtime]',
+    'workflow_run:','workflows: [Runtime]', 'branches: [main]',
+    'needs: deployment-witness', 'needs.deployment-witness.outputs.deployed',
+    'Deploy main to AWS dev', 'EXPECTED_SHA',
     "github.event.workflow_run.event == 'push'",
     "github.event.workflow_run.head_branch == 'main'",
     "github.event.workflow_run.conclusion == 'success'",

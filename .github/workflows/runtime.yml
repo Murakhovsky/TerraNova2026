@@ -3,28 +3,13 @@ name: Runtime
 on:
   push:
     branches: [main]
-    paths:
-      - 'app/**'
-      - 'symfony/**'
-      - 'resources/experience/**'
-      - 'docker/**'
-      - 'docker-compose.yml'
-      - 'deploy/**'
-      - 'tests/**'
-      - 'resources/contracts/**'
-      - 'composer.json'
-      - 'composer.lock'
-      - 'package.json'
-      - 'package-lock.json'
-      - 'bin/verify'
-      - 'bin/ci/**'
-      - '.github/workflows/runtime.yml'
   pull_request:
     branches: [main, feat/sales-domain-completion]
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
   workflow_dispatch:
     inputs:
       deploy_dev:
-        description: 'Manually authorize AWS dev deployment (pushes to main deploy automatically after required CI)'
+        description: 'Manually authorize AWS dev deployment after all exact-SHA checks'
         type: boolean
         required: true
         default: false
@@ -40,7 +25,63 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  scope:
+    name: COS change scope
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      plan: ${{ steps.plan.outputs.plan }}
+      mode: ${{ steps.plan.outputs.mode }}
+      full: ${{ steps.plan.outputs.full }}
+      deploy: ${{ steps.plan.outputs.deploy }}
+      ci: ${{ steps.plan.outputs.ci }}
+      frontend: ${{ steps.plan.outputs.frontend }}
+      documentation: ${{ steps.plan.outputs.documentation }}
+      federation_mysql: ${{ steps.plan.outputs.federation_mysql }}
+      capital_markets_unit: ${{ steps.plan.outputs.capital_markets_unit }}
+      runtime: ${{ steps.plan.outputs.runtime }}
+      l2: ${{ steps.plan.outputs.l2 }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - name: Verify scope classification and fail-closed gate
+        run: python3 tests/unit/ci_scope_plan.py
+      - name: Select test packs from actual checkout diff
+        id: plan
+        env:
+          COS_DEPLOY_REQUESTED: ${{ inputs.deploy_dev || false }}
+        run: python3 bin/ci/plan.py plan
+
+  ci:
+    name: CI
+    needs: scope
+    if: needs.scope.outputs.ci == 'true'
+    uses: ./.github/workflows/ci.yml
+    with:
+      documentation_only: ${{ needs.scope.outputs.mode == 'documentation' }}
+
+  frontend:
+    name: Frontend
+    needs: scope
+    if: needs.scope.outputs.frontend == 'true'
+    uses: ./.github/workflows/frontend.yml
+
+  documentation:
+    name: Documentation
+    needs: scope
+    if: needs.scope.outputs.documentation == 'true'
+    uses: ./.github/workflows/docs.yml
+
+  l2:
+    name: L2 Recovery Smoke
+    needs: scope
+    if: needs.scope.outputs.l2 == 'true'
+    uses: ./.github/workflows/l2-recovery-smoke.yml
+
   federation-mysql:
+    needs: scope
+    if: needs.scope.outputs.federation_mysql == 'true'
     name: Federation MySQL
     runs-on: ubuntu-24.04
     timeout-minutes: 25
@@ -216,8 +257,6 @@ jobs:
           COS_TEST_PM_GOVERNED_SUITE=pricing php tests/integration/product_management_governed_goal_e2e_mysql.php
           COS_TEST_PM_GOVERNED_SUITE=media_attributes php tests/integration/product_management_governed_goal_e2e_mysql.php
           COS_TEST_PM_GOVERNED_SUITE=ai_canary php tests/integration/product_management_governed_goal_e2e_mysql.php
-      - name: Product Management P7 fail-closed evidence gate tests
-        run: python3 tests/unit/product_management_release_acceptance.py
       - name: Product Management approved CSV Action native MySQL acceptance
         env:
           COS_TEST_AUTOLOAD: ${{ github.workspace }}/symfony/vendor/autoload.php
@@ -363,6 +402,8 @@ jobs:
           retention-days: 14
 
   capital-markets-unit:
+    needs: [scope, frontend]
+    if: needs.scope.outputs.capital_markets_unit == 'true'
     name: Capital Markets Pack
     runs-on: ubuntu-24.04
     timeout-minutes: 25
@@ -372,10 +413,6 @@ jobs:
         with:
           php-version: '8.3'
           coverage: none
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-          cache: npm
       - name: Cache root Composer archives
         uses: actions/cache@v4
         with:
@@ -385,45 +422,17 @@ jobs:
             root-composer-${{ runner.os }}-php83-
       - name: Install root dependencies
         run: composer install --no-interaction --prefer-dist --no-progress
-      - name: Build frontend dependencies for parity
-        run: npm ci && npm run build
+      - name: Download validated frontend for parity
+        uses: actions/download-artifact@v4
+        with:
+          name: cos-frontend-${{ github.sha }}
+          path: tmp/ci-frontend
+      - run: bash bin/ci/frontend_bundle.sh unpack tmp/ci-frontend
       - name: Capital Markets Capital Risk and Decision Workspace acceptance
         run: |
-          php tests/unit/capital_markets_cross_venue_discovery.php
-          php tests/unit/capital_markets_per_instrument_stream_trust.php
-          php tests/unit/capital_markets_multi_symbol_300_planner.php
-          php tests/architecture/capital_markets_multisymbol_per_instrument_contract.php
-          php tests/unit/capital_markets_provider_expansion_replay_scaling.php
-          php tests/architecture/capital_markets_provider_replay_scaling_contract.php
-          php tests/unit/capital_markets_bybit_derivative_ws.php
-          php tests/architecture/capital_markets_l2_derivatives_p1_contract.php
-          php tests/unit/capital_markets_stream_provider_ops_alerts.php
-          php tests/architecture/capital_markets_live_provider_ops_contract.php
-          php tests/unit/capital_markets_pool_production_soak.php
-          php tests/unit/capital_markets_pool_issuer_e4.php
-          php tests/architecture/capital_markets_pool_production_contract.php
-          php tests/architecture/capital_markets_integrated_authority_contract.php
-          php tests/unit/capital_markets_cross_venue_quotes.php
           php tests/integration/capital_markets_cross_venue_operator.php
-          php tests/unit/realtime_hub_origin.php
-          php tests/unit/capital_markets_realized_pnl_windows.php
-          php tests/unit/capital_markets_historical_basis.php
-          php tests/unit/capital_markets_portfolio_nav_windows.php
-          php tests/unit/capital_markets_nav_snapshot_producer.php
-          php tests/unit/capital_markets_nav_independent_reconciliation.php
-          php tests/unit/capital_markets_paper_nav.php
-          php tests/unit/capital_markets_nav_source_freshness.php
-          php tests/unit/capital_markets_nav_spot_mark_evidence.php
-          php tests/unit/capital_markets_nav_financial_evidence.php
-          php tests/unit/capital_markets_nav_source_document.php
-          php tests/unit/capital_markets_nav_statement_reconciliation.php
-          php tests/unit/capital_markets_nav_remediation_planner.php
-          php tests/unit/capital_markets_ledger_integrity_audit.php
           php tests/integration/capital_markets_capital_risk_acceptance.php
           php tests/integration/capital_markets_capital_risk_manager_acceptance.php
-          php tests/unit/capital_markets_decision_workspace_projection.php
-          php tests/unit/capital_markets_decision_workspace_visibility.php
-          php tests/unit/capital_markets_decision_workspace_freshness.php
           php tests/integration/capital_markets_decision_workspace_acceptance.php
           php tests/integration/capital_markets_decision_workspace_manager_acceptance.php
       - name: Publish per-step timings
@@ -443,6 +452,8 @@ jobs:
           retention-days: 14
 
   runtime:
+    needs: [scope, frontend]
+    if: needs.scope.outputs.runtime == 'true'
     name: runtime
     runs-on: ubuntu-24.04
     timeout-minutes: 75
@@ -479,8 +490,14 @@ jobs:
             root-composer-${{ runner.os }}-php83-
       - run: composer install --no-interaction --prefer-dist --no-progress
       - run: npm ci
-      - run: npm run build
+      - name: Download validated frontend
+        uses: actions/download-artifact@v4
+        with:
+          name: cos-frontend-${{ github.sha }}
+          path: tmp/ci-frontend
+      - run: bash bin/ci/frontend_bundle.sh unpack tmp/ci-frontend
       - name: Federation staging Compose isolation contract (no containers)
+        if: needs.scope.outputs.full == 'true'
         env:
           COS_FED_STAGING_APP_SECRET: ci-staging-only-app-secret
           COS_FED_STAGING_DB_PASSWORD: ci-staging-only-db-password
@@ -516,11 +533,10 @@ jobs:
           assert all('cos_' not in name for name in config.get('volumes',{}))
           print('Federation staging Compose configuration PASS (no runtime/DB changes)')
           PY
-      - name: Current verification
-        run: bash bin/verify fast
       # Source-only UX-08/09 coverage packet. Does NOT authorize a Shopify/Meta
       # request, promote D3-D5 or write a runtime feature flag.
       - name: CUW UX-08/09 cross-domain contract and release-boundary inventory
+        if: needs.scope.outputs.full == 'true'
         env:
           CUW_CANDIDATE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
@@ -537,7 +553,7 @@ jobs:
           done
 
       - name: Upload CUW UX-08/09 source-only evidence
-        if: always()
+        if: always() && needs.scope.outputs.full == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: cuw-wave2-static-acceptance
@@ -546,23 +562,30 @@ jobs:
           retention-days: 14
 
       - name: Experience UX debt and QA provenance regression
+        if: needs.scope.outputs.full == 'true'
         run: |
           php tests/architecture/experience_v1_ux_debt_evidence.php
           php tests/architecture/experience_v1_qa_ingest_behavior.php
       - name: Compose validation
         run: docker compose config --quiet
       - name: Validate optional Capital Markets streaming lease monitor
+        if: (needs.scope.outputs.full == 'true' || needs.scope.outputs.mode == 'capital')
         run: docker compose --profile cm-stream-sweeper config --quiet
       - name: Validate source-fenced BBO fleet Compose profile
+        if: (needs.scope.outputs.full == 'true' || needs.scope.outputs.mode == 'capital')
         run: docker compose --profile cm-stream-fleet config --quiet
       - name: Validate opt-in derivatives REST and WebSocket profiles
+        if: (needs.scope.outputs.full == 'true' || needs.scope.outputs.mode == 'capital')
         run: |
           docker compose --profile cm-derivatives-lifecycle --profile cm-derivatives-stream config --quiet
       - name: Validate source-scoped stream incident monitor profile
+        if: (needs.scope.outputs.full == 'true' || needs.scope.outputs.mode == 'capital')
         run: docker compose --profile cm-stream-ops-monitor config --quiet
       - name: Validate per-instrument stale sweep Compose profile
+        if: (needs.scope.outputs.full == 'true' || needs.scope.outputs.mode == 'capital')
         run: docker compose --profile cm-instrument-trust-sweeper config --quiet
       - name: Validate guarded Capital Markets pool watchdog profile
+        if: (needs.scope.outputs.full == 'true' || needs.scope.outputs.mode == 'capital')
         run: docker compose --profile cm-pool-watchdog config --quiet
       # Load cache-backed production images into the runner's Docker engine.
       # Subsequent "docker compose up" uses these exact local tags without
@@ -576,6 +599,9 @@ jobs:
           file: docker/symfony/php/Dockerfile
           load: true
           tags: cos-symfony-php:local
+          labels: |
+            org.opencontainers.image.source=https://github.com/Murakhovsky/TerraNova2026
+            org.opencontainers.image.revision=${{ github.sha }}
           cache-from: type=gha,scope=cos-runtime-php-v1
           cache-to: type=gha,scope=cos-runtime-php-v1,mode=max,ignore-error=true
       - name: Build Nginx runtime (BuildKit GHA cache)
@@ -585,6 +611,9 @@ jobs:
           file: docker/symfony/nginx/Dockerfile
           load: true
           tags: cos-nginx:latest
+          labels: |
+            org.opencontainers.image.source=https://github.com/Murakhovsky/TerraNova2026
+            org.opencontainers.image.revision=${{ github.sha }}
           cache-from: type=gha,scope=cos-runtime-nginx-v1
           cache-to: type=gha,scope=cos-runtime-nginx-v1,mode=max,ignore-error=true
       - name: Verify runtime image tags
@@ -592,9 +621,10 @@ jobs:
           docker image inspect cos-symfony-php:local >/dev/null
           docker image inspect cos-nginx:latest >/dev/null
       - name: Disposable isolated staging boot and asset smoke
+        if: needs.scope.outputs.full == 'true'
         run: bash deploy/staging/smoke-ci.sh
       - name: Export staging memory observations
-        if: always()
+        if: always() && needs.scope.outputs.full == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: isolated-staging-memory
@@ -635,6 +665,7 @@ jobs:
       - name: Start runtime
         run: docker compose up -d --remove-orphans
       - name: P0 Company tenant, invitation and recovery browser acceptance
+        if: (needs.scope.outputs.full == 'true' || needs.scope.outputs.mode == 'ui' || needs.scope.outputs.mode == 'business-ui')
         env:
           CUW_P0_BASE_URL: http://127.0.0.1:8081
           CUW_P0_MUTATION_SAFE: '1'
@@ -652,6 +683,7 @@ jobs:
             exit 1
           fi
       - name: Capital Markets cross-provider expired lease recovery MySQL
+        if: (needs.scope.outputs.full == 'true' || needs.scope.outputs.mode == 'capital')
         run: |
           docker compose cp tests/integration/capital_markets_all_provider_sweeper_mysql.php php:/tmp/cm-all-provider-sweep.php
           docker compose exec -T \
@@ -659,6 +691,7 @@ jobs:
             -e COS_TEST_AUTOLOAD=/var/www/html/symfony/vendor/autoload.php \
             php php /tmp/cm-all-provider-sweep.php
       - name: Capital Markets REST-vs-WS MySQL two-connection race
+        if: (needs.scope.outputs.full == 'true' || needs.scope.outputs.mode == 'capital')
         run: |
           docker compose cp tests/integration/capital_markets_rest_stream_writer_gate_mysql.php php:/tmp/cm-rest-ws-race.php
           docker compose exec -T \
@@ -666,6 +699,7 @@ jobs:
             -e COS_TEST_AUTOLOAD=/var/www/html/symfony/vendor/autoload.php \
             php php /tmp/cm-rest-ws-race.php
       - name: Capital Markets approved Instrument Pool import MySQL
+        if: (needs.scope.outputs.full == 'true' || needs.scope.outputs.mode == 'capital')
         run: |
           docker compose cp tests/integration/capital_markets_instrument_pool_approval_mysql.php php:/tmp/cm-pool-approval.php
           docker compose exec -T \
@@ -673,6 +707,7 @@ jobs:
             -e COS_TEST_AUTOLOAD=/var/www/html/symfony/vendor/autoload.php \
             php php -d memory_limit=512M /tmp/cm-pool-approval.php
       - name: P1 Provider expansion and read-only raw replay provenance MySQL
+        if: (needs.scope.outputs.full == 'true' || needs.scope.outputs.mode == 'capital')
         run: |
           docker compose cp tests/integration/capital_markets_raw_replay_provenance_mysql.php php:/tmp/cm-replay-provenance.php
           docker compose exec -T \
@@ -680,10 +715,12 @@ jobs:
             -e COS_TEST_AUTOLOAD=/var/www/html/symfony/vendor/autoload.php \
             php php /tmp/cm-replay-provenance.php
       - name: P1 derivatives lifecycle and freshness MySQL
+        if: (needs.scope.outputs.full == 'true' || needs.scope.outputs.mode == 'capital')
         run: |
           docker compose cp tests/integration/capital_markets_derivatives_stream_mysql.php php:/tmp/cm-derivatives.php
           docker compose exec -T             -e COS_CM_DERIVATIVES_TEST=1             -e COS_TEST_AUTOLOAD=/var/www/html/symfony/vendor/autoload.php             php php /tmp/cm-derivatives.php
       - name: Capital Markets guarded production pool MySQL acceptance
+        if: (needs.scope.outputs.full == 'true' || needs.scope.outputs.mode == 'capital')
         run: |
           docker compose cp tests/integration/capital_markets_pool_production_mysql.php php:/tmp/cm-pool-production.php
           docker compose exec -T \
@@ -691,6 +728,7 @@ jobs:
             -e COS_TEST_AUTOLOAD=/var/www/html/symfony/vendor/autoload.php \
             php php /tmp/cm-pool-production.php
       - name: Capital Markets Instrument Pool snapshot MySQL
+        if: (needs.scope.outputs.full == 'true' || needs.scope.outputs.mode == 'capital')
         run: |
           docker compose cp tests/integration/capital_markets_instrument_pool_snapshot_mysql.php php:/tmp/cm-pool-snapshot.php
           docker compose exec -T \
@@ -698,6 +736,7 @@ jobs:
             -e COS_TEST_AUTOLOAD=/var/www/html/symfony/vendor/autoload.php \
             php php /tmp/cm-pool-snapshot.php
       - name: Capital Markets read-only streaming operations MySQL
+        if: (needs.scope.outputs.full == 'true' || needs.scope.outputs.mode == 'capital')
         run: |
           docker compose cp tests/integration/capital_markets_streaming_ops_mysql.php php:/tmp/capital_markets_streaming_ops_mysql.php
           docker compose exec -T \
@@ -705,6 +744,7 @@ jobs:
             -e COS_TEST_AUTOLOAD=/var/www/html/symfony/vendor/autoload.php \
             php php /tmp/capital_markets_streaming_ops_mysql.php
       - name: Capital Markets per-instrument streaming trust MySQL
+        if: (needs.scope.outputs.full == 'true' || needs.scope.outputs.mode == 'capital')
         run: |
           docker compose cp tests/integration/capital_markets_instrument_stream_trust_mysql.php php:/tmp/cm-instrument-trust.php
           docker compose exec -T \
@@ -712,6 +752,7 @@ jobs:
             -e COS_TEST_AUTOLOAD=/var/www/html/symfony/vendor/autoload.php \
             php php /tmp/cm-instrument-trust.php
       - name: Capital Markets bStocks seed import MySQL acceptance
+        if: (needs.scope.outputs.full == 'true' || needs.scope.outputs.mode == 'capital')
         run: |
           docker compose cp tests/integration/capital_markets_bstocks_mysql.php php:/tmp/capital_markets_bstocks_mysql.php
           docker compose exec -T \
@@ -724,6 +765,7 @@ jobs:
             -e DB_PASSWORD="$MYSQL_PASSWORD" \
             php php /tmp/capital_markets_bstocks_mysql.php
       - name: Capital Markets canonical DRAFT MySQL acceptance
+        if: (needs.scope.outputs.full == 'true' || needs.scope.outputs.mode == 'capital')
         run: |
           docker compose cp tests/integration/capital_markets_bstocks_drafts_mysql.php php:/tmp/capital_markets_bstocks_drafts_mysql.php
           docker compose exec -T \
@@ -736,6 +778,7 @@ jobs:
             -e DB_PASSWORD="$MYSQL_PASSWORD" \
             php php /tmp/capital_markets_bstocks_drafts_mysql.php
       - name: Capital Markets bounded BBO poll gate MySQL acceptance
+        if: (needs.scope.outputs.full == 'true' || needs.scope.outputs.mode == 'capital')
         run: |
           docker compose cp tests/integration/capital_markets_bbo_poll_gate_mysql.php php:/tmp/capital_markets_bbo_poll_gate_mysql.php
           docker compose exec -T \
@@ -747,6 +790,7 @@ jobs:
             -e DB_PASSWORD="$MYSQL_PASSWORD" \
             php php /tmp/capital_markets_bbo_poll_gate_mysql.php
       - name: Capital Markets listing review MySQL acceptance
+        if: (needs.scope.outputs.full == 'true' || needs.scope.outputs.mode == 'capital')
         run: |
           docker compose cp tests/integration/capital_markets_listing_review_mysql.php php:/tmp/capital_markets_listing_review_mysql.php
           docker compose exec -T \
@@ -758,6 +802,7 @@ jobs:
             -e DB_PASSWORD="$MYSQL_PASSWORD" \
             php php /tmp/capital_markets_listing_review_mysql.php
       - name: Capital Markets BBO revocation fence MySQL acceptance
+        if: (needs.scope.outputs.full == 'true' || needs.scope.outputs.mode == 'capital')
         run: |
           docker compose cp tests/integration/capital_markets_bbo_revocation_fence_mysql.php php:/tmp/capital_markets_bbo_revocation_fence_mysql.php
           docker compose exec -T \
@@ -769,10 +814,13 @@ jobs:
             -e DB_PASSWORD="$MYSQL_PASSWORD" \
             php php /tmp/capital_markets_bbo_revocation_fence_mysql.php
       - name: Federation retired executor source gate
+        if: needs.scope.outputs.full == 'true'
         run: php tests/architecture/federation_canonical_goal_cutover.php
       - name: Federation historical migration security source gate
+        if: needs.scope.outputs.full == 'true'
         run: php tests/architecture/federation_migration_safety.php
       - name: Canonical Workflow durable store MySQL acceptance
+        if: needs.scope.outputs.full == 'true'
         run: |
           docker compose cp tests/integration/workflow_durable_store_mysql.php php:/tmp/workflow_durable_store_mysql.php
           docker compose exec -T \
@@ -784,6 +832,7 @@ jobs:
             -e DB_PASSWORD="$MYSQL_PASSWORD" \
             php php /tmp/workflow_durable_store_mysql.php
       - name: Safe Workflow uncertain-effect recovery MySQL acceptance
+        if: needs.scope.outputs.full == 'true'
         run: |
           docker compose cp tests/integration/workflow_safe_recovery_mysql.php php:/tmp/workflow_safe_recovery_mysql.php
           docker compose exec -T \
@@ -795,6 +844,7 @@ jobs:
             -e DB_PASSWORD="$MYSQL_PASSWORD" \
             php php /tmp/workflow_safe_recovery_mysql.php
       - name: Canonical Action receipt read-only MySQL acceptance
+        if: needs.scope.outputs.full == 'true'
         run: |
           docker compose cp tests/integration/workflow_action_receipt_mysql.php php:/tmp/workflow_action_receipt_mysql.php
           docker compose exec -T \
@@ -806,6 +856,7 @@ jobs:
             -e DB_PASSWORD="$MYSQL_PASSWORD" \
             php php /tmp/workflow_action_receipt_mysql.php
       - name: Federation approved Plan adapter MySQL acceptance
+        if: needs.scope.outputs.full == 'true'
         run: |
           docker compose cp tests/integration/workflow_federation_plan_evidence_mysql.php php:/tmp/workflow_federation_plan_evidence_mysql.php
           docker compose exec -T \
@@ -817,6 +868,7 @@ jobs:
             -e DB_PASSWORD="$MYSQL_PASSWORD" \
             php php /tmp/workflow_federation_plan_evidence_mysql.php
       - name: Canonical Action claim admission MySQL acceptance
+        if: needs.scope.outputs.full == 'true'
         run: |
           docker compose cp tests/integration/workflow_action_claim_admission_mysql.php php:/tmp/workflow_action_claim_admission_mysql.php
           docker compose exec -T \
@@ -828,6 +880,7 @@ jobs:
             -e DB_PASSWORD="$MYSQL_PASSWORD" \
             php php /tmp/workflow_action_claim_admission_mysql.php
       - name: Federation canonical Goal-to-Outcome MySQL E2E acceptance
+        if: needs.scope.outputs.full == 'true'
         run: |
           docker compose cp tests/integration/federation_canonical_goal_e2e_mysql.php php:/tmp/federation_canonical_goal_e2e_mysql.php
           docker compose exec -T \
@@ -839,6 +892,7 @@ jobs:
             -e DB_PASSWORD="$MYSQL_PASSWORD" \
             php php /tmp/federation_canonical_goal_e2e_mysql.php
       - name: Federation historical no-replay cutover MySQL acceptance
+        if: needs.scope.outputs.full == 'true'
         run: |
           docker compose cp tests/integration/federation_historical_cutover_mysql.php php:/tmp/federation_historical_cutover_mysql.php
           docker compose exec -T \
@@ -850,6 +904,7 @@ jobs:
             -e DB_PASSWORD="$MYSQL_PASSWORD" \
             php php /tmp/federation_historical_cutover_mysql.php
       - name: Federation evidence-only non-Action MySQL acceptance
+        if: needs.scope.outputs.full == 'true'
         run: |
           docker compose cp tests/integration/federation_non_action_goal_mysql.php php:/tmp/federation_non_action_goal_mysql.php
           docker compose exec -T \
@@ -861,6 +916,7 @@ jobs:
             -e DB_PASSWORD="$MYSQL_PASSWORD" \
             php php /tmp/federation_non_action_goal_mysql.php
       - name: Workflow DAG worker predecessor receipts MySQL acceptance
+        if: needs.scope.outputs.full == 'true'
         run: |
           docker compose cp tests/integration/workflow_worker_predecessor_receipts_mysql.php php:/tmp/workflow_worker_predecessor_receipts_mysql.php
           docker compose exec -T \
@@ -872,6 +928,7 @@ jobs:
             -e DB_PASSWORD="$MYSQL_PASSWORD" \
             php php /tmp/workflow_worker_predecessor_receipts_mysql.php
       - name: Domain-owned Workflow receipt verifiers MySQL acceptance
+        if: needs.scope.outputs.full == 'true'
         run: |
           docker compose cp tests/integration/workflow_domain_non_action_receipts_mysql.php php:/tmp/workflow_domain_non_action_receipts_mysql.php
           docker compose exec -T \
@@ -883,6 +940,7 @@ jobs:
             -e DB_PASSWORD="$MYSQL_PASSWORD" \
             php php /tmp/workflow_domain_non_action_receipts_mysql.php
       - name: Sales Growth Engineering receipts MySQL acceptance
+        if: needs.scope.outputs.full == 'true'
         run: |
           docker compose cp tests/integration/workflow_business_domain_receipts_mysql.php php:/tmp/workflow_business_domain_receipts_mysql.php
           docker compose exec -T \
@@ -894,6 +952,7 @@ jobs:
             -e DB_PASSWORD="$MYSQL_PASSWORD" \
             php php /tmp/workflow_business_domain_receipts_mysql.php
       - name: Property reviewed identity Workflow receipt MySQL acceptance
+        if: needs.scope.outputs.full == 'true'
         run: |
           docker compose cp tests/integration/workflow_property_identity_receipts_mysql.php php:/tmp/workflow_property_identity_receipts_mysql.php
           docker compose exec -T \
@@ -905,6 +964,7 @@ jobs:
             -e DB_PASSWORD="$MYSQL_PASSWORD" \
             php php /tmp/workflow_property_identity_receipts_mysql.php
       - name: Engineering canonical technical execution and real SQL shadow MySQL acceptance
+        if: needs.scope.outputs.full == 'true'
         run: |
           docker compose cp tests/integration/workflow_engineering_technical_shadow_mysql.php php:/tmp/workflow_engineering_technical_shadow_mysql.php
           docker compose exec -T \
@@ -916,6 +976,7 @@ jobs:
             -e DB_PASSWORD="$MYSQL_PASSWORD" \
             php php /tmp/workflow_engineering_technical_shadow_mysql.php
       - name: Capital Markets paper NAV persistence integration
+        if: (needs.scope.outputs.full == 'true' || needs.scope.outputs.mode == 'capital')
         run: |
           docker compose exec -T mysql mysql -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" "$MYSQL_DATABASE" -e "
             INSERT INTO tn_capital_market_paper_portfolios
@@ -932,6 +993,7 @@ jobs:
           test "$(docker compose exec -T mysql mysql -N -B -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" "$MYSQL_DATABASE" \
             -e "SELECT COUNT(*) FROM tn_capital_market_portfolio_valuation_snapshots WHERE organization_id='paper-nav-ci'")" = "0"
       - name: Capital Markets NAV financial evidence import integration
+        if: (needs.scope.outputs.full == 'true' || needs.scope.outputs.mode == 'capital')
         run: |
           docker compose cp tests/fixtures/capital_markets_nav_external_flow.json php:/tmp/nav-external-flow.json
           docker compose cp tests/fixtures/capital_markets_nav_external_flow_source.txt php:/tmp/nav-source.txt
@@ -965,6 +1027,7 @@ jobs:
           test "$(docker compose exec -T mysql mysql -N -B -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" "$MYSQL_DATABASE" \
             -e "SELECT COUNT(*) FROM tn_capital_market_nav_financial_evidence WHERE organization_id='default' AND evidence_id='ci-external-flow-20261007'")" = "1"
       - name: Engineering AgentRun FK integration
+        if: needs.scope.outputs.full == 'true'
         run: |
           docker compose cp tests/integration/engineering_agent_run_fk.php php:/tmp/engineering_agent_run_fk.php
           docker compose exec -T \
@@ -976,6 +1039,7 @@ jobs:
             -e DB_PASSWORD="$MYSQL_PASSWORD" \
             php php /tmp/engineering_agent_run_fk.php
       - name: Engineering V0.1 operational acceptance
+        if: needs.scope.outputs.full == 'true'
         run: |
           docker compose exec -T \
             -e APP_ENV=test \
@@ -983,6 +1047,7 @@ jobs:
             -e COS_ENGINEERING_FIXTURE_REPOSITORY_STATE=/tmp/cos-engineering-v01-fixture-repository.json \
             php php tests/integration/engineering_v01_operational.php
       - name: Sales governance remediation integration
+        if: needs.scope.outputs.full == 'true'
         run: |
           docker compose cp tests/integration/sales_qualification_governance_repair.php php:/tmp/sales_qualification_governance_repair.php
           docker compose exec -T \
@@ -1080,6 +1145,7 @@ jobs:
       - name: Smoke vertical slices
         run: bash bin/verify smoke
       - name: Capital Markets Decision Workspace Twig lint
+        if: (needs.scope.outputs.full == 'true' || needs.scope.outputs.mode == 'capital')
         run: docker compose exec -T php php bin/console lint:twig templates/experience/capital_markets/decision_workspace.html.twig
 
       - name: Production cutover Web routes
@@ -1163,6 +1229,7 @@ jobs:
             exit 1
           fi
       - name: Seed Sales functional acceptance
+        if: (needs.scope.outputs.full == 'true' || needs.scope.outputs.mode == 'ui' || needs.scope.outputs.mode == 'business-ui')
         env:
           SALES_E2E_EMAIL: sales-functional-acceptance@example.test
           SALES_E2E_PASSWORD: Sales-Functional-Acceptance-CI-Ab9!
@@ -1181,6 +1248,7 @@ jobs:
             cat tests/fixtures/ui/sales_functional_acceptance.sql
           } | docker compose exec -T mysql mysql -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" "$MYSQL_DATABASE"
       - name: Product Management functional browser acceptance
+        if: needs.scope.outputs.full == 'true'
         env:
           PM_E2E_BASE_URL: http://127.0.0.1:8081
           PM_E2E_EMAIL: product-functional-acceptance@example.test
@@ -1229,7 +1297,7 @@ jobs:
             exit 1
           fi
       - name: Upload Product Management browser evidence
-        if: always()
+        if: always() && needs.scope.outputs.full == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: product-management-browser-evidence
@@ -1237,6 +1305,7 @@ jobs:
           if-no-files-found: ignore
 
       - name: Sales functional browser acceptance
+        if: needs.scope.outputs.full == 'true'
         env:
           SALES_E2E_BASE_URL: http://127.0.0.1:8081
           SALES_E2E_EMAIL: sales-functional-acceptance@example.test
@@ -1248,6 +1317,7 @@ jobs:
           CHROME_PATH="$CHROME_BIN" node tests/browser/sales_workspace.mjs
 
       - name: Seed UX-00 independent manager and Federation Plan policy
+        if: (needs.scope.outputs.full == 'true' || needs.scope.outputs.mode == 'ui' || needs.scope.outputs.mode == 'business-ui')
         env:
           UX00_E2E_REVIEWER_EMAIL: ux00-independent-manager@example.test
           UX00_E2E_REVIEWER_PASSWORD: UX00-Independent-Manager-CI-2026!
@@ -1275,6 +1345,7 @@ jobs:
       # Public-role negative fixture: auth is real; this buyer must never
       # obtain cos.tenant.manage or be able to issue native Property writes.
       - name: Seed UX-00 restricted Property actor (disposable CI)
+        if: (needs.scope.outputs.full == 'true' || needs.scope.outputs.mode == 'ui' || needs.scope.outputs.mode == 'business-ui')
         env:
           UX00_E2E_RESTRICTED_EMAIL: ux00-property-buyer@example.test
           UX00_E2E_RESTRICTED_PASSWORD: UX00-Property-Buyer-CI-2026!
@@ -1300,6 +1371,7 @@ jobs:
 
       # Tests only touch disposable localhost Compose tenants (never AWS).
       - name: UX-00 R1 R2 R3 Property browser acceptance
+        if: needs.scope.outputs.full == 'true'
         env:
           UX00_E2E_BASE_URL: http://127.0.0.1:8081
           UX00_E2E_EMAIL: production-cutover-web@example.test
@@ -1319,7 +1391,7 @@ jobs:
           fi
 
       - name: Upload UX-00 Property browser evidence
-        if: always()
+        if: always() && needs.scope.outputs.full == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: ux00-r1-r2-r3-evidence
@@ -1330,6 +1402,7 @@ jobs:
       # Shared UI navigation and actual manager/buyer authorization, localhost
       # only. Browser network writes are blocked after real login.
       - name: CUW Wave 2 manager/buyer Operations Goals AI navigation browser acceptance
+        if: (needs.scope.outputs.full == 'true' || needs.scope.outputs.mode == 'ui' || needs.scope.outputs.mode == 'business-ui')
         env:
           CUW_WAVE2_FIXTURE_SAFE: '1'
           CUW_WAVE2_BASE_URL: http://127.0.0.1:8081
@@ -1343,7 +1416,7 @@ jobs:
           CHROME_PATH="$CHROME_BIN" node tests/browser/cuw_wave2_navigation.mjs
 
       - name: Upload CUW Wave 2 navigation browser evidence
-        if: always()
+        if: always() && (needs.scope.outputs.full == 'true' || needs.scope.outputs.mode == 'ui' || needs.scope.outputs.mode == 'business-ui')
         uses: actions/upload-artifact@v4
         with:
           name: cuw-wave2-navigation-evidence
@@ -1352,6 +1425,7 @@ jobs:
           retention-days: 14
 
       - name: Bounded visual settlement regression
+        if: (needs.scope.outputs.full == 'true' || needs.scope.outputs.mode == 'ui' || needs.scope.outputs.mode == 'business-ui')
         timeout-minutes: 2
         run: |
           CHROME_BIN="$(command -v google-chrome || command -v chromium || command -v chromium-browser || true)"
@@ -1361,6 +1435,7 @@ jobs:
       # G3 completes one test-local, native MySQL Sales action via the existing
       # execution fixture, then reads its actual identity/receipt/outcome in SSR.
       - name: Gate 3 canonical completed Goal and three-mode UI acceptance
+        if: needs.scope.outputs.full == 'true'
         timeout-minutes: 22
         env:
           COS_G3_UI_FIXTURE_SAFE: '1'
@@ -1392,7 +1467,7 @@ jobs:
             exit 1
           fi
       - name: Upload Gate 3 Goal mode and canonical evidence
-        if: always()
+        if: always() && needs.scope.outputs.full == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: cuw-gate3-goal-modes-evidence
@@ -1403,13 +1478,14 @@ jobs:
       # UX-06 never calls Hermes or approves a Domain Action. Fresh, isolated
       # tenant fixtures only; the runner refuses anything but disposable CI.
       - name: UX-06 isolated AI Workspace browser acceptance
+        if: needs.scope.outputs.full == 'true'
         env:
           UX06_E2E_BASE_URL: http://127.0.0.1:8081
           UX06_E2E_FIXTURE_SAFE: '1'
         run: bash tests/browser/run_ux06_ai_workspace_fixture.sh
 
       - name: Upload UX-06 AI Workspace browser evidence
-        if: always()
+        if: always() && needs.scope.outputs.full == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: ux06-ai-workspace-readonly-evidence
@@ -1418,6 +1494,7 @@ jobs:
           retention-days: 14
 
       - name: Golden Eight browser QA
+        if: (needs.scope.outputs.full == 'true' || needs.scope.outputs.mode == 'ui' || needs.scope.outputs.mode == 'business-ui')
         env:
           GOLDEN_EIGHT_BASE_URL: http://127.0.0.1:8081
           GOLDEN_EIGHT_EMAIL: sales-functional-acceptance@example.test
@@ -1430,6 +1507,7 @@ jobs:
           CHROME_PATH="$CHROME_BIN" npm run test:golden-eight-quality
 
       - name: Reconcile Golden Eight QA into canonical Page Contract evidence
+        if: (needs.scope.outputs.full == 'true' || needs.scope.outputs.mode == 'ui' || needs.scope.outputs.mode == 'business-ui')
         env:
           COS_GOLDEN_CI_SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
@@ -1439,7 +1517,7 @@ jobs:
           docker compose cp php:/var/www/html/symfony/var/experience/qa/golden-eight.json tmp/golden-eight/page-contract-qa.json
 
       - name: Upload Golden Eight evidence
-        if: always()
+        if: always() && (needs.scope.outputs.full == 'true' || needs.scope.outputs.mode == 'ui' || needs.scope.outputs.mode == 'business-ui')
         uses: actions/upload-artifact@v4
         with:
           name: golden-eight-evidence
@@ -1448,6 +1526,7 @@ jobs:
           retention-days: 14
 
       - name: Verify external-reference CI identity is still active
+        if: needs.scope.outputs.full == 'true'
         run: |
           EXTERNAL_ACCOUNT_COUNT="$(docker compose exec -T mysql mysql -N -s -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" "$MYSQL_DATABASE" -e "
             SELECT COUNT(*) FROM tn_users u
@@ -1461,6 +1540,7 @@ jobs:
           test "$EXTERNAL_ACCOUNT_COUNT" = '1'
 
       - name: External reference browser QA
+        if: needs.scope.outputs.full == 'true'
         env:
           EXTERNAL_REFERENCE_BASE_URL: http://127.0.0.1:8081
           EXTERNAL_REFERENCE_EMAIL: sales-functional-acceptance@example.test
@@ -1473,7 +1553,7 @@ jobs:
           CHROME_PATH="$CHROME_BIN" npm run test:external-reference-quality
 
       - name: Upload external reference evidence
-        if: always()
+        if: always() && needs.scope.outputs.full == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: external-reference-evidence
@@ -1497,9 +1577,52 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+      - name: Package exact smoke-tested deployment images
+        if: needs.scope.outputs.deploy == 'true'
+        run: bash bin/ci/runtime_bundle.sh pack tmp/ci-runtime
+      - name: Upload exact deployment image bundle
+        if: needs.scope.outputs.deploy == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: cos-runtime-${{ github.sha }}
+          path: tmp/ci-runtime/
+          compression-level: 0
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 2
+
+  merge-gate:
+    name: COS merge gate
+    needs: [scope, ci, frontend, documentation, federation-mysql, capital-markets-unit, runtime, l2]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+      - name: Require all selected packs and full merge evidence
+        env:
+          CI_NEEDS: ${{ toJSON(needs) }}
+        run: python3 bin/ci/plan.py gate
+      - name: Measure completed verification jobs
+        if: always()
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 bin/ci/run_timings.py
+      - name: Upload CI measurement
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ci-timings-summary
+          path: ${{ runner.temp }}/cos-ci-run-timings.json
+          if-no-files-found: ignore
+          overwrite: true
+          retention-days: 14
+
   product-engineering-evidence:
     name: Product Management P7 engineering evidence
-    needs: [runtime, federation-mysql, capital-markets-unit]
+    needs: [scope, merge-gate]
+    if: needs.scope.outputs.full == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 4
     steps:
@@ -1507,6 +1630,8 @@ jobs:
       - name: Package exact tested revision evidence (not release approval)
         env:
           PRODUCT_CANDIDATE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          COS_CI_FULL_GATE: ${{ needs.merge-gate.result }}
+          COS_CI_PLAN: ${{ needs.scope.outputs.plan }}
         run: |
           mkdir -p tmp/product-release
           python3 bin/ci/product-release-acceptance.py engineering > tmp/product-release/engineering.json
@@ -1518,51 +1643,30 @@ jobs:
 
   publish-runtime-images:
     name: Publish immutable COS images to GHCR
-    needs: [runtime, federation-mysql, capital-markets-unit]
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.deploy_dev == true))
+    needs: [scope, merge-gate]
+    if: needs.scope.outputs.deploy == 'true' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.deploy_dev == true))
     runs-on: ubuntu-24.04
+    timeout-minutes: 12
     permissions:
       contents: read
       packages: write
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - name: Download exact runtime image bundle
+        uses: actions/download-artifact@v4
         with:
-          node-version: '22'
-          cache: npm
-      - name: Build bundled frontend for immutable images
-        run: npm ci && npm run build
-      - uses: docker/setup-buildx-action@v3
+          name: cos-runtime-${{ github.sha }}
+          path: tmp/ci-runtime
+      - name: Verify and load tested images (no rebuild)
+        run: bash bin/ci/runtime_bundle.sh unpack tmp/ci-runtime
       - name: Authenticate scoped GitHub package token
         uses: docker/login-action@v3
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Publish PHP image
-        uses: docker/build-push-action@v6
-        with:
-          context: .
-          file: docker/symfony/php/Dockerfile
-          push: true
-          tags: ghcr.io/murakhovsky/terranova2026-php:${{ github.sha }}
-          labels: |
-            org.opencontainers.image.source=https://github.com/Murakhovsky/TerraNova2026
-            org.opencontainers.image.revision=${{ github.sha }}
-          cache-from: type=gha,scope=cos-runtime-php-v1
-          cache-to: type=gha,scope=cos-runtime-php-v1,mode=max,ignore-error=true
-      - name: Publish Nginx image
-        uses: docker/build-push-action@v6
-        with:
-          context: .
-          file: docker/symfony/nginx/Dockerfile
-          push: true
-          tags: ghcr.io/murakhovsky/terranova2026-nginx:${{ github.sha }}
-          labels: |
-            org.opencontainers.image.source=https://github.com/Murakhovsky/TerraNova2026
-            org.opencontainers.image.revision=${{ github.sha }}
-          cache-from: type=gha,scope=cos-runtime-nginx-v1
-          cache-to: type=gha,scope=cos-runtime-nginx-v1,mode=max,ignore-error=true
+      - name: Publish tested images
+        run: bash bin/ci/runtime_bundle.sh publish tmp/ci-runtime
       - name: Verify published image tags exist
         run: |
           docker buildx imagetools inspect "ghcr.io/murakhovsky/terranova2026-php:$GITHUB_SHA" >/dev/null
@@ -1570,8 +1674,8 @@ jobs:
 
   deploy-dev:
     name: Deploy main to AWS dev
-    needs: [runtime, federation-mysql, capital-markets-unit, publish-runtime-images]
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.deploy_dev == true))
+    needs: [scope, merge-gate, publish-runtime-images]
+    if: needs.scope.outputs.deploy == 'true' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.deploy_dev == true))
     runs-on: ubuntu-24.04
     environment: AWS TN2026
     permissions:
@@ -1592,11 +1696,14 @@ jobs:
       COS_NGINX_IMAGE: ghcr.io/murakhovsky/terranova2026-nginx:${{ github.sha }}
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - name: Refuse superseded main deployment
+        run: test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$GITHUB_SHA"
+      - name: Download exact frontend artifact
+        uses: actions/download-artifact@v4
         with:
-          node-version: '22'
-          cache: npm
-      - run: npm ci && npm run build
+          name: cos-frontend-${{ github.sha }}
+          path: tmp/ci-frontend
+      - run: bash bin/ci/frontend_bundle.sh unpack tmp/ci-frontend
       - name: Configure SSH
         run: |
           test -n "$DEV_HOST" && test -n "$DEV_USER" && test -n "$DEV_PORT" && test -n "$DEV_SSH_KEY" && test -n "$DEV_PATH"

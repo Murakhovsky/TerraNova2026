@@ -1,9 +1,7 @@
 name: COS 431 approval regression
 on:
-  push:
-    branches: [integration/cuw-wave2-unified-20261127]
-    paths: ['.github/workflows/cos-431-approval-regression.yml','tests/unit/canonical_workflow_approval_authority.php','symfony/src/Infrastructure/Automation/FederationPlanApprovalAuthority.php']
   workflow_dispatch:
+
 permissions:
   contents: read
 jobs:

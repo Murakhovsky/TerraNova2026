@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once dirname(__DIR__).'/_support/ci_fast_registration.php';
 $root=dirname(__DIR__,2);
 $read=static function(string $path)use($root):string{
     $value=file_get_contents($root.'/'.$path);
@@ -9,7 +10,6 @@ $read=static function(string $path)use($root):string{
 $protocol=$read('app/Domains/CapitalMarkets/Infrastructure/MarketData/Streaming/BybitLinearTopBookProtocol.php');
 $decoder=$read('app/Domains/CapitalMarkets/Infrastructure/MarketData/Adapter/Bybit/BybitPerpetualMarketDataDecoder.php');
 $command=$read('symfony/src/Command/CapitalMarketsBybitLinearStreamingCommand.php');
-$ci=$read('.github/workflows/ci.yml');
 foreach(['bybit.linear.ws.topbook.bbo','contract_family','orderbook.1.','BybitOrderBookPayloadParser'] as $key){
     if(!str_contains($protocol,$key))throw new RuntimeException('Missing verified linear protocol: '.$key);
 }
@@ -23,6 +23,6 @@ foreach(['BybitPerpetualMarketDataAdapter','InstrumentFamily::Perpetual','Market
     if(!str_contains($command,$key))throw new RuntimeException('Missing linear worker guard: '.$key);
 }
 foreach(['capital_markets_bybit_linear_bbo_protocol.php','capital_markets_bybit_linear_streaming_contract.php'] as $key){
-    if(!str_contains($ci,$key))throw new RuntimeException('Bybit linear tests not in mandatory CI: '.$key);
+    if(!cosCiFastContains($key))throw new RuntimeException('Bybit linear tests not in mandatory CI: '.$key);
 }
 echo "Bybit Linear Perpetual BBO streaming contract passed.\n";

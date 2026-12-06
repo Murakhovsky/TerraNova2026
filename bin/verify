@@ -23,13 +23,17 @@ run_list() {
   echo "<== $label: $count files"
 }
 
+discover_php() {
+  find "$1" -maxdepth 1 -type f -name '*.php' | LC_ALL=C sort
+}
+
 contract() {
-  mapfile -t files < <(find tests/architecture -maxdepth 1 -type f -name '*.php' | sort)
+  mapfile -t files < <(discover_php tests/architecture)
   run_list "Current architecture/contracts" "${files[@]}"
 }
 
 unit() {
-  mapfile -t files < <(find tests/unit -maxdepth 1 -type f -name '*.php' | sort)
+  mapfile -t files < <(discover_php tests/unit)
   run_list "Unit behavior" "${files[@]}"
 }
 
@@ -64,9 +68,10 @@ case "$suite" in
   smoke) smoke ;;
   integration) integration ;;
   fast) contract; unit ;;
+  list-fast) discover_php tests/architecture; discover_php tests/unit ;;
   full) contract; unit; smoke ;;
   *)
-    echo "Usage: bash bin/verify {fast|full|contract|unit|smoke|integration}" >&2
+    echo "Usage: bash bin/verify {fast|full|contract|unit|smoke|integration|list-fast}" >&2
     exit 64
     ;;
 esac
