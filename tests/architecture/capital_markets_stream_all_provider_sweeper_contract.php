@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once dirname(__DIR__).'/_support/ci_fast_registration.php';
 
 $root=dirname(__DIR__,2);
 $read=static function(string $path)use($root):string{
@@ -11,7 +12,6 @@ $service=$read('app/Domains/CapitalMarkets/Infrastructure/MarketData/Streaming/M
 $command=$read('symfony/src/Command/CapitalMarketsStreamingExpiredLeaseSweepCommand.php');
 $runner=$read('app/Domains/CapitalMarkets/Application/Service/StreamingWorkerRunner.php');
 $config=$read('symfony/config/services.yaml');
-$ci=$read('.github/workflows/ci.yml');
 $runtime=$read('.github/workflows/runtime.yml');
 
 foreach(['binance-spot-single-bbo','bybit-spot-single-bbo','kraken-spot-single-bbo',
@@ -33,7 +33,7 @@ if(!str_contains($runner,'if(!$invalidationFailed)try{$this->leases->release')){
 if(!str_contains($config,'MysqlStreamingExpiredLeaseSweeper:')){
     throw new RuntimeException('Missing source sweeper MySQL service wiring.');
 }
-if(!str_contains($ci,'capital_markets_stream_all_provider_sweeper_contract.php')
+if(!cosCiFastContains('capital_markets_stream_all_provider_sweeper_contract.php')
     ||!str_contains($runtime,'capital_markets_all_provider_sweeper_mysql.php')){
     throw new RuntimeException('Source sweeper test not registered in CI and Runtime.');
 }

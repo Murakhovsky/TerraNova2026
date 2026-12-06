@@ -75,7 +75,7 @@ def report() -> None:
     dest.write_text(json.dumps(output, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     lines = [
         f"### Performance: {job_name}",
-        f"Commit: \`{output['head_sha']}\`, run: \`{run_id}\`",
+        f"Commit: `{output['head_sha']}`, run: `{run_id}`",
         "",
         "| Stage | Seconds | Result |",
         "|---|---:|---|",

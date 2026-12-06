@@ -1,10 +1,10 @@
 <?php
 declare(strict_types=1);
+require_once dirname(__DIR__).'/_support/ci_fast_registration.php';
 $root=dirname(__DIR__,2);
 $controller=file_get_contents($root.'/symfony/src/Web/CapitalMarkets/CapitalMarketsPageController.php');
 $template=file_get_contents($root.'/symfony/templates/experience/capital_markets/workspace.html.twig');
-$ci=file_get_contents($root.'/.github/workflows/ci.yml');
-if(!is_string($controller)||!is_string($template)||!is_string($ci)){
+if(!is_string($controller)||!is_string($template)){
     throw new RuntimeException('Streaming UI contract files unavailable.');
 }
 foreach(['CapitalMarketsCapability::MarketDataView','readStreamingOperations($org)',
@@ -17,7 +17,7 @@ foreach(['Streaming operations (read only)','stream.lease_counts.ACTIVE',
     'streamHealth.alerts','No worker lease evidence available.'] as $term){
     if(!str_contains($template,$term))throw new RuntimeException('Streaming operations UI missing '.$term);
 }
-if(!str_contains($ci,'capital_markets_streaming_workspace_contract.php')){
+if(!cosCiFastContains('capital_markets_streaming_workspace_contract.php')){
     throw new RuntimeException('Streaming operator UI contract missing from CI.');
 }
 echo "Tenant-scoped read-only streaming workspace contracts passed.\n";

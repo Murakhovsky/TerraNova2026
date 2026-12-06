@@ -2,9 +2,6 @@ name: COS Staging Host Preflight
 
 # Existing AWS VPS inventory only. This workflow cannot start staging or mutate production.
 on:
-  push:
-    branches: [integration/cuw-wave2-unified-20261127]
-    paths: ['.github/workflows/cos-staging-host-preflight.yml']
   workflow_dispatch:
 
 permissions:

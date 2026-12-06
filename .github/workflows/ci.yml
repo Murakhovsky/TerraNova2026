@@ -1,34 +1,23 @@
 name: CI
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - 'app/**'
-      - 'symfony/src/**'
-      - 'symfony/config/**'
-      - 'resources/experience/**'
-      - 'tests/**'
-      - 'bin/verify'
-      - 'bin/ci/**'
-      - 'composer.json'
-      - 'composer.lock'
-      - '.github/workflows/ci.yml'
-  pull_request:
-    branches: [main, feat/sales-domain-completion]
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      documentation_only:
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
-concurrency:
-  group: cos-ci-${{ github.ref }}
-  cancel-in-progress: true
 
 jobs:
   static-analysis:
+    if: inputs.documentation_only != true
     name: Static Analysis
     runs-on: ubuntu-24.04
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
       - uses: shivammathur/setup-php@v2
@@ -44,142 +33,37 @@ jobs:
 
   fast:
     runs-on: ubuntu-24.04
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
       - uses: shivammathur/setup-php@v2
         with:
           php-version: '8.3'
           coverage: none
+      - name: Cache root Composer archives
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/composer
+          key: root-composer-${{ runner.os }}-php83-${{ hashFiles('composer.lock') }}
+          restore-keys: |
+            root-composer-${{ runner.os }}-php83-
       - run: composer install --no-interaction --prefer-dist --no-progress
       - name: PHP syntax
+        if: inputs.documentation_only != true
         run: |
-          find app symfony/src tests/architecture tests/unit -type f -name '*.php' ! -path 'tests/history/*' -print0 | xargs -0 -n1 php -l
+          find app symfony/src tests/architecture tests/unit tests/_support -type f -name '*.php' ! -path 'tests/history/*' -print0 | xargs -0 -r -n1 -P "$(nproc)" php -l
       - name: Validate CI timing implementation
         run: python3 -m py_compile bin/ci/step_timings.py
       - name: Current contracts and unit behavior
         run: bash bin/verify fast
-      - name: Isolated staging and Docker fleet safety contract
-        run: php tests/architecture/cos_federation_staging_guard.php
-      - name: UX-05 operations lifecycle, recovery and status predicates
+      - name: Explicit self-tests and supplemental operator guards
         run: |
-          php tests/unit/cuw_ux05_operation_status.php
-          php tests/unit/cuw_ux05_operation_snapshot.php
-          php tests/unit/cuw_ux05_recovery_actions.php
-          php tests/unit/cuw_ux05_status_predicate.php
-      - name: UX-03 verified Business Entity Summary
-        run: php tests/unit/cos_unified_entity_summary.php
-      - name: UX-03 verified Sales to Property relationships
-        run: php tests/unit/cos_unified_related_entities.php
-      - name: UX-01 to UX-03 locale coverage contract
-        run: php tests/architecture/cos_unified_locale_coverage.php
-      - name: UX-03 Business Workspace composition contract
-        run: php tests/architecture/cos_unified_workspace_ux03_contract.php
-      - name: UX-02 Query Action contract
-        run: php tests/architecture/cos_unified_workspace_ux02_contract.php
-      - name: UX-01 Workspace Shell contract
-        run: php tests/architecture/cos_unified_workspace_ux01_contract.php
-      - name: Canonical Capability Library contract
-        run: php tests/architecture/cos_canonical_capability_library_contract.php
-      - name: Sales inbound request typed read capability
-        run: php tests/unit/sales_inbound_request_capability.php
-      - name: Sales governed business contracts
-        run: php tests/unit/sales_governed_business_contracts.php
-      - name: Finance order exact money policy
-        run: php tests/unit/finance_order_money.php
-      - name: DAS-001 direct Capability binding source coverage
-        run: php tests/architecture/das_001_direct_binding_coverage.php
-      - name: DAS-001 Domain ownership and cross-domain boundaries
-        run: |
-          php tests/architecture/das_001_domain_boundaries.php
           php tests/architecture/das_001_domain_boundaries.php --self-test
-      - name: Marketing tenant-safe spend evidence capability
-        run: php tests/unit/marketing_spend_evidence_contract.php
-      - name: Diagnostic canonical session start capability
-        run: php tests/unit/diagnostic_session_start_capability.php
-      - name: Diagnostic canonical evidence capture capability
-        run: php tests/unit/diagnostic_evidence_capture_capability.php
-      - name: Diagnostic canonical terminal session completion
-        run: php tests/unit/diagnostic_session_complete_capability.php
-      - name: Diagnostic native report summary capability
-        run: php tests/unit/diagnostic_report_summary_capability.php
-      - name: Diagnostic recommendation acceptance capability
-        run: php tests/unit/diagnostic_recommendation_accept_capability.php
-      - name: Diagnostic methodology compile capability
-        run: php tests/unit/diagnostic_methodology_compile_capability.php
-      - name: Diagnostic Studio publication transaction
-        run: php tests/unit/diagnostic_methodology_publication_transaction.php
-      - name: Diagnostic methodology publish capability
-        run: php tests/unit/diagnostic_methodology_publish_capability.php
-      - name: Canonical Property capability input validation
-        run: php tests/unit/canonical_capability_property_input_validation.php
-      - name: Canonical Capability Gateway invocation boundaries
-        run: php tests/unit/canonical_capability_gateway.php
-      - name: Property Bulk Intake approval and execution contract
-        run: php tests/architecture/property_bulk_intake_workflow_contract.php
-      - name: Property Bulk CSV import validation
-        run: php tests/unit/property_bulk_csv_reader.php
-      - name: Property Bulk Intake fail-closed normalization
-        run: php tests/unit/property_bulk_intake_normalization.php
-      - name: AI and CRON intent signature and review admission
-        run: php tests/unit/cos_automation_intent_security.php
-      - name: Kernel Tool canonical retry contract
-        run: php tests/unit/workflow_kernel_tool_safe_retry.php
-      - name: Capital Markets streaming core, reconnect and Binance protocol acceptance
-        run: |
-          php tests/unit/capital_markets_streaming_recovery_gate.php
-          php tests/unit/capital_markets_streaming_supervision.php
-          php tests/unit/capital_markets_streaming_session_coordinator.php
-          php tests/unit/capital_markets_streaming_reconnect_runner.php
-          php tests/unit/capital_markets_binance_spot_bbo_protocol.php
-          php tests/unit/capital_markets_binance_spot_multi_bbo_protocol.php
-          php tests/unit/capital_markets_bstocks_opportunity_evidence_gate.php
-          php tests/architecture/capital_markets_bstocks_scheduler_opportunity_contract.php
-          php tests/unit/capital_markets_instrument_pool_catalog_audit.php
-          php tests/unit/capital_markets_instrument_pool_lifecycle_review.php
-          php tests/unit/capital_markets_per_instrument_stream_trust.php
-          php tests/unit/capital_markets_multi_symbol_300_planner.php
-          php tests/architecture/capital_markets_multisymbol_per_instrument_contract.php
-          php tests/unit/capital_markets_provider_expansion_replay_scaling.php
-          php tests/architecture/capital_markets_provider_replay_scaling_contract.php
-          php tests/unit/capital_markets_bybit_derivative_ws.php
-          php tests/architecture/capital_markets_l2_derivatives_p1_contract.php
-          php tests/unit/capital_markets_stream_provider_ops_alerts.php
-          php tests/architecture/capital_markets_live_provider_ops_contract.php
-          php tests/unit/capital_markets_pool_production_soak.php
-          php tests/unit/capital_markets_pool_issuer_e4.php
-          php tests/architecture/capital_markets_pool_production_contract.php
-          php tests/architecture/capital_markets_integrated_authority_contract.php
-          php tests/architecture/locale_static_module_execution_contract.php
-          php tests/unit/engineering_domain_context_compression.php
-          php tests/unit/capital_markets_tokenized_equity_backtest.php
-          php tests/architecture/legacy_p1_canonical_consolidation.php
-          php tests/architecture/engineering_agent_run_order.php
-          php tests/architecture/experience_v1_canonical_ux_registry.php
-          php tests/unit/capital_markets_instrument_pool_schedule_targets.php
-          php tests/architecture/capital_markets_instrument_pool_scheduler_contract.php
-          php tests/architecture/capital_markets_instrument_pool_approval_contract.php
-          php tests/unit/capital_markets_streaming_operations_alerts.php
-          php tests/architecture/capital_markets_instrument_pool_snapshot_contract.php
-          php tests/architecture/capital_markets_binance_spot_multi_streaming_contract.php
-          php tests/architecture/capital_markets_streaming_operations_contract.php
-          php tests/architecture/capital_markets_streaming_workspace_contract.php
-          php tests/unit/capital_markets_bybit_spot_bbo_protocol.php
-          php tests/unit/capital_markets_bybit_linear_bbo_protocol.php
-          php tests/unit/capital_markets_kraken_spot_ticker_protocol.php
-          php tests/unit/capital_markets_massive_stocks_ws_protocol.php
-          php tests/unit/capital_markets_massive_multi_nbbo_protocol.php
-          php tests/unit/capital_markets_binance_usdm_bbo_protocol.php
-          php tests/architecture/capital_markets_stream_runner_contract.php
-          php tests/architecture/capital_markets_binance_spot_streaming_contract.php
-          php tests/architecture/capital_markets_streaming_core_contract.php
-          php tests/architecture/capital_markets_stream_expired_sweeper_contract.php
-          php tests/architecture/capital_markets_stream_all_provider_sweeper_contract.php
-          php tests/architecture/capital_markets_stream_sweeper_profile_contract.php
-          php tests/architecture/capital_markets_rest_stream_writer_gate_contract.php
-          php tests/unit/capital_markets_market_intelligence_polling.php
-          php tests/architecture/capital_markets_bybit_spot_streaming_contract.php
-          php tests/architecture/capital_markets_bybit_linear_streaming_contract.php
-          php tests/architecture/capital_markets_kraken_streaming_contract.php
-          php tests/architecture/capital_markets_massive_stocks_ws_contract.php
-          php tests/architecture/capital_markets_massive_multi_nbbo_contract.php
-          php tests/architecture/capital_markets_binance_usdm_streaming_contract.php
+          bash -n bin/shopify-series01-operator.sh
+          bash -n bin/series01-live-bootstrap.sh
+          python3 tests/architecture/shopify_series01_deployment_guard.py
+          python3 tests/unit/product_management_release_acceptance.py
+          python3 tests/unit/ci_bundles.py
+      - name: Verify scope planner in standalone CI
+        if: github.workflow == 'CI'
+        run: python3 tests/unit/ci_scope_plan.py

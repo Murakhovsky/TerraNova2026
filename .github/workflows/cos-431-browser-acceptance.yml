@@ -2,9 +2,6 @@ name: COS 431 AWS mobile browser acceptance
 
 # Executes actual isolated staging-only fixture reads and writes against the pinned deployed revision.
 on:
-  push:
-    branches: [integration/cuw-wave2-unified-20261127]
-    paths: ['.github/workflows/cos-431-browser-acceptance.yml']
   workflow_dispatch:
 
 permissions:

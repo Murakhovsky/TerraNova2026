@@ -1,16 +1,7 @@
 name: COS Shopify S5 Order readback contract
 on:
-  push:
-    branches: [feature/shopify-order-readback-contract-20261124]
-    paths:
-      - '.github/workflows/shopify-order-readback-acceptance.yml'
-      - 'app/Domains/ProductManagement/Infrastructure/Shopify/ShopifyOrderReadback*.php'
-      - 'tests/unit/product_management_shopify_order_readback.php'
-  pull_request:
-    paths:
-      - '.github/workflows/shopify-order-readback-acceptance.yml'
-      - 'app/Domains/ProductManagement/Infrastructure/Shopify/ShopifyOrderReadback*.php'
-      - 'tests/unit/product_management_shopify_order_readback.php'
+  workflow_dispatch:
+
 permissions:
   contents: read
 jobs:

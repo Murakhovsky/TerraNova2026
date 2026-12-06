@@ -1,10 +1,8 @@
 name: COS 431 isolated staging correlation upgrade
 # Explicit operator-authorized entrypoint. Retrigger #431 at measured 496 MiB container budget; preserve 256 MiB host reserve.
 on:
-  push:
-    branches: [integration/cuw-wave2-unified-20261127]
-    paths: ['.github/workflows/cos-431-staging-correlation-upgrade.yml']
   workflow_dispatch:
+
 permissions:
   contents: read
   actions: read

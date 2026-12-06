@@ -1,18 +1,7 @@
 name: COS Product CSV authenticated Plan route acceptance
 on:
-  push:
-    branches: [feature/series01-canonical-plan-proposal-api-20261125]
-    paths:
-      - '.github/workflows/cos-product-csv-plan-route.yml'
-      - 'symfony/src/Http/Api/V1/Controller/ProductManagementImportPlanController.php'
-      - 'symfony/config/routes.yaml'
-      - 'tests/architecture/product_csv_plan_proposal_http_contract.php'
-  pull_request:
-    paths:
-      - '.github/workflows/cos-product-csv-plan-route.yml'
-      - 'symfony/src/Http/Api/V1/Controller/ProductManagementImportPlanController.php'
-      - 'symfony/config/routes.yaml'
-      - 'tests/architecture/product_csv_plan_proposal_http_contract.php'
+  workflow_dispatch:
+
 permissions:
   contents: read
 jobs:

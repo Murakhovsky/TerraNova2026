@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once dirname(__DIR__).'/_support/ci_fast_registration.php';
 $root=dirname(__DIR__,2);
 $read=static function(string $path)use($root):string{
     $c=file_get_contents($root.'/'.$path);
@@ -10,7 +11,6 @@ $protocol=$read('app/Domains/CapitalMarkets/Infrastructure/MarketData/Streaming/
 $cli=$read('symfony/src/Command/CapitalMarketsMassiveStocksBatchStreamingCommand.php');
 $lease=$read('app/Domains/CapitalMarkets/Infrastructure/MarketData/Streaming/MysqlStreamingWorkerLease.php');
 $sweeper=$read('app/Domains/CapitalMarkets/Infrastructure/MarketData/Streaming/MysqlStreamingExpiredLeaseSweeper.php');
-$ci=$read('.github/workflows/ci.yml');
 $trust=$read('app/Domains/CapitalMarkets/Infrastructure/MarketData/Streaming/StreamingTrustInvalidator.php');
 $trustContract=$read('app/Domains/CapitalMarkets/Application/Contract/StreamingInstrumentTrustInvalidatorInterface.php');
 $trustIntegration=$read('tests/integration/capital_markets_instrument_stream_trust_mysql.php');
@@ -44,7 +44,7 @@ if(!str_contains($trust,'invalidateInstrument(')
     ||!str_contains($trustIntegration,'Healthy sibling equity was modified')
     ||!str_contains($runtimeWorkflow,'capital_markets_instrument_stream_trust_mysql.php')
     ||!str_contains($runtime,'batch-ws-bbo')
-    ||!str_contains($ci,'capital_markets_massive_multi_nbbo_protocol.php')){
+    ||!cosCiFastContains('capital_markets_massive_multi_nbbo_protocol.php')){
     throw new RuntimeException('Mandatory multi-symbol fencing/fixture tests missing.');
 }
 echo "Massive Stocks multi-symbol and source-exclusive worker contracts passed.\n";

@@ -42,10 +42,10 @@ foreach ([
 }
 foreach ([
     'publish-runtime-images:', 'packages: write',
-    'docker/login-action@v3', 'push: true',
+    'docker/login-action@v3', 'run: bash bin/ci/runtime_bundle.sh publish tmp/ci-runtime',
     'ghcr.io/murakhovsky/terranova2026-php:',
     'ghcr.io/murakhovsky/terranova2026-nginx:',
-    'needs: [runtime, federation-mysql, capital-markets-unit, publish-runtime-images]',
+    'needs: [scope, merge-gate, publish-runtime-images]',
     'packages: read', 'COS_DEPLOY_MODE=registry COS_DEPLOY_TIER=core',
     'Require existing COS secrets and data initialization',
     'Logout from GHCR on VPS',
@@ -56,8 +56,18 @@ foreach ([
 }
 if (str_contains($deploy, 'docker system prune')
     || str_contains($deploy, 'docker volume prune')
-    || substr_count($workflow, "if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.deploy_dev == true))") !== 2
+    || substr_count($workflow, "if: needs.scope.outputs.deploy == 'true' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.deploy_dev == true))") !== 2
     || str_contains($workflow, "if: github.event_name == 'push' && github.ref == 'refs/heads/main'")) {
     throw new RuntimeException('Dangerous data deletion or invalid main-only image publication/deployment gate');
+}
+$bundle = (string) file_get_contents($root.'/bin/ci/runtime_bundle.sh');
+foreach (['docker save', 'docker load', 'docker push', 'sha256sum --strict --check',
+    'source_sha=', 'tree_sha=', 'org.opencontainers.image.revision', 'verify_record'] as $marker) {
+    if (!str_contains($bundle, $marker)) {
+        throw new RuntimeException('Tested image transfer safety missing '.$marker);
+    }
+}
+if (str_contains($bundle, 'docker build') || !str_contains($workflow, 'Refuse superseded main deployment')) {
+    throw new RuntimeException('Deployment must reuse tested images and reject stale main.');
 }
 echo "Lean COS image publication and minimal deploy contract PASS.\n";

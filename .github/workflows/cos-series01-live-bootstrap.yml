@@ -1,31 +1,48 @@
 name: COS SERIES01 authorized dev bootstrap
 on:
-  pull_request:
-    paths:
-      - '.github/workflows/cos-series01-live-bootstrap.yml'
-      - 'symfony/src/Command/ProductManagementSeries01CutoverCommand.php'
-      - 'app/Domains/ProductManagement/Infrastructure/Shopify/ShopifyObservationStore.php'
-      - 'bin/series01-live-bootstrap.sh'
-      - 'tests/architecture/series01_live_cutover_contract.php'
   workflow_run:
     workflows: [Runtime]
     types: [completed]
+    branches: [main]
 permissions:
   contents: read
+  actions: read
 jobs:
-  contract:
-    if: github.event_name == 'pull_request'
+  deployment-witness:
+    if: >-
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-24.04
-    timeout-minutes: 4
+    timeout-minutes: 3
+    outputs:
+      deployed: ${{ steps.witness.outputs.deployed }}
     steps:
-      - uses: actions/checkout@v4
-      - run: php -l symfony/src/Command/ProductManagementSeries01CutoverCommand.php
-      - run: php -l app/Domains/ProductManagement/Infrastructure/Shopify/ShopifyObservationStore.php
-      - run: bash -n bin/series01-live-bootstrap.sh
-      - run: php tests/architecture/series01_live_cutover_contract.php
+      - name: Require the exact Runtime deployment job, not a docs-only CI success
+        id: witness
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          EXPECTED_SHA: ${{ github.event.workflow_run.head_sha }}
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          [[ "$RUN_ID" =~ ^[0-9]+$ && "$EXPECTED_SHA" =~ ^[a-f0-9]{40}$ ]]
+          # With a successful docs-only/test-only Runtime the deployment job
+          # is skipped: no bootstrap runner with AWS credentials is admitted.
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/jobs?per_page=100" \
+            --jq '.jobs[] | select(.name == "Deploy main to AWS dev") | [.conclusion,.head_sha] | @tsv' > witness.tsv
+          if [[ "$(cat witness.tsv)" == "$(printf 'success\t%s' "$EXPECTED_SHA")" ]]; then
+            echo 'deployed=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'deployed=false' >> "$GITHUB_OUTPUT"
+          fi
 
   bootstrap:
+    needs: deployment-witness
     if: >
+      needs.deployment-witness.outputs.deployed == 'true' &&
       github.event_name == 'workflow_run' &&
       github.event.workflow_run.event == 'push' &&
       github.event.workflow_run.head_branch == 'main' &&

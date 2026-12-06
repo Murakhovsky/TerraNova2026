@@ -85,17 +85,17 @@ CI після generation перевіряє Git working tree для `docs/12-ref
 
 ## Конвеєр CI
 
-`.github/workflows/docs.yml`:
+`.github/workflows/docs.yml` — повторно використовуваний пакет координатора Runtime та окремий ручний запуск:
 
-1. checkout поточного `main` commit;
+1. checkout точного дерева кандидата або поточного `main`;
 2. setup Node 22 + PHP 8.2;
 3. `npm run docs:generate`;
 4. committed generated-reference drift gate;
 5. `npm run docs:generate:check`;
 6. `npm run docs:check`;
-7. `npm run docs:build`;
+7. `vitepress@1.6.4 build docs` без повторної генерації;
 8. upload `public/docs` artifact;
-9. push у `main` може deploy-ити `/docs` на AWS dev.
+9. публікація `/docs` на AWS dev лише через окремий ручний запуск Documentation із `deploy_docs=true` на main.
 
 Workflow також має запускатися при змінах у code/manifests/contracts, які впливають на generated reference або канонічні документаційні контракти.
 

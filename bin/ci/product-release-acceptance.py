@@ -40,6 +40,13 @@ def engineering():
     repo = os.environ["GITHUB_REPOSITORY"]
     sha = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
     candidate = os.environ.get("PRODUCT_CANDIDATE_SHA") or os.environ["GITHUB_SHA"]
+    plan = json.loads(os.environ.get("COS_CI_PLAN", "{}"))
+    if (os.environ.get("COS_CI_FULL_GATE") != "success"
+            or plan.get("full") is not True or plan.get("checkout_sha") != sha
+            or not all(plan.get("packs", {}).get(p) is True for p in
+                       ("ci", "frontend", "documentation", "federation-mysql", "runtime",
+                        "capital-markets-unit", "l2"))):
+        raise ValueError("Full exact-checkout CI gate missing.")
     if not SHA.fullmatch(sha) or not SHA.fullmatch(candidate) or sha != os.environ["GITHUB_SHA"]:
         raise ValueError("Revision mismatch.")
     return {
@@ -50,6 +57,7 @@ def engineering():
         "checks": list(ENGINEERING_CHECKS),
         "evidence_url": f"https://github.com/{repo}/actions/runs/{os.environ['GITHUB_RUN_ID']}",
         "fixture_llm": True, "shopify_mock": True,
+        "workflow": "Runtime", "logical_pipelines": list(REQUIRED_PIPELINES),
         "independent_release_approval": False,
     }
 

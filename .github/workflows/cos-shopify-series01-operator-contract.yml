@@ -1,20 +1,7 @@
 name: COS Shopify SERIES01 operator contract
 on:
-  push:
-    branches: [feature/shopify-series01-server-operator-20261124]
-    paths:
-      - '.github/workflows/cos-shopify-series01-operator-contract.yml'
-      - '.github/workflows/cos-shopify-series01-operator.yml'
-      - 'bin/shopify-series01-operator.sh'
-      - 'tests/architecture/shopify_series01_deployment_guard.py'
-      - 'tests/architecture/shopify_series01_operator_contract.php'
-  pull_request:
-    paths:
-      - '.github/workflows/cos-shopify-series01-operator-contract.yml'
-      - '.github/workflows/cos-shopify-series01-operator.yml'
-      - 'bin/shopify-series01-operator.sh'
-      - 'tests/architecture/shopify_series01_deployment_guard.py'
-      - 'tests/architecture/shopify_series01_operator_contract.php'
+  workflow_dispatch:
+
 permissions:
   contents: read
 jobs:

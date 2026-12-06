@@ -33,8 +33,14 @@ $required = [
     'load: true',
     'tags: cos-symfony-php:local',
     'tags: cos-nginx:latest',
-    'needs: [runtime, federation-mysql, capital-markets-unit]',
-    'if: github.ref == \'refs/heads/main\' && (github.event_name == \'push\' || (github.event_name == \'workflow_dispatch\' && inputs.deploy_dev == true))',
+    'needs: [scope, ci, frontend, documentation, federation-mysql, capital-markets-unit, runtime, l2]',
+    'needs: [scope, merge-gate]',
+    'name: COS merge gate',
+    'run: python3 bin/ci/plan.py gate',
+    'run: bash bin/ci/runtime_bundle.sh unpack tmp/ci-runtime',
+    'run: bash bin/ci/runtime_bundle.sh publish tmp/ci-runtime',
+    'ready_for_review',
+    'if: needs.scope.outputs.deploy == \'true\' && github.ref == \'refs/heads/main\' && (github.event_name == \'push\' || (github.event_name == \'workflow_dispatch\' && inputs.deploy_dev == true))',
     'CI_TIMING_JOB: Federation MySQL',
     'CI_TIMING_JOB: Capital Markets Pack',
     'CI_TIMING_JOB: runtime',
@@ -58,9 +64,9 @@ if (str_contains($workflow, 'docker compose build php nginx')
     throw new RuntimeException('CI performance pack weakened a critical gate or timing evidence.');
 }
 
-$deployGate = "if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.deploy_dev == true))";
+$deployGate = "if: needs.scope.outputs.deploy == 'true' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.deploy_dev == true))";
 $docsWorkflow = (string) file_get_contents($root.'/.github/workflows/docs.yml');
-$docsGate = "if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.deploy_docs == true";
+$docsGate = "if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.deploy_docs == true && github.workflow == 'Documentation'";
 if (substr_count($workflow, $deployGate) !== 2
     || str_contains($workflow, "if: github.event_name == 'push' && github.ref == 'refs/heads/main'")
     || !str_contains($workflow, 'deploy_dev:')
@@ -71,4 +77,15 @@ if (substr_count($workflow, $deployGate) !== 2
     throw new RuntimeException('Main-only auto-deployment or explicit manual dev deployment gate missing.');
 }
 
-echo "CI Performance Pack safety contracts passed (parallel independent gates, BuildKit cache, complete deploy needs, measured stages).\n";
+$ci = (string) file_get_contents($root.'/.github/workflows/ci.yml');
+$frontend = (string) file_get_contents($root.'/.github/workflows/frontend.yml');
+if (substr_count($ci, 'run: bash bin/verify fast') !== 1
+    || str_contains($workflow, 'run: bash bin/verify fast')
+    || substr_count($frontend, 'npm run build') !== 1
+    || str_contains($workflow, 'npm run build')
+    || !str_contains($ci, 'workflow_call:')
+    || !str_contains($frontend, 'workflow_call:')
+    || !str_contains($docsWorkflow, 'workflow_call:')) {
+    throw new RuntimeException('Duplicate automatic suite or frontend build has returned.');
+}
+echo "CI Performance Pack safety contracts passed (canonical gate, scope, full acceptance, measured stages).\n";
