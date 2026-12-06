@@ -36,6 +36,7 @@ use Platform\Workflow\Model\WorkflowRunDraft;
 use Platform\Workflow\Model\WorkflowRunIdentity;
 use Platform\Workflow\Model\WorkflowRunTransition;
 use Platform\Workflow\Model\WorkflowStepClaim;
+use Platform\Workflow\Model\WorkflowStepSnapshot;
 use Platform\Workflow\Model\WorkflowStepCheckpoint;
 use Platform\Workflow\Model\WorkflowStepSelectionState;
 use Platform\Workflow\Service\WorkflowStepScheduler;
@@ -134,12 +135,58 @@ final readonly class FederationCanonicalWorkflowBridge
             'run_id'=>$runId,'goal_id'=>$goalId, 'plan_id'=>$run->sourcePlanId,
             'state'=>$run->status->value, 'revision'=>$run->revision,
             'execution_authority'=>'platform_workflow',
-            'steps'=>array_map(static fn($step): array => [
+            'steps'=>array_map(fn(WorkflowStepSnapshot $step): array => [
                 'step_id'=>$step->stepId, 'capability_id'=>$step->capabilityId,
                 'state'=>$step->state, 'attempts'=>$step->attempts,
                 'receipt'=>$step->resultReference,
+                ...$this->stepAttention($id,$run->correlationId,$step),
             ], $this->workflow->steps($id)),
         ];
+    }
+
+    /**
+     * Read-only operator hint, NOT a receipt or an execution permission.
+     * Resolve only the Action claimed by this canonical Step and correlation.
+     * Never expose the idempotency key, input payload or provider error text.
+     */
+    private function stepAttention(WorkflowRunIdentity $id,string $correlation,WorkflowStepSnapshot $step): array
+    {
+        if ($step->state==='waiting' && $step->sideEffectLevel==='none') {
+            return ['attention'=>'awaiting_domain_evidence'];
+        }
+        if ($step->state!=='claimed') return [];
+        if ($step->sideEffectLevel==='none') return ['attention'=>'awaiting_domain_evidence'];
+        $blocked=['attention'=>'manual_reconciliation_required'];
+        if (!DurableWorkflowTransitionPolicy::isActionEffect($step->sideEffectLevel)
+            || $step->idempotencyKey===null) return $blocked;
+        $claim=$this->db->fetchAssociative(
+            'SELECT claim_expires_at FROM cos_workflow_steps
+             WHERE organization_id=:org AND run_id=:run AND step_id=:step AND state=:claimed',
+            ['org'=>$id->organizationId,'run'=>$id->runId,'step'=>$step->stepId,'claimed'=>'claimed'],
+        );
+        $rows=$this->db->fetchAllAssociative(
+            'SELECT id,type,status,correlation_id FROM cos_actions
+             WHERE organization_id=:org AND BINARY organization_id=BINARY :exact_org
+               AND idempotency_key=:key LIMIT 2',
+            ['org'=>$id->organizationId,'exact_org'=>$id->organizationId,'key'=>'wf:'.$step->idempotencyKey],
+        );
+        $action=$rows[0]??null;
+        $contract=$this->capabilities->describe($step->capabilityId);
+        if (count($rows)!==1 || $contract===null
+            || $contract->version!==$step->capabilityVersion
+            || $contract->executionBinding!==('action:'.($action['type']??''))
+            || ($action['correlation_id']??null)!==$correlation
+            || !is_string($action['id']??null) || $action['id']==='') return $blocked;
+        $attention=match($action['status']) {
+            'PENDING_APPROVAL'=>'awaiting_human_approval',
+            'QUEUED','RUNNING'=>'awaiting_action',
+            'COMPLETED'=>'receipt_pending',
+            default=>'manual_reconciliation_required',
+        };
+        if (!$claim || strtotime((string)($claim['claim_expires_at']??'').' UTC')<=time()) {
+            $attention='manual_reconciliation_required';
+        }
+        return ['attention'=>$attention,'action_id'=>$action['id'],'action_status'=>$action['status']];
     }
 
     /** Starts ONE persisted canonical Run; a transaction-locked Plan fences legacy starts. */
@@ -469,6 +516,11 @@ final readonly class FederationCanonicalWorkflowBridge
         $action=$actions[0]??null;
         if ($selection->state === WorkflowStepSelectionState::CLAIMED) {
             if ($action===null) return $result('manual_reconciliation_required',$step->stepId);
+            $attention=$this->stepAttention($id,$run->correlationId,$step);
+            if (($attention['action_id']??null)!==(string)$action['id']
+                || ($attention['attention']??null)==='manual_reconciliation_required') {
+                return $result('manual_reconciliation_required',$step->stepId,$attention['action_id']??null);
+            }
             if ($action['status'] === 'COMPLETED') {
                 $claim=$this->db->fetchAssociative(
                     'SELECT claim_token,claim_expires_at FROM cos_workflow_steps
@@ -488,10 +540,8 @@ final readonly class FederationCanonicalWorkflowBridge
                     return $result('manual_reconciliation_required',$step->stepId,(string)$action['id']);
                 }
             }
-            if (in_array($action['status'],['FAILED','REJECTED'],true)) {
-                return $result('manual_reconciliation_required',$step->stepId,(string)$action['id']);
-            }
-            return $result('awaiting_action',$step->stepId,(string)$action['id']);
+            return $result($attention['attention']==='awaiting_human_approval'
+                ?'awaiting_human_approval':'awaiting_action',$step->stepId,(string)$action['id']);
         }
         if ($selection->state !== WorkflowStepSelectionState::PENDING) {
             return $result('manual_reconciliation_required',$step->stepId);

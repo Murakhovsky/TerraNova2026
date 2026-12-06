@@ -240,6 +240,38 @@ try {
   assert.equal(selected.status(),303);
   await visit(page,runUrl);
   assert.deepEqual(await snapshot(page,'process'),projections[0].data);
+  // Disposable CI fixture only: corrupt the persisted reference, not the
+  // real native task. Both HTML and API must fail closed and keep history.
+  checkpoint('receipt_drift_blocks_new_goal_evaluation');
+  const token=await modeForm.locator('input[name=csrf_token]').inputValue();
+  const stepScope=" WHERE organization_id='"+org+"' AND run_id='"+fixture.run+"'";
+  const forged='action:'+'0'.repeat(32);
+  assert.notEqual(forged,fixture.receipt);
+  try {
+    sql("UPDATE cos_workflow_steps SET result_reference='"+forged+"'"+stepScope);
+    await visit(page,runUrl);
+    const run=page.locator('[data-run-id="'+fixture.run+'"]');
+    assert.equal(await run.locator('[data-goal-run-proof]').getAttribute('data-receipt-state'),'drift');
+    assert.equal(await run.locator('form[action$="/evaluate"]').count(),0);
+    const html=await manager.request.post(abs('/workspace/goals/runs/'+fixture.run+'/evaluate'),{
+      form:{csrf_token:token},maxRedirects:0
+    });
+    assert.equal(html.status(),303);
+    const deniedUrl=new URL(html.headers().location,env.G3_BASE_URL);
+    assert.equal(deniedUrl.searchParams.get('outcome_error'),'unavailable');
+    assert.equal(deniedUrl.searchParams.get('run'),fixture.run);
+    const api=await manager.request.post(abs('/api/v1/federation/runs/'+fixture.run+'/evaluate'),{
+      headers:{'X-CSRF-Token':token},form:{csrf_token:token}
+    });
+    assert.equal(api.status(),422);
+    assert.equal((await api.json()).error,'outcome_not_evaluable');
+    assert.equal(state().evaluation,before.evaluation);
+  } finally {
+    sql("UPDATE cos_workflow_steps SET result_reference='"+fixture.receipt+"'"+stepScope);
+  }
+  await visit(page,runUrl);
+  assert.deepEqual(await snapshot(page,'process'),projections[0].data);
+  add('receipt_drift_blocks_new_evaluation_and_preserves_history');
   await manager.close();
   checkpoint('same_tenant_reviewer');
   const reviewer=await browser.newContext({serviceWorkers:'block'});

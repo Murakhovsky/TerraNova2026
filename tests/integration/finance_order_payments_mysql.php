@@ -12,7 +12,7 @@ $check=static function(bool $ok,string $msg):void{if(!$ok)throw new RuntimeExcep
 $deny=static function(callable $fn):void{try{$fn();}catch(DomainException){return;}throw new RuntimeException('Invalid Finance order operation accepted.');};
 $db=new PDO(sprintf('mysql:host=%s;port=%d;dbname=%s;charset=utf8mb4',getenv('DB_HOST')?:'127.0.0.1',(int)(getenv('DB_PORT')?:3306),getenv('DB_DATABASE')?:'cos'),getenv('DB_USERNAME')?:'cos',getenv('DB_PASSWORD')?:'',[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC]);
 $org='fin-order-'.bin2hex(random_bytes(5));$id=bin2hex(random_bytes(16));
-$catalog=new ModuleCatalog([ModuleDefinition::fromArray(require $root.'/app/Domains/Sales/module.php'),ModuleDefinition::fromArray(require $root.'/app/Domains/Finance/module.php'),ModuleDefinition::fromArray(require $root.'/app/Domains/ProductManagement/module.php'),ModuleDefinition::fromArray((static fn()=>require $root.'/app/Domains/Marketing/module.php')()),ModuleDefinition::fromArray((static fn()=>require $root.'/app/Domains/Federation/module.php')())]);
+$catalog=new ModuleCatalog([ModuleDefinition::fromArray(require $root.'/app/Domains/Sales/module.php'),ModuleDefinition::fromArray(require $root.'/app/Domains/Finance/module.php'),ModuleDefinition::fromArray(require $root.'/app/Domains/ProductManagement/module.php'),ModuleDefinition::fromArray((static fn()=>require $root.'/app/Domains/Marketing/module.php')()),ModuleDefinition::fromArray((static fn()=>require $root.'/app/Domains/Federation/module.php')()),ModuleDefinition::fromArray((static fn()=>require $root.'/app/Domains/Growth/module.php')())]);
 $states=new class implements ModuleStateRepositoryInterface{
     public bool $enabled=true;
     public function enabledOverride(string $organizationId,string $moduleId):?bool{return $this->enabled;}
@@ -245,7 +245,12 @@ $executeWorkflow=static function(string $type,array $p,string $initiator,string 
         $criteria[$criterion]=($criteria[$criterion]??0)+1;
     }
     $specCriteria=[];foreach($criteria as $criterion=>$count)$specCriteria[]=['id'=>$criterion,'operator'=>'at_least','expected'=>$count];
-    if(isset($config['intent_origin'])){
+    if(isset($config['commercial_plan'])){
+        $goal=$config['commercial_plan']['goal_id'];$plan=$config['commercial_plan']['plan_id'];
+        $pinned=json_decode((string)$wfDb->fetchOne('SELECT plan_json FROM cos_federation_plans WHERE organization_id=? AND goal_id=? AND plan_id=?',[$org,$goal,$plan]),true,64,JSON_THROW_ON_ERROR);
+        $steps=$pinned['steps'];
+        $check(array_column($steps,'id')===['discovery','task-1']&&$steps[1]['depends_on']===['discovery'],'Commercial Plan lost its pinned steps or dependency.');
+    }elseif(isset($config['intent_origin'])){
         $origin=$config['intent_origin'];$secretAi=str_repeat('a',40);$secretCron=str_repeat('c',40);
         $signatureVerifier=new \App\Application\Capability\AutomationIntentSignatureVerifier($secretAi,$secretCron,$org);
         $access=new \Domains\Sales\Infrastructure\Persistence\MySql\MysqlSalesAccessControl($db);
@@ -344,11 +349,23 @@ $executeWorkflow=static function(string $type,array $p,string $initiator,string 
         $pending=$bridge->advance($actor,$run,$planAction);
         $check($pending['state']==='awaiting_human_approval','Canonical Action approval missing.');
         $actionId=$pending['action_id'];
+        if(isset($config['commercial_plan'])){
+            $stepStatus=array_column($bridge->status($actor,$run)['steps'],null,'step_id')[$step['id']];
+            $check($stepStatus['attention']==='awaiting_human_approval'&&$stepStatus['action_id']===$actionId
+                &&$stepStatus['action_status']==='PENDING_APPROVAL','Persistent Goal approval status missing.');
+            $repeat=$bridge->advance($actor,$run,$planAction);
+            $check($repeat['state']==='awaiting_human_approval'&&$repeat['action_id']===$actionId,'Repeated advance lost the pending Action.');
+            $deny(fn()=>$goals->recordEvaluation($actor,'premature-'.$token,$run));
+        }
         $approvalId=(string)$wfDb->fetchOne('SELECT id FROM cos_approvals WHERE organization_id=? AND action_id=?',[$org,$actionId]);
         $check($approvalId!=='','Workflow Action approval missing.');
         $deny(fn()=>$approvalService->approve($org,$approvalId,$initiator));
         $check($actions->executeOutcome($org,$actionId,'unapproved-worker')===null,'Unapproved Workflow Action executed.');
         $approvalService->approve($org,$approvalId,$approver);
+        if(isset($config['commercial_plan'])){
+            $stepStatus=array_column($bridge->status($actor,$run)['steps'],null,'step_id')[$step['id']];
+            $check($stepStatus['attention']==='awaiting_action'&&$stepStatus['action_id']===$actionId,'Approved Action queue state missing.');
+        }
         if(isset($config['after_approval']))($config['after_approval'])();
         $out=$actions->executeOutcome($org,$actionId,'order-workflow-worker');
         if(($config['expect_denied']??false)===true){
@@ -365,11 +382,23 @@ $executeWorkflow=static function(string $type,array $p,string $initiator,string 
         }
         $check($out!==null&&$out->result->successful&&$out->action()->status===\Kernel\Action\ActionStatus::Completed,'Approved Workflow Action failed: '.$step['capability_id']);
         $check($actions->executeOutcome($org,$actionId,'replay-worker')===null,'Completed Action replayed.');
+        if(isset($config['commercial_plan'])){
+            $stepStatus=array_column($bridge->status($actor,$run)['steps'],null,'step_id')[$step['id']];
+            $check($stepStatus['attention']==='receipt_pending'&&$stepStatus['action_id']===$actionId,'Completed Action before checkpoint was presented as a verified receipt.');
+        }
         $check($bridge->advance($actor,$run,$planAction)['state']==='step_completed','Native Action receipt was not checkpointed.');
         $results[$step['id']]=$out->result->data;
         }
         $check($bridge->advance($actor,$run,$planAction)['state']==='completed','Canonical Workflow did not complete.');
         $eval=$goals->recordEvaluation($actor,'eval-'.$token,$run);
+        if(isset($config['commercial_plan'])){
+            $inspection=(new \App\Persistence\Federation\FederationCanonicalReceiptInspector($wfDb,$planEvidence,$receipt,$nonActions))->inspect($org,$run);
+            $check($inspection['status']==='verified'&&$inspection['verified_steps']===2,'Commercial Workflow receipts did not independently verify.');
+            $check($eval['result']==='unsatisfied'&&$eval['criteria'][0]['observed']===0
+                &&$eval['criteria'][0]['source']==='finance.confirmed_sales_by_native_placement.v1'
+                &&$eval['criteria'][0]['attribution']==='temporal_only','Workflow completion was mistaken for confirmed sales.');
+            return ['run_id'=>$run,'results'=>$results,'evaluation'=>$eval,'evaluation_id'=>'eval-'.$token];
+        }
         $check($eval['result']==='satisfied'&&count($eval['criteria'])===count($criteria),'Native Goal outcome was not verified.');
         foreach($specCriteria as $i=>$expected)
             $check(($eval['criteria'][$i]['observed']??null)===$expected['expected'],'Native Goal evidence count differs.');
@@ -1132,3 +1161,127 @@ $check($adoptedAI['state']==='adopted'&&$adoptedAI['goal_id']===$proposalGoal&&$
 $deny(fn()=>$aiStore->adoptCommercial($proposalActor,$proposalGoal,$aiResult['intent_id'],$aiResult['digest']));
 $check($aiStore->pendingCommercial($proposalActor,$proposalGoal)===[],'Adopted AI proposal remained pending.');
 echo "Commercial Goal signed AI intake, digest and owner review, canonical Plan-only adoption and replay PASS (fixture agent).\n";
+
+// Same signed-review path, now through the real native Growth and Sales
+// handlers, DBAL scheduler/receipt verifier, Kernel policy and approval.
+// Only the external market-source transport is a deterministic local fixture.
+$grant->execute([$org,(int)$reviewer,'sales.approval.any_team',$requester]);
+$growthRepo=new \Domains\Growth\Infrastructure\Persistence\MySql\MysqlGrowthRepository($db);
+$growthReceipts=new \Domains\Growth\Infrastructure\Persistence\MySql\MysqlGrowthMutationReceipt($db);
+$growthAudit=new \Infrastructure\Platform\Persistence\MySql\Audit\MysqlAuditRepository($db);
+$growthOwner=new \Domains\Growth\Application\Service\GrowthWorkflowService($growthRepo,$growthReceipts,$businessEvents,$tx,$growthAudit);
+$intelligenceRepo=new \Domains\Growth\Infrastructure\Persistence\MySql\MysqlGrowthIntelligenceRepository($db);
+$intelligence=new \Domains\Growth\Application\Service\GrowthIntelligenceService($intelligenceRepo,$growthRepo,$growthReceipts,
+    new \Domains\Growth\Domain\IcpMatcher(),$businessEvents,$tx,$growthAudit);
+$marketRepo=new \Domains\Growth\Infrastructure\Persistence\MySql\MysqlGrowthMarketDiscoveryRepository($db);
+$marketSource=new class implements \Domains\Growth\Application\Contract\GrowthMarketSourceInterface{
+    public int $calls=0;
+    public function type():string{return 'credentialed_json';}
+    public function discover(\Domains\Growth\Domain\GrowthMarketUniverse $universe,?string $cursor,int $limit):\Domains\Growth\Application\DTO\GrowthMarketDiscoveryBatch
+    {
+        $this->calls++;
+        return new \Domains\Growth\Application\DTO\GrowthMarketDiscoveryBatch([
+            new \Domains\Growth\Application\DTO\GrowthMarketDiscoveredAccount('fixture-key','Local sample','fixture.example.invalid',
+                ['industry'=>'retail'],[],[],[],[],['fixture:market:1'],new DateTimeImmutable('now',new DateTimeZone('UTC'))),
+        ]);
+    }
+};
+$market=new \Domains\Growth\Application\Service\GrowthMarketDiscoveryService($marketRepo,
+    new \Domains\Growth\Application\Service\GrowthMarketSourceRegistry([$marketSource]),$intelligence,$intelligenceRepo,
+    $growthOwner,$growthRepo,$growthReceipts,$tx,$businessEvents,$growthAudit);
+$profile=$intelligence->createIcpProfile($org,(int)$requester,'commercial-fixture','commercial-icp',
+    ['name'=>'Local retail ICP','criteria'=>['industries'=>['retail']]]);
+$intelligence->activateIcpProfile($org,(int)$requester,'commercial-fixture',$profile['profile_id'],1,'commercial-icp-active');
+$universe=$market->createUniverse($org,(int)$requester,'commercial-fixture','commercial-universe',[
+    'name'=>'Local market fixture','source_type'=>'credentialed_json','url'=>'https://fixture.example.invalid',
+    'auth_mode'=>'bearer','credential_reference'=>'fixture-only','profile_id'=>$profile['profile_id'],'profile_revision'=>1,
+    'min_icp_fit'=>70,'opportunity_type'=>'customer_acquisition','growth_mode'=>'acquire','target_domain'=>'sales','enabled'=>true,
+]);
+$crmResolver=new class($org) implements \Domains\Sales\Application\Contract\OrganizationCrmResolverInterface{
+    public function __construct(private string $org){}
+    public function providerFor(string $organizationId):string{
+        if($organizationId!==$this->org)throw new DomainException('Foreign fixture CRM tenant.');
+        return 'aida';
+    }
+};
+$crm=new \Infrastructure\Integration\Crm\RoutedCrmGateway($crmResolver,
+    new \Infrastructure\Integration\Crm\CrmRegistry([new \Infrastructure\Integration\Crm\Aida\AidaCrmAdapter(
+        $db,new \Infrastructure\Platform\Persistence\MySql\MysqlExternalReferenceStore($db))]));
+$growthHandler=new \Domains\Growth\Automation\Action\FederatedMarketDiscoveryHandler($market);
+$taskHandler=new \Domains\Sales\Automation\Action\CreateFollowupTaskHandler($crm);
+$moduleFactory=static fn(string $domain,string $type,\Kernel\Action\Contract\ActionHandlerInterface $handler)=>new class($domain,$type,$handler) implements \Kernel\Module\DomainModuleInterface,\Kernel\Module\Contract\ActionOwningModuleInterface{
+    public function __construct(private string $domain,private string $type,private \Kernel\Action\Contract\ActionHandlerInterface $handler){}
+    public function name():string{return $this->domain;}
+    public function actionTypes():array{return [$this->type];}
+    public function actionHandlers():array{return [$this->handler];}
+};
+$commercialRegistry=new \Kernel\Module\DomainModuleRegistry([
+    $moduleFactory('growth','growth.market.discovery',$growthHandler),$moduleFactory('sales','sales.create_task',$taskHandler),
+]);
+foreach(['growth.market.discovery','sales.create_task'] as $type)
+    $db->prepare('INSERT INTO cos_policies (id,organization_id,code,name,action_type,conditions,decision,priority,version,status) VALUES (?,?,?,?,?,?,"APPROVAL_REQUIRED",1,1,"ACTIVE")')
+        ->execute([bin2hex(random_bytes(16)),$org,$type,$type,$type,'[]']);
+$commercialBindings=new \App\Persistence\Federation\FederationCapabilityBindingResolver($capabilities,$commercialRegistry,$active);
+$commercialGoals=new \App\Persistence\Federation\FederationGoalStore($wfDb,$commercialBindings,
+    new \Platform\Orchestration\Goal\GoalPlanValidator($capabilities),new \Platform\Orchestration\Goal\GoalOutcomeEvaluator(),
+    new \App\Persistence\Federation\FederationTrustedOutcomeEvidenceResolver($active,[$commercialMetric]),
+    new \App\Persistence\Federation\FederationPlanApprovalEvidenceReader($wfDb));
+$commercialProposal=new \App\Persistence\Federation\FederationCommercialPlanProposalService($wfDb,$commercialGoals,$commercialBindings,
+    $market,$proposalQueries,new \Platform\Orchestration\Goal\FederationCommercialGoalPlanFactory());
+$commercialGoal='goal-'.bin2hex(random_bytes(12));
+$commercialGoals->createGoal($proposalActor,new \Platform\Orchestration\Goal\GoalSpecification($commercialGoal,$org,$requester,
+    'Commercial fixture: ten confirmed sales',[['id'=>$metricId,'operator'=>'at_least','expected'=>10]],
+    \Platform\Orchestration\Goal\FederationCommercialGoalProfile::CAPABILITIES,1,'2099-12-31'));
+$commercialIntents=new \App\Persistence\Capability\CanonicalAutomationIntentStore($wfDb,
+    new \App\Application\Capability\AutomationIntentSignatureVerifier($secret,str_repeat('c',40),$org),
+    null,null,null,null,$commercialProposal,$commercialGoals);
+$commercialAI=new \App\Http\Api\V1\Controller\CanonicalAutomationIntentController($commercialIntents);
+$taskTitle='Commercial fixture follow-up '.$nonce;
+$body=json_encode([...$aiBody,'goal_id'=>$commercialGoal,'discovery'=>['universe_id'=>$universe['universe_id'],'limit'=>1],
+    'task'=>['deal_id'=>(string)$linkedDeal,'title'=>$taskTitle,'due_in_minutes'=>90]],JSON_THROW_ON_ERROR);
+$stamp=(string)time();$intentNonce=bin2hex(random_bytes(16));
+$signature=hash_hmac('sha256',implode("\n",['ai',$stamp,$intentNonce,$body]),$secret);
+$countsBefore=$aiCounts();
+$signed=$commercialAI->submitCommercial(\Symfony\Component\HttpFoundation\Request::create('/api/v1/capability-intents/commercial-goal','POST',[],[],[],[
+    'CONTENT_TYPE'=>'application/json','HTTP_X_COS_AUTOMATION_ORIGIN'=>'ai','HTTP_X_COS_AUTOMATION_TIMESTAMP'=>$stamp,
+    'HTTP_X_COS_AUTOMATION_NONCE'=>$intentNonce,'HTTP_X_COS_AUTOMATION_SIGNATURE'=>$signature],$body));
+$check($signed->getStatusCode()===202,'Signed two-step commercial proposal refused.');
+$submitted=json_decode((string)$signed->getContent(),true,32,JSON_THROW_ON_ERROR);
+$check($aiCounts()===$countsBefore&&$marketSource->calls===0,'Signed Plan proposal executed effects.');
+$adopted=$commercialIntents->adoptCommercial($proposalActor,$commercialGoal,$submitted['intent_id'],$submitted['digest']);
+$check($aiCounts()===[$countsBefore[0]+1,$countsBefore[1],$countsBefore[2]]&&$marketSource->calls===0,
+    'Owner adoption bypassed independent Plan and Action approval.');
+$commercialRun=$executeWorkflow('growth.market.discovery',[],$requester,$reviewer,[
+    'domains'=>$commercialRegistry,'handlers'=>[$growthHandler,$taskHandler],'commercial_plan'=>$adopted,
+    'outcome_factory'=>static fn()=> $commercialMetric,
+]);
+$discovered=$marketRepo->viewRun($org,$commercialRun['results']['discovery']['run_id']);
+$check($discovered['status']==='completed'&&(int)$discovered['account_count']===1&&$marketSource->calls===1
+    &&count($market->universeBrief($org,$universe['universe_id'])['memberships'])===1,'Native Growth result missing or duplicated.');
+$check((int)$wfDb->fetchOne('SELECT COUNT(*) FROM tn_client_case_activities WHERE organization_id=? AND client_case_id=? AND title=? AND activity_type="task"',
+    [$org,$linkedDeal,$taskTitle])===1&&$commercialRun['results']['task-1']['provider']==='aida','Native Sales task missing or duplicated.');
+$check((int)$wfDb->fetchOne('SELECT COUNT(*) FROM cos_federation_runs WHERE organization_id=? AND plan_id=?',[$org,$adopted['plan_id']])===0,
+    'Commercial Plan forked the legacy executor.');
+
+// A separate governed native sale may advance the temporal KPI after the
+// Workflow completes. It is NOT attributed causally to discovery or the task.
+$commercialOrder=$executeWorkflow($prefix.'create',['currency'=>'EUR','lines'=>[['sku'=>'KPI','title'=>'Commercial KPI fixture',
+    'quantity'=>1,'unit_price'=>'10.00']],'total'=>'10.00'],$requester,$reviewer,
+    [...$config,'target_type'=>'sales_order_intent','target'=>bin2hex(random_bytes(16))])['order']['order_id'];
+$executeWorkflow($prefix.'lifecycle.confirm',['order_id'=>$commercialOrder,'expected_revision'=>1,'reference'=>'commercial-kpi-confirm'],
+    $requester,$reviewer,[...$config,'target'=>$commercialOrder]);
+$commercialPay=['order_id'=>$commercialOrder,'kind'=>'capture','amount'=>'10.00','currency'=>'EUR',
+    'source_account'=>'test-bank','source_reference'=>'commercial-kpi-'.$nonce];
+$registered=$executeWorkflow('finance.order.payment.register',$commercialPay,$requester,$reviewer,['target'=>$commercialOrder]);
+$reconciled=$executeWorkflow('finance.order.payment.reconcile',[...$commercialPay,'operation_id'=>$registered['finance_reference'],
+    'statement_reference'=>'commercial-kpi-statement-'.$nonce,'expected_revision'=>0],$reviewer,$requester,['target'=>$commercialOrder]);
+$partial=$commercialGoals->recordEvaluation($proposalActor,'eval-'.bin2hex(random_bytes(12)),$commercialRun['run_id']);
+$check($partial['result']==='partial'&&$partial['criteria'][0]['observed']===1
+    &&$partial['criteria'][0]['attribution']==='temporal_only'
+    &&in_array('sales:order:'.$commercialOrder,$partial['criteria'][0]['evidence'],true)
+    &&in_array('finance:reconciliation:'.$reconciled['finance_reference'],$partial['criteria'][0]['evidence'],true),
+    'Commercial Goal did not reflect independently reconciled native sale or overstated attribution.');
+$historical=json_decode((string)$wfDb->fetchOne('SELECT evaluation_json FROM cos_federation_evaluations WHERE organization_id=? AND evaluation_id=?',
+    [$org,$commercialRun['evaluation_id']]),true,32,JSON_THROW_ON_ERROR);
+$check($historical===$commercialRun['evaluation']&&$marketSource->calls===1,'Later evaluation rewrote initial outcome or replayed discovery.');
+echo "Commercial signed AI -> independently approved Plan -> native Growth and Sales -> verified canonical receipts -> zero then one confirmed sale PASS (local market source; temporal attribution only).\n";

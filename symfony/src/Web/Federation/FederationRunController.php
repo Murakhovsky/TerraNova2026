@@ -26,6 +26,7 @@ final readonly class FederationRunController
         private FederationGoalStore $goals,
         private \App\Persistence\Federation\FederationCanonicalWorkflowBridge $canonical,
         private \App\Persistence\Federation\FederationRunRecoveryService $recovery,
+        private \App\Persistence\Federation\FederationCanonicalReceiptInspector $receiptInspector,
     ) {}
 
     public function status(string $runId): JsonResponse
@@ -106,6 +107,10 @@ final readonly class FederationRunController
         if ($actor === null) return self::reply(['error' => 'forbidden'], 403);
         if (!$this->csrf->isValid($request)) return self::reply(['error' => 'csrf'], 400);
         try {
+            if ($this->canonical->owns($actor,$runId)
+                && $this->receiptInspector->inspect($actor->organizationId()->value(),$runId)['status']!=='verified') {
+                throw new DomainException('Canonical Run receipts are not verified.');
+            }
             return self::reply($this->goals->recordEvaluation(
                 $actor, 'eval-' . bin2hex(random_bytes(12)), $runId,
             ), 201);

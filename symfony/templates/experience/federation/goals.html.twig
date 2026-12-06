@@ -21,7 +21,12 @@
         <p class="cos-card__eyebrow">Рівень деталізації</p>
         <form method="post" action="{{ path('cos_federation_goals_mode') }}" class="cos-pattern-inline">
             <input type="hidden" name="csrf_token" value="{{ csrfToken }}">
-            {% if focusedRun|default('') %}<input type="hidden" name="run" value="{{ focusedRun }}">{% endif %}
+            {% if focusedRun|default('') %}
+                <input type="hidden" name="run" value="{{ focusedRun }}">
+            {% elseif focusedGoal|default('') %}
+                <input type="hidden" name="goal" value="{{ focusedGoal }}">
+                {% if focusedPlan|default('') %}<input type="hidden" name="plan" value="{{ focusedPlan }}">{% endif %}
+            {% endif %}
             {% for option, title in {'result':'Результат', 'process':'Процес', 'expert':'Експерт'} %}
                 <button type="submit" name="mode" value="{{ option }}"
                     class="cos-button {{ mode == option ? 'cos-button--primary' : 'cos-button--ghost' }}"
@@ -355,6 +360,7 @@
                             <p class="cos-card__copy">Погодження: {{ {'PENDING_APPROVAL':'Очікує рішення','QUEUED':'У черзі','COMPLETED':'Квитанція отримана','FAILED':'Помилка','REJECTED':'Відхилено'}[plan.approval.status]|default('Потребує перевірки') }}{% if mode == 'expert' %} <code>{{ plan.approval.id }}</code>{% endif %}.
                                 {% if plan.approval.status == 'PENDING_APPROVAL' %}
                                     Очікує рішення іншого уповноваженого користувача.
+                                    <a href="{{ path('cos_ux05_operations',{operation:'action:'~plan.approval.id,mode:mode}) }}">Відкрити погодження плану</a>
                                 {% elseif plan.approval.status == 'QUEUED' %}
                                     Погодження підтверджене, але Approval Action ще не виконано.
                                 {% endif %}
@@ -375,7 +381,9 @@
                                 <p class="cos-card__copy" role="status">Запуск заблоковано: потрібна завершена квитанція незалежного погодження та активація Platform Workflow.</p>
                             {% endif %}
                         {% elseif plan.run_id %}
-                            <p class="cos-card__copy">План має запуск у Platform Workflow. {% if mode == 'expert' %}<code>{{ plan.run_id }}</code>{% endif %}</p>
+                            <p class="cos-card__copy">План має запуск у Platform Workflow.
+                                <a href="{{ path('cos_federation_goals_index',{run:plan.run_id}) }}">Відкрити виконання</a>
+                                {% if mode == 'expert' %}<code>{{ plan.run_id }}</code>{% endif %}</p>
                         {% elseif plan.legacy_run_id %}
                             <p class="cos-card__copy">Історичний Federation Run; повторний запуск заборонено.</p>
                         {% endif %}
@@ -570,7 +578,7 @@
                             {% endif %}
                         </p>
                     {% endif %}
-                    {% if run.state == 'completed' and not run.outcome_unavailable|default(false) %}
+                    {% if run.state == 'completed' and not run.outcome_unavailable|default(false) and (not run.canonical or run.receipt_state|default('unknown') == 'verified') %}
                         <form method="post" action="{{ path('cos_federation_goals_evaluate', {runId: run.run_id}) }}">
                             <input type="hidden" name="csrf_token" value="{{ csrfToken }}">
                             <button type="submit" class="cos-button cos-button--ghost">Перевірити бізнес-результат за даними доменів</button>
@@ -584,6 +592,27 @@
                 {% if run.progress_error %}
                     <p class="cos-card__copy" role="alert">Стан кроків не вдалося перевірити. Виконання не слід вважати завершеним.</p>
                 {% endif %}
+                {# Critical next-step information is persistent (not a transient notice)
+                   and remains visible in all three views. Action state is not receipt evidence. #}
+                {% set attentionLabels = {
+                    'awaiting_human_approval':'Операція очікує окремого незалежного погодження. Власник цілі не може погодити власну дію.',
+                    'awaiting_action':'Дію погоджено та передано на виконання. Очікуйте результат, не повторюйте операцію.',
+                    'receipt_pending':'Дія завершилася. Продовжіть Workflow для незалежної перевірки та фіксації квитанції.',
+                    'awaiting_domain_evidence':'Очікується незалежний доказ від відповідального домену. Нова дія не запускається.',
+                    'manual_reconciliation_required':'Потрібна ручна звірка стану, погодження або квитанції. Автоматичний повтор заблоковано.'
+                } %}
+                {% for step in run.steps %}
+                    {% if (step.attention|default('')) in (attentionLabels|keys) %}
+                        <div class="cos-alert" role="status" data-goal-step-attention="{{ step.step_id }}"
+                             data-attention="{{ step.attention }}" data-action-status="{{ step.action_status|default('') }}">
+                            <strong>{{ capabilityLabels[step.capability_id]|default('Операція') }}:</strong>
+                            {{ attentionLabels[step.attention] }}
+                            {% if step.action_id|default('') %}
+                                <a data-goal-pending-action href="{{ path('cos_ux05_operations',{operation:'action:'~step.action_id,mode:mode}) }}">Стан дії та погодження в Operations</a>
+                            {% endif %}
+                        </div>
+                    {% endif %}
+                {% endfor %}
                 {% if run.canonical and run.owner_can_advance|default(false) and not run.progress_error|default(false) and run.approval.status|default('') == 'COMPLETED' and run.state in ['created','running'] %}
                     <form method="post" action="{{ path('cos_federation_goals_advance_run',{runId:run.run_id}) }}">
                         <input type="hidden" name="csrf_token" value="{{ csrfToken }}">

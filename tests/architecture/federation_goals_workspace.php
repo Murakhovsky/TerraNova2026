@@ -46,6 +46,8 @@ foreach ([
     'data-commercial-plan-form',
     'data-commercial-ai-proposals',
     'data-goal-blocker',
+    'data-goal-step-attention',
+    'data-goal-pending-action',
 ] as $contract) {
     if (!str_contains($template,$contract)) throw new RuntimeException('Goal operator UX contract missing: '.$contract);
 }

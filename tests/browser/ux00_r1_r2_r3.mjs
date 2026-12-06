@@ -859,6 +859,8 @@ try {
     'S4: unapproved Property Goal already has an Action or canonical Run');
 
   const blockerUrl = new URL(earlyStart.headers()['location'] || '', base);
+  assert(blockerUrl.searchParams.get('goal') === goalId && blockerUrl.searchParams.get('plan') === planId,
+    'S4: denied start lost the exact Goal/Plan focus');
   const blockerCode = blockerUrl.searchParams.get('blocker') || '';
   assert(/^[a-z_]+$/.test(blockerCode), 'S4: missing safe typed denial code');
   assert((await page.goto(blockerUrl.toString(), { waitUntil: 'networkidle' }))?.status() === 200,
@@ -886,6 +888,9 @@ try {
     // HTTP response headers precede the browser's document swap. Ensure the
     // redirected document is stable before inspecting and capturing evidence.
     await page.waitForLoadState('networkidle');
+    const focusUrl = new URL(page.url());
+    assert(focusUrl.searchParams.get('goal') === goalId && focusUrl.searchParams.get('plan') === planId,
+      'S4: switching to ' + mode + ' lost exact Goal/Plan focus');
     const surface = page.locator('[data-cos-federation-goals][data-experience-mode="' + mode + '"]');
     await surface.waitFor({ state: 'visible', timeout: 15000 });
     const goal = surface.locator('[data-goal-id="' + goalId + '"]');

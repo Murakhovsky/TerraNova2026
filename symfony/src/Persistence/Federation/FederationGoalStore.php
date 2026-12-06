@@ -182,18 +182,20 @@ final readonly class FederationGoalStore
     }
 
     /** Bounded, tenant-scoped persisted Plan state for the Goals UI. */
-    public function listGoalPlans(TenantContext $actor, int $limit = 50, ?string $planId = null): array
+    public function listGoalPlans(TenantContext $actor, int $limit = 50, ?string $planId = null, ?string $goalId = null): array
     {
         $this->writer($actor);
         $limit = max(1,min(100,$limit));
         if ($planId !== null) $this->identifier($planId);
+        if ($goalId !== null) $this->identifier($goalId);
         $org = $actor->organizationId()->value();
         $rows = $this->db->fetchAllAssociative(
             'SELECT p.plan_id,p.goal_id,p.state,p.plan_version,p.created_at,p.plan_json
              FROM cos_federation_plans p
              WHERE p.organization_id=:org' . ($planId !== null ? ' AND p.plan_id=:plan' : '')
+             . ($goalId !== null ? ' AND p.goal_id=:goal' : '')
              . ' ORDER BY p.created_at DESC,p.plan_id DESC LIMIT '.$limit,
-            ['org'=>$org] + ($planId !== null ? ['plan'=>$planId] : []),
+            ['org'=>$org] + ($planId !== null ? ['plan'=>$planId] : []) + ($goalId !== null ? ['goal'=>$goalId] : []),
         );
         $plans=[];
         foreach($rows as $p) {
@@ -251,11 +253,17 @@ final readonly class FederationGoalStore
      *
      * @return list<array<string,mixed>>
      */
-    public function listRuns(TenantContext $viewer, int $limit = 8, ?string $runId = null): array
+    public function listRuns(TenantContext $viewer, int $limit = 8, ?string $runId = null, ?string $goalId = null, ?string $planId = null): array
     {
         $this->writer($viewer);
         $limit = max(1, min(20, $limit));
-        if ($runId !== null) $this->identifier($runId);
+        $filters=[];$params=[];
+        foreach (['run_id'=>$runId,'goal_id'=>$goalId,'plan_id'=>$planId] as $column=>$value) {
+            if ($value===null) continue;
+            $this->identifier($value);
+            $filters[]=$column.'=:selected_'.$column;
+            $params['selected_'.$column]=$value;
+        }
         return $this->db->fetchAllAssociative(
             'SELECT run_id,goal_id,plan_id,state,revision,created_at FROM (
                 SELECT r.run_id,r.goal_id,r.plan_id,r.state,r.revision,r.created_at
@@ -271,11 +279,11 @@ final readonly class FederationGoalStore
                 INNER JOIN cos_federation_plans p
                   ON p.organization_id=w.organization_id AND p.plan_id=w.source_plan_id
                 WHERE w.organization_id=:canonical_org AND w.definition_id=:definition
-             ) AS executions' . ($runId !== null ? ' WHERE run_id=:selected_run' : '')
+             ) AS executions' . ($filters!==[] ? ' WHERE '.implode(' AND ',$filters) : '')
              . ' ORDER BY created_at DESC,run_id DESC LIMIT ' . $limit,
             ['legacy_org'=>$viewer->organizationId()->value(),
              'canonical_org'=>$viewer->organizationId()->value(),
-             'definition'=>'federation.approved-plan'] + ($runId !== null ? ['selected_run'=>$runId] : []),
+             'definition'=>'federation.approved-plan'] + $params,
         );
     }
 
