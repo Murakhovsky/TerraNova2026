@@ -1,0 +1,16 @@
+<footer class="cos-public-footer">
+    <div class="cos-public-footer__inner">
+        <div><strong>Terra Nova / COS</strong><p>{{ 'nav.public_description'|trans }}</p></div>
+        {% for group, links in cos_public_navigation() %}
+            <section>
+                <h2>{{ group|trans }}</h2>
+                <ul>{% for url, label in links %}<li><a href="{{ url }}">{{ label|trans }}</a></li>{% endfor %}</ul>
+            </section>
+        {% endfor %}
+    </div>
+    <div class="cos-public-footer__bottom">
+        <a href="/sitemap">{{ 'nav.public_sitemap'|trans }}</a>
+        <a href="/auth/login">{{ 'nav.sign_in'|trans }}</a>
+        <a href="/cabinet">{{ 'Cabinet'|trans }}</a>
+    </div>
+</footer>

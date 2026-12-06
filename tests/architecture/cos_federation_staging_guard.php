@@ -6,7 +6,7 @@ $root = dirname(__DIR__, 2);
 $script = (string)file_get_contents($root.'/bin/ops/cos_docker_fleet_audit.py');
 $guard = (string)file_get_contents($root.'/deploy/staging/guard.sh');
 $compose = (string)file_get_contents($root.'/deploy/staging/federation-compose.yml');
-$nginx = (string)file_get_contents($root.'/deploy/staging/nginx.conf');
+$nginx = (string)file_get_contents($root.'/docker/symfony/nginx/default.conf');
 
 $assert = static function(bool $ok, string $message): void {
     if (!$ok) throw new RuntimeException($message);
@@ -20,17 +20,25 @@ foreach (['--fixture','--inspect-logs','cross_project_persistence_volume_collisi
 foreach (['COS_FED_STAGING_OPERATOR_APPROVAL','APPROVE_ISOLATED_FEDERATION_STAGING',
     'AVAILABLE_MIB < 2048','DISK_MIB < 12288','FLEET_EXIT != 0',
     'git rev-parse HEAD','--inspect-logs','cos-federation-staging',
-    'COS_FED_STAGING_SHA','docker compose -p cos-federation-staging'] as $needle) {
+    'COS_FED_STAGING_SHA','docker compose -p cos-federation-staging','--env-file /dev/null', 'sport = :18081', 'git diff --quiet', 'COS_FED_STAGING_SECRET_MASTER_KEY'] as $needle) {
     $assert(str_contains($guard, $needle), 'Staging guard missing: '.$needle);
 }
 foreach (['name: cos-federation-staging','fed_staging_mysql','fed_staging_redis',
     'internal: true','127.0.0.1:18081:80','COS_AGENT_LLM_MODE: fixture',
     'COS_SALES_AUTOMATION_SCHEDULER_ENABLED: "0"',
     'TELEGRAM_BOT_TOKEN: ""','COS_FED_STAGING_DB_PASSWORD',
-    'COS_FED_STAGING_SHA','mysql:','redis:','php:','nginx:'] as $needle) {
+    'COS_FED_STAGING_SHA','mysql:','redis:','php:','nginx:',
+    'fed_staging_assets:/var/www/html/symfony/public/assets:ro',
+    'fed_staging_assets:/var/www/html/symfony/public/assets', 'php bin/console asset-map:compile',
+    'COS_SHOPIFY_WRITEBACK_ENABLED: "0"','COS_MARKETING_META_ACTIVATION_ENABLED: "0"',
+    'COS_OPENCODE_ENABLED: "0"', 'COS_WORKFLOW_ACTION_WORKER_ORGANIZATION: ""'] as $needle) {
     $assert(str_contains($compose, $needle), 'Isolated compose missing: '.$needle);
 }
-$assert(str_contains($nginx, 'fastcgi_pass staging_php'), 'Missing dedicated staging Nginx');
+$assert(str_contains($nginx, 'fastcgi_pass cos_php_backend') &&
+    str_contains($nginx, 'location ^~ /assets/') && str_contains($nginx, 'location ^~ /build/'),
+    'Canonical Nginx must serve assets and Symfony');
+$assert(!str_contains($compose, '/etc/nginx/conf.d/default.conf') &&
+    !is_file($root.'/deploy/staging/nginx.conf'), 'Do not fork the canonical Nginx config');
 foreach (['network_mode: host','/var/run/docker.sock','--privileged','network_mode: service:cos',
     'cos_mysql_data','cos_redis_data','company-os.shop','cos:schema:migrate',
     'doctrine:migrations:migrate','docker compose down','--remove-orphans',

@@ -1,0 +1,16 @@
+{% extends 'experience/workspace_shell.html.twig' %}
+{% block workspace_content %}
+<section class="cos-page__stack" data-cos-order-lifecycle-receipt>
+    <twig:CosPageHeader title="{{ ('sales.p1.order.' ~ operation)|trans({}, 'cuw_business') }}" subtitle="{{ 'sales.p1.order.lifecycle_verified'|trans({}, 'cuw_business') }}" />
+    <section class="cos-card">
+        <dl class="cos-entity-summary">
+            <div><dt>{{ 'Status'|trans({}, 'cuw_business') }}</dt><dd>{{ receipt.status }}</dd></div>
+            <div><dt>{{ 'Revision'|trans({}, 'cuw_business') }}</dt><dd>{{ receipt.revision }}</dd></div>
+            <div><dt>{{ 'sales.p1.order.reserved'|trans({}, 'cuw_business') }}</dt><dd>{{ receipt.pending }}</dd></div>
+            <div><dt>{{ 'Trace'|trans({}, 'cuw_business') }}</dt><dd>{{ receipt.trace }}</dd></div>
+        </dl>
+        <p>{{ 'sales.p1.order.no_money'|trans({}, 'cuw_business') }}</p>
+        <a class="cos-button cos-button--primary" href="{{ back }}">{{ 'Open order'|trans({}, 'cuw_business') }}</a>
+    </section>
+</section>
+{% endblock %}

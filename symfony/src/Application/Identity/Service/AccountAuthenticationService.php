@@ -38,7 +38,7 @@ final readonly class AccountAuthenticationService
         if(!filter_var($email,FILTER_VALIDATE_EMAIL)) return ['ok'=>false,'message'=>'Вкажіть коректний email.'];
         if(mb_strlen($password)<8) return ['ok'=>false,'message'=>'Пароль має містити щонайменше 8 символів.'];
         if($password!==$repeat) return ['ok'=>false,'message'=>'Паролі не збігаються.'];
-        if($this->findByEmail($email)!==null) return ['ok'=>false,'message'=>'Користувач із таким email уже існує.'];
+        if($this->database->fetchOne('SELECT id FROM tn_users WHERE email=:email',['email'=>$email])!==null) return ['ok'=>false,'message'=>'Користувач із таким email уже існує.'];
 
         try{
             $pdo=$this->database->connection();
@@ -62,15 +62,50 @@ final readonly class AccountAuthenticationService
         return ['ok'=>true,'message'=>'Акаунт створено.','user'=>$user];
     }
 
+    public function hasActiveMembership(int $id,string $organization): bool
+    {
+        return $this->database->fetchOne(
+            "SELECT m.user_id FROM cos_organization_memberships m
+             JOIN cos_organizations o ON o.id=m.organization_id AND o.status='ACTIVE'
+             JOIN tn_users u ON u.id=m.user_id AND u.status='active'
+             WHERE m.user_id=:id AND m.organization_id=:org AND m.status='ACTIVE'",
+            ['id'=>$id,'org'=>$organization],
+        )!==null;
+    }
+
     private function findByEmail(string $email): ?array
     {
-        $s=$this->database->connection()->prepare('SELECT u.id,u.organization_id,u.email,u.password_hash,u.full_name,u.phone,u.role,u.status,m.role AS organization_role FROM tn_users u INNER JOIN cos_organization_memberships m ON m.user_id=u.id AND m.organization_id=:organization_id AND m.status=\'ACTIVE\' WHERE u.email=:email LIMIT 1');
-        $s->execute(['organization_id'=>$this->organization(),'email'=>$email]);$r=$s->fetch(PDO::FETCH_ASSOC);return is_array($r)?$r:null;
+        // Credentials alone never admit an account through an unrelated tenant.
+        // The configured entry organization must have an ACTIVE membership.
+        // The public default entry retains the legacy active-home preference;
+        // a tenant-specific entry selects that tenant, not an arbitrary membership.
+        $s=$this->database->connection()->prepare(
+            "SELECT u.id,m.organization_id,u.email,u.password_hash,u.full_name,u.phone,u.role,u.status,m.role AS organization_role
+             FROM tn_users u
+             JOIN cos_organization_memberships admission ON admission.user_id=u.id
+                  AND admission.organization_id=:entry AND admission.status='ACTIVE'
+             JOIN cos_organizations entry_org ON entry_org.id=admission.organization_id AND entry_org.status='ACTIVE'
+             JOIN cos_organization_memberships m ON m.user_id=u.id AND m.status='ACTIVE'
+                  AND (m.organization_id=admission.organization_id
+                       OR (admission.organization_id='default' AND m.organization_id=u.organization_id))
+             JOIN cos_organizations o ON o.id=m.organization_id AND o.status='ACTIVE'
+             WHERE u.email=:email
+             ORDER BY (m.organization_id=u.organization_id) DESC,m.organization_id LIMIT 1"
+        );
+        $s->execute(['entry'=>$this->organization(),'email'=>$email]);
+        $r=$s->fetch(PDO::FETCH_ASSOC);return is_array($r)?$r:null;
     }
+
     private function findById(int $id): ?array
     {
-        $s=$this->database->connection()->prepare('SELECT u.id,u.organization_id,u.email,u.password_hash,u.full_name,u.phone,u.role,u.status,m.role AS organization_role FROM tn_users u INNER JOIN cos_organization_memberships m ON m.user_id=u.id AND m.organization_id=:organization_id AND m.status=\'ACTIVE\' WHERE u.id=:id LIMIT 1');
-        $s->execute(['organization_id'=>$this->organization(),'id'=>$id]);$r=$s->fetch(PDO::FETCH_ASSOC);return is_array($r)?$r:null;
+        $s=$this->database->connection()->prepare(
+            "SELECT u.id,m.organization_id,u.email,u.password_hash,u.full_name,u.phone,u.role,u.status,m.role AS organization_role
+             FROM tn_users u JOIN cos_organization_memberships m ON m.user_id=u.id AND m.organization_id=:organization_id AND m.status='ACTIVE'
+             JOIN cos_organizations o ON o.id=m.organization_id AND o.status='ACTIVE'
+             WHERE u.id=:id LIMIT 1"
+        );
+        $s->execute(['organization_id'=>$this->organization(),'id'=>$id]);
+        $r=$s->fetch(PDO::FETCH_ASSOC);return is_array($r)?$r:null;
     }
     private function touchLogin(int $id): void
     {

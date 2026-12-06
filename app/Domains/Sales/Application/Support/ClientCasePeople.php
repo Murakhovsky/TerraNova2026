@@ -13,7 +13,14 @@ final class ClientCasePeople
         string $organizationId,
         array $person,
     ): int {
-        $existing = $repository->findPerson($organizationId, $person['email'] ?? null, $person['phone'] ?? null);
+        // Never collapse two different existing customers because an inquiry
+        // contains one customer's email and another customer's phone.
+        $emailMatch = $repository->findPerson($organizationId, $person['email'] ?? null, null);
+        $phoneMatch = $repository->findPerson($organizationId, null, $person['phone'] ?? null);
+        if ($emailMatch && $phoneMatch && (int)$emailMatch['id'] !== (int)$phoneMatch['id']) {
+            throw new \DomainException('Contact identifiers match different customers.');
+        }
+        $existing = $emailMatch ?? $phoneMatch;
         if ($existing) {
             $personId = (int) $existing['id'];
             if (!$repository->refreshPerson($organizationId, $personId, [

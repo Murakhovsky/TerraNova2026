@@ -19,3 +19,17 @@ VALUES
 ON DUPLICATE KEY UPDATE
  conditions=VALUES(conditions),decision=VALUES(decision),
  priority=VALUES(priority),status=VALUES(status),updated_at=CURRENT_TIMESTAMP;
+
+-- P1 Finance budget approvals: explicit local test policies, never AUTO.
+INSERT INTO cos_policies
+    (id,organization_id,code,name,action_type,conditions,decision,priority,version,status)
+VALUES
+    ('policy-ux00-budget-activate','default','ux00-budget-activate',
+     'Independent budget activation in disposable UI CI',
+     'finance.budget.envelope.activate',JSON_ARRAY(),'APPROVAL_REQUIRED',10,1,'ACTIVE'),
+    ('policy-ux00-budget-reserve','default','ux00-budget-reserve',
+     'Independent budget reservation in disposable UI CI',
+     'finance.budget.reservation.reserve',JSON_ARRAY(),'APPROVAL_REQUIRED',10,1,'ACTIVE')
+ON DUPLICATE KEY UPDATE
+ conditions=VALUES(conditions),decision=VALUES(decision),
+ priority=VALUES(priority),status=VALUES(status),updated_at=CURRENT_TIMESTAMP;

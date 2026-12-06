@@ -9,6 +9,11 @@ use App\Persistence\ProductManagement\ProductGovernedPlanProposalService;
 use Domains\ProductManagement\Automation\Action\ProductGovernedOperationHandler;
 use Kernel\Module\CanonicalCapabilityCatalog;
 use Platform\Orchestration\Goal\CapabilityJsonInputValidator;
+use Platform\Orchestration\Goal\FederationCommercialPlanIntent;
+use Platform\Orchestration\Goal\FederationCommercialGoalProfile;
+use Platform\Orchestration\Goal\GoalSpecification;
+use App\Persistence\Federation\FederationCommercialPlanProposalService;
+use App\Persistence\Federation\FederationGoalStore;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use DomainException;
@@ -28,6 +33,8 @@ final readonly class CanonicalAutomationIntentStore
         private ?ProductGovernedPlanProposalService $productPlans=null,
         private ?CanonicalCapabilityCatalog $catalog=null,
         private ?\App\Persistence\Sales\SalesGovernedPlanProposalService $salesPlans=null,
+        private ?FederationCommercialPlanProposalService $commercialPlans=null,
+        private ?FederationGoalStore $goals=null,
     ) {}
 
     /** @return array<string,mixed> */
@@ -217,6 +224,106 @@ final readonly class CanonicalAutomationIntentStore
         });
     }
 
+    /** Signed external AI can submit a proposal for an existing Goal; never a command. */
+    public function submitCommercial(string $origin,string $timestamp,string $nonce,string $signature,string $raw):array
+    {
+        if ($origin!=='ai' || $this->commercialPlans===null) throw new DomainException('Commercial AI proposal intake unavailable.');
+        $this->signatures->verify($origin,$timestamp,$nonce,$signature,$raw);
+        $org=$this->signatures->organization();
+        $payload=FederationCommercialPlanIntent::normalize(json_decode($raw,true,32,JSON_THROW_ON_ERROR));
+        $current=$this->db->fetchAssociative('SELECT s.specification FROM cos_federation_goals g
+            JOIN cos_federation_goal_specs s ON s.organization_id=g.organization_id AND s.goal_id=g.goal_id
+            AND s.spec_version=g.current_spec_version WHERE g.organization_id=? AND BINARY g.organization_id=BINARY ?
+            AND g.goal_id=? AND g.current_spec_version=?',
+            [$org,$org,$payload['goal_id'],$payload['goal_version']]);
+        if (!$current) throw new DomainException('Current commercial Goal version is unavailable.');
+        $spec=GoalSpecification::fromArray(json_decode((string)$current['specification'],true,32,JSON_THROW_ON_ERROR));
+        if ($spec->organizationId!==$org || $spec->goalId!==$payload['goal_id'] || $spec->version!==$payload['goal_version']
+            || !FederationCommercialGoalProfile::supports($spec)
+            || ($payload['discovery']!==null&&!in_array(FederationCommercialGoalProfile::DISCOVERY,$spec->allowedCapabilities,true))
+            || ($payload['task']!==null&&!in_array(FederationCommercialGoalProfile::SALES_TASK,$spec->allowedCapabilities,true))) {
+            throw new DomainException('Commercial Goal does not permit these proposed operations.');
+        }
+        $encoded=json_encode($payload,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE);
+        $digest=hash('sha256',$encoded);$id='intent-'.bin2hex(random_bytes(12));
+        try {
+            $this->db->insert('cos_capability_automation_intents',[
+                'organization_id'=>$org,'intent_id'=>$id,'origin'=>$origin,'nonce'=>$nonce,
+                'request_digest'=>$digest,'payload_json'=>$encoded,'state'=>'pending_review','created_at'=>gmdate('Y-m-d H:i:s'),
+            ]);
+        } catch (UniqueConstraintViolationException) {
+            $old=$this->db->fetchAssociative('SELECT intent_id,request_digest,state,payload_json FROM cos_capability_automation_intents
+                WHERE organization_id=? AND BINARY organization_id=BINARY ? AND origin=? AND nonce=?',[$org,$org,$origin,$nonce]);
+            if (!$old || !hash_equals((string)$old['request_digest'],$digest)
+                || FederationCommercialPlanIntent::normalize(json_decode($old['payload_json'],true,32,JSON_THROW_ON_ERROR))!==$payload) {
+                throw new DomainException('Reused machine nonce has conflicting commercial proposal.');
+            }
+            return ['intent_id'=>$old['intent_id'],'state'=>$old['state'],'digest'=>$digest,'execution_authority'=>'none','replayed'=>true];
+        }
+        return ['intent_id'=>$id,'state'=>'pending_review','digest'=>$digest,'execution_authority'=>'none'];
+    }
+
+    public function commercialIntakeEnabled(TenantContext $actor):bool
+    {
+        return $actor->isManager() && $actor->allows(TenantPermissions::MANAGE)
+            && $this->commercialPlans!==null && $this->signatures->aiEnabledFor($actor->organizationId()->value());
+    }
+
+    public function pendingCommercial(TenantContext $actor,string $goalId):array
+    {
+        $this->authorize($actor);
+        $goal=$this->goals?->specification($actor,$goalId);
+        if ($goal===null || $goal->organizationId!==$actor->organizationId()->value() || $goal->ownerId!==$actor->userId()->value()
+            || !FederationCommercialGoalProfile::supports($goal)) throw new DomainException('Commercial Goal owner required.');
+        $org=$actor->organizationId()->value();
+        $rows=$this->db->fetchAllAssociative('SELECT intent_id,origin,request_digest,state,payload_json FROM cos_capability_automation_intents
+            WHERE organization_id=? AND BINARY organization_id=BINARY ? AND state="pending_review" AND origin="ai"
+            AND JSON_UNQUOTE(JSON_EXTRACT(payload_json,"$.kind"))=?
+            AND JSON_UNQUOTE(JSON_EXTRACT(payload_json,"$.goal_id"))=?
+            AND CAST(JSON_UNQUOTE(JSON_EXTRACT(payload_json,"$.goal_version")) AS UNSIGNED)=? ORDER BY created_at DESC,intent_id DESC LIMIT 10',
+            [$org,$org,FederationCommercialPlanIntent::KIND,$goalId,$goal->version],
+            [\Doctrine\DBAL\ParameterType::STRING,\Doctrine\DBAL\ParameterType::STRING,
+                \Doctrine\DBAL\ParameterType::STRING,\Doctrine\DBAL\ParameterType::STRING,\Doctrine\DBAL\ParameterType::INTEGER]);
+        $review=[];
+        foreach ($rows as $row) {
+            $payload=FederationCommercialPlanIntent::normalize(json_decode($row['payload_json'],true,32,JSON_THROW_ON_ERROR));
+            if ($payload['goal_id']!==$goalId || $payload['goal_version']!==$goal->version
+                || !hash_equals((string)$row['request_digest'],hash('sha256',json_encode($payload,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE)))) {
+                throw new DomainException('Commercial proposal digest or Goal version drift.');
+            }
+            $review[]=['intent_id'=>$row['intent_id'],'digest'=>$row['request_digest'],...$payload];
+        }
+        return $review;
+    }
+
+    public function adoptCommercial(TenantContext $actor,string $goalId,string $id,string $reviewedDigest):array
+    {
+        $this->authorize($actor);
+        if ($this->commercialPlans===null || !preg_match('/^intent-[a-f0-9]{24}$/D',$id)
+            || !preg_match('/^[a-f0-9]{64}$/D',$reviewedDigest)) throw new DomainException('Invalid commercial proposal review.');
+        $org=$actor->organizationId()->value();
+        return $this->db->transactional(function()use($actor,$org,$goalId,$id,$reviewedDigest):array {
+            $row=$this->db->fetchAssociative('SELECT state,origin,payload_json,request_digest FROM cos_capability_automation_intents
+                WHERE organization_id=? AND BINARY organization_id=BINARY ? AND intent_id=? FOR UPDATE',[$org,$org,$id]);
+            if (!$row || $row['state']!=='pending_review' || $row['origin']!=='ai'
+                || !hash_equals((string)$row['request_digest'],$reviewedDigest)) throw new DomainException('Commercial AI proposal is unavailable or changed.');
+            $payload=FederationCommercialPlanIntent::normalize(json_decode($row['payload_json'],true,32,JSON_THROW_ON_ERROR));
+            if ($payload['goal_id']!==$goalId
+                || !hash_equals($reviewedDigest,hash('sha256',json_encode($payload,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE)))) {
+                throw new DomainException('Commercial AI proposal digest or Goal differs.');
+            }
+            // The owner, Goal version, active capabilities and business targets
+            // are rechecked under the canonical Goal lock. No approval or Run.
+            $plan=$this->commercialPlans->propose($actor,$goalId,$payload['discovery'],$payload['task'],$payload['goal_version']);
+            if ($plan['state']!=='proposed') throw new DomainException('Identical commercial Plan is no longer a draft; revise the proposal.');
+            if ($this->db->executeStatement('UPDATE cos_capability_automation_intents SET state="adopted",reviewed_at=UTC_TIMESTAMP(6)
+                WHERE organization_id=? AND BINARY organization_id=BINARY ? AND intent_id=? AND state="pending_review"',[$org,$org,$id])!==1) {
+                throw new DomainException('Commercial proposal adoption conflict.');
+            }
+            return ['intent_id'=>$id,'goal_id'=>$goalId,...$plan,'state'=>'adopted','next'=>'independent_plan_approval'];
+        });
+    }
+
     /** @return list<array<string,mixed>> */
     public function pending(TenantContext $actor):array
     {
@@ -225,7 +332,7 @@ final readonly class CanonicalAutomationIntentStore
             'SELECT intent_id,origin,request_digest,state,created_at,
                     CASE WHEN JSON_TYPE(payload_json)="OBJECT" THEN "product" ELSE "property" END AS intent_kind
              FROM cos_capability_automation_intents WHERE organization_id=:org
-              AND state=:state AND COALESCE(JSON_UNQUOTE(JSON_EXTRACT(payload_json,"$.kind")),"") <> "sales.governed_plan.v1" ORDER BY created_at DESC LIMIT 25',
+              AND state=:state AND COALESCE(JSON_UNQUOTE(JSON_EXTRACT(payload_json,"$.kind")),"") NOT IN ("sales.governed_plan.v1","federation.commercial_plan.v1") ORDER BY created_at DESC LIMIT 25',
             ['org'=>$actor->organizationId()->value(),'state'=>'pending_review']);
     }
 

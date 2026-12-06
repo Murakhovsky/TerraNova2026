@@ -5,6 +5,7 @@ namespace App\Web\Federation;
 
 use App\Persistence\Federation\FederationExperiencePreferenceStore;
 use App\Persistence\Federation\FederationGoalStore;
+use App\Persistence\Federation\FederationCanonicalReceiptInspector;
 use App\Persistence\Federation\FederationSmallGoalPlanProposalService;
 use App\Persistence\Federation\FederationDiscoveryPlanProposalService;
 use App\Persistence\Federation\FederationPlanApprovalCoordinator;
@@ -12,12 +13,27 @@ use App\Persistence\Federation\FederationCanonicalWorkflowBridge;
 use Platform\Orchestration\Goal\FederationSmallTaskPlanFactory;
 use App\Security\SessionCsrfValidator;
 use App\Web\Experience\Adaptive\ExperienceMode;
+use App\Web\Experience\Extension\Model\WebExtensionContext;
+use App\Web\Experience\Shell\ShellBreadcrumb;
+use App\Web\Experience\Shell\ShellConnectionState;
+use App\Web\Experience\Shell\WorkspaceShellFactory;
+use App\Persistence\Federation\FederationTrustedOutcomeEvidenceResolver;
+use App\Persistence\Federation\FederationCapabilityBindingResolver;
+use App\Application\Sales\Query\GetSalesDealsCollectionQuery;
+use Kernel\Application\Bus\QueryBusInterface;
+use Domains\Growth\Application\Contract\GrowthMarketDiscoveryBoundary;
+use DateTimeImmutable;
+use DateTimeZone;
 use DomainException;
 use Kernel\Tenant\Contract\TenantContextProviderInterface;
 use Kernel\Tenant\Model\TenantContext;
 use Kernel\Tenant\Model\TenantPermissions;
 use Platform\Orchestration\Goal\GoalSpecification;
 use Platform\Orchestration\Goal\FederationGolden50GoalProfile;
+use Platform\Orchestration\Goal\FederationCommercialGoalProfile;
+use App\Persistence\Federation\FederationCommercialPlanProposalService;
+use App\Persistence\Capability\CanonicalAutomationIntentStore;
+use Platform\Orchestration\Goal\FederationCommercialPlanIntent;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -40,6 +56,14 @@ final readonly class GoalsWorkspaceController
         private FederationDiscoveryPlanProposalService $discoveryPlans,
         private FederationPlanApprovalCoordinator $planApprovals,
         private FederationCanonicalWorkflowBridge $canonical,
+        private WorkspaceShellFactory $shells,
+        private FederationTrustedOutcomeEvidenceResolver $outcomes,
+        private FederationCapabilityBindingResolver $bindings,
+        private QueryBusInterface $queries,
+        private GrowthMarketDiscoveryBoundary $growth,
+        private FederationCanonicalReceiptInspector $receiptInspector,
+        private FederationCommercialPlanProposalService $commercialPlans,
+        private CanonicalAutomationIntentStore $automationIntents,
     ) {
     }
 
@@ -48,10 +72,75 @@ final readonly class GoalsWorkspaceController
         $tenant = $this->manager();
         if ($tenant === null) return self::denied();
 
-        $state = $this->experience->workspace($tenant, 'cos.goals');
-        $runs = $this->goals->listRuns($tenant);
+        try { $state = $this->experience->workspace($tenant, 'cos.goals'); }
+        catch (Throwable) { $state = ['mode' => ExperienceMode::Result, 'expanded_sections' => []]; }
+        $focusedRun = (string)$request->query->get('run', '');
+        $focusedGoal = (string)$request->query->get('goal','');
+        $focusedPlan = (string)$request->query->get('plan','');
+        if (($focusedGoal!==''&&!self::validRunReference($focusedGoal))||
+            ($focusedPlan!==''&&($focusedGoal===''||!self::validRunReference($focusedPlan)))) return new Response('Goal/Plan not found.',404);
+        if ($focusedRun !== '' && !self::validRunReference($focusedRun)) return new Response('Run not found.', 404);
+        $runs = $this->goals->listRuns($tenant,20,$focusedRun!==''?$focusedRun:null,
+            $focusedRun===''&&$focusedGoal!==''?$focusedGoal:null,
+            $focusedRun===''&&$focusedPlan!==''?$focusedPlan:null);
+        if ($focusedRun !== '' && count($runs) !== 1) return new Response('Run not found.', 404);
+        $now = new DateTimeImmutable('now', new DateTimeZone('UTC'));
+        $metrics = GoalMetricPresentation::catalog($tenant, $this->outcomes, $this->bindings, $now);
+        $goalFilter=$focusedRun!==''?(string)$runs[0]['goal_id']:($focusedGoal!==''?$focusedGoal:null);
+        $goals = $this->goals->listGoals($tenant, 50, $goalFilter);
+        if ($goalFilter!==null && count($goals)!==1) return new Response('Goal not found.',404);
+        // Historical KPI preview is bounded to a focused Goal; do not issue a
+        // full cross-Domain aggregate for every row in the list.
+        if ($goalFilter!==null) {
+            $goals[0]['commercial_progress']=GoalMetricPresentation::commercialProgress($tenant,$this->outcomes,$goals[0],$now);
+        }
+        $goalTitles = array_column($goals, 'desired_result', 'id');
+        $goalOwners = array_column($goals, 'owner', 'id');
+        $context = new WebExtensionContext(
+            organizationId: $tenant->organizationId()->value(),
+            role: $tenant->role()->value(),
+            surface: 'workspace', activeSection: 'goals', activeItem: 'goals',
+        );
+        $shell = $this->shells->create($tenant, $context, 'Бізнес-цілі',
+            [new ShellBreadcrumb('Робочі простори', '/workspace/unified'), new ShellBreadcrumb('Цілі')],
+            aiAvailable: false, connectionState: ShellConnectionState::Stale,
+        );
+        $targets = $this->planningTargets($tenant, $metrics);
+        if ($goalFilter!==null && ($goals[0]['criteria'][0]['id']??null)===FederationCommercialGoalProfile::METRIC
+            && $goals[0]['owner']===$tenant->userId()->value()) {
+            // Do not advertise operations outside the immutable Goal allowlist.
+            if (!in_array(FederationCommercialGoalProfile::DISCOVERY,$goals[0]['allowed_capabilities'],true)) $targets['universes']=[];
+            if (!in_array(FederationCommercialGoalProfile::SALES_TASK,$goals[0]['allowed_capabilities'],true)) $targets['deals']=[];
+            $goals[0]['ai_intake_enabled']=$this->automationIntents->commercialIntakeEnabled($tenant);
+            $goals[0]['ai_proposals']=[];
+            try { $goals[0]['ai_proposals']=$this->automationIntents->pendingCommercial($tenant,$goals[0]['id']); }
+            catch (Throwable) { $goals[0]['ai_proposals_unavailable']=true; }
+            // The user may share this explicitly with the configured agent.
+            // No customer names, contact information, secrets or automatic transmission.
+            $goals[0]['ai_context']=[
+                'kind'=>FederationCommercialPlanIntent::KIND,'goal_id'=>$goals[0]['id'],'goal_version'=>$goals[0]['version'],
+                'criterion'=>$goals[0]['criteria'][0],'deadline'=>$goals[0]['deadline'],
+                'available_operations'=>array_values(array_filter([
+                    $targets['universes']!==[]?FederationCommercialGoalProfile::DISCOVERY:null,
+                    $targets['deals']!==[]?FederationCommercialGoalProfile::SALES_TASK:null,
+                ])),
+                'universe_ids'=>array_slice(array_keys($targets['universes']),0,20),
+                'deal_ids'=>array_map('strval',array_slice(array_keys($targets['deals']),0,20)),
+                'limits'=>['discovery_limit'=>200,'due_in_minutes'=>43200,'max_operations'=>2],
+                'execution_authority'=>'none',
+            ];
+        }
+        $capabilityLabels = [];
         $plansByGoal = [];
-        foreach ($this->goals->listGoalPlans($tenant) as $plan) {
+        $planVersions = [];
+        $planFilter=$focusedRun!==''?(string)$runs[0]['plan_id']:($focusedPlan!==''?$focusedPlan:null);
+        $visiblePlans=$this->goals->listGoalPlans($tenant,50,$planFilter,$goalFilter);
+        if ($planFilter!==null&&(count($visiblePlans)!==1||$visiblePlans[0]['goal_id']!==$goalFilter)) return new Response('Plan not found.',404);
+        foreach ($visiblePlans as $plan) {
+            $planVersions[(string)$plan['plan_id']] = $plan['plan_version'];
+            foreach ($plan['steps'] as $step) {
+                $capabilityLabels[$step['capability']] = GoalMetricPresentation::capabilityLabel($step['capability']);
+            }
             $plansByGoal[(string)$plan['goal_id']][] = $plan;
         }
         $runsByGoal = [];
@@ -62,11 +151,21 @@ final readonly class GoalsWorkspaceController
             $run['canonical'] = false;
             $run['steps'] = [];
             $run['progress_error'] = false;
+            $run['receipt_state'] = 'unknown';
+            $run['plan_version'] = $planVersions[(string)$run['plan_id']] ?? null;
+            $run['owner_can_advance'] = ($goalOwners[(string)$run['goal_id']] ?? null) === $tenant->userId()->value();
             try {
                 if ($this->canonical->owns($tenant, (string)$run['run_id'])) {
                     $run['canonical'] = true;
                     $status = $this->canonical->status($tenant, (string)$run['run_id']);
                     $run['steps'] = $status['steps'];
+                    $run['state'] = $status['state'];
+                    $run['revision'] = $status['revision'];
+                    if ($run['state'] === 'completed') {
+                        try {
+                            $run['receipt_state'] = $this->receiptInspector->inspect($tenant->organizationId()->value(), (string)$run['run_id'])['status'];
+                        } catch (Throwable) { $run['receipt_state'] = 'unavailable'; }
+                    }
                     $run['recovery'] = null; // legacy recovery may never touch canonical Steps
                 } else {
                     $legacy = $this->goals->run($tenant, (string)$run['run_id']);
@@ -80,7 +179,10 @@ final readonly class GoalsWorkspaceController
                 $run['recovery'] = null;
                 $run['progress_error'] = true;
             }
-            $run['total_steps'] = count($run['steps']);
+            foreach ($run['steps'] as $step) {
+                $capabilityLabels[$step['capability_id']] = GoalMetricPresentation::capabilityLabel($step['capability_id']);
+            }
+            $run['total_steps'] = $run['progress_error'] ? null : count($run['steps']);
             $run['completed_steps'] = count(array_filter($run['steps'],
                 static fn(array $step):bool => ($step['state']??null)==='completed'));
             $run['approval'] = $this->goals->planApprovalAction($tenant, (string)$run['plan_id']);
@@ -109,7 +211,18 @@ final readonly class GoalsWorkspaceController
         unset($run);
         return new Response(
             $this->twig->render('experience/federation/goals.html.twig', [
-                'goals' => $this->goals->listGoals($tenant),
+                'shell' => $shell,
+                'goals' => $goals,
+                'focusedRun' => $focusedRun,
+                'focusedGoal' => $focusedGoal,
+                'focusedPlan' => $focusedPlan,
+                'metrics' => $metrics,
+                'goalTitles' => $goalTitles,
+                'capabilityLabels' => $capabilityLabels,
+                'actorId' => $tenant->userId()->value(),
+                'draftKey' => bin2hex(random_bytes(16)),
+                'today' => $now->setTimezone(new DateTimeZone('Europe/Kyiv'))->format('Y-m-d'),
+                'planningTargets' => $targets,
                 'runs' => $runs,
                 'plansByGoal' => $plansByGoal,
                 'runsByGoal' => $runsByGoal,
@@ -163,11 +276,20 @@ final readonly class GoalsWorkspaceController
         if ($actor === null) return self::denied();
         if (!$this->csrf->isValid($request)) return new Response('Invalid CSRF token.', 400);
 
+        $focus=[];
         try {
+            if (count($this->goals->listRuns($actor,1,$runId))!==1) {
+                return self::back('blocker','not_found');
+            }
+            $focus=['run'=>$runId];
+            if ($this->canonical->owns($actor,$runId)
+                && $this->receiptInspector->inspect($actor->organizationId()->value(),$runId)['status']!=='verified') {
+                return self::back('outcome_error','unavailable',$focus);
+            }
             $this->goals->recordEvaluation($actor, 'eval-' . bin2hex(random_bytes(12)), $runId);
-            return new RedirectResponse('/workspace/goals?evaluated=1', 303);
+            return self::back('evaluated','1',$focus);
         } catch (DomainException|\LogicException|\InvalidArgumentException) {
-            return new RedirectResponse('/workspace/goals?outcome_error=unavailable', 303);
+            return self::back('outcome_error','unavailable',$focus);
         } catch (Throwable) {
             return new Response('Trusted Goal evaluation unavailable.', 500);
         }
@@ -181,8 +303,28 @@ final readonly class GoalsWorkspaceController
 
         $mode = ExperienceMode::tryFrom((string) $request->request->get('mode', ''));
         if ($mode === null) return new Response('Unsupported Experience mode.', 422);
-        $this->experience->saveWorkspace($tenant, 'cos.goals', '', $mode, []);
-        return new RedirectResponse('/workspace/goals', 303);
+        $run = (string)$request->request->get('run','');
+        $goal = (string)$request->request->get('goal','');
+        $plan = (string)$request->request->get('plan','');
+        $focus=[];
+        if ($run!=='') {
+            if (!self::validRunReference($run)||count($this->goals->listRuns($tenant,1,$run))!==1) {
+                return new Response('Run not found.',404);
+            }
+            $focus=['run'=>$run];
+        } elseif ($goal!=='' || $plan!=='') {
+            if (!self::validRunReference($goal)||count($this->goals->listGoals($tenant,1,$goal))!==1
+                || ($plan!==''&&(!self::validRunReference($plan)
+                    || count($this->goals->listGoalPlans($tenant,1,$plan,$goal))!==1))) {
+                return new Response('Goal/Plan not found.',404);
+            }
+            $focus=['goal'=>$goal]+($plan!==''?['plan'=>$plan]:[]);
+        }
+        try {
+            $state = $this->experience->workspace($tenant, 'cos.goals');
+            $this->experience->saveWorkspace($tenant, 'cos.goals', '', $mode, $state['expanded_sections']);
+        } catch (Throwable) { return new Response('Experience preferences unavailable.', 503); }
+        return new RedirectResponse('/workspace/goals'.($focus!==[]?'?'.http_build_query($focus):''),303);
     }
 
     public function create(Request $request): Response
@@ -192,11 +334,15 @@ final readonly class GoalsWorkspaceController
         if (!$this->csrf->isValid($request)) return new Response('Invalid CSRF token.', 400);
 
         $desired = trim((string) $request->request->get('desired_result', ''));
-        $criterion = trim((string) $request->request->get('criterion', 'sales.won_deals'));
+        $criterion = trim((string) $request->request->get('criterion', ''));
+        $deadline = (string) $request->request->get('deadline', '');
+        $draftKey = (string) $request->request->get('draft_key', '');
         $rawTarget = $request->request->get('target', '');
         $target = is_string($rawTarget) && ctype_digit($rawTarget) ? (int) $rawTarget : 0;
         if ($desired === '' || mb_strlen($desired) > 1200
-            || !preg_match('/^[a-z][a-z0-9_.-]{0,63}$/', $criterion)
+            || !preg_match('/^[a-f0-9]{32}$/D', $draftKey)
+            || !GoalMetricPresentation::supports($criterion)
+            || !GoalMetricPresentation::validDeadline($deadline, new DateTimeImmutable('now'))
             || $target < 1 || $target > 1000000) {
             return new RedirectResponse('/workspace/goals?error=invalid_input', 303);
         }
@@ -205,6 +351,8 @@ final readonly class GoalsWorkspaceController
             $allowedCapabilities = FederationGolden50GoalProfile::capabilities($criterion,$target);
             if (in_array($criterion, FederationSmallTaskPlanFactory::CRITERIA, true)) {
                 $allowedCapabilities = [FederationSmallTaskPlanFactory::CAPABILITY];
+            } elseif ($criterion === FederationCommercialGoalProfile::METRIC) {
+                $allowedCapabilities = FederationCommercialGoalProfile::CAPABILITIES;
             }
         } catch (DomainException) {
             return new RedirectResponse('/workspace/goals?error=invalid_input',303);
@@ -212,15 +360,33 @@ final readonly class GoalsWorkspaceController
 
         try {
             $goal = new GoalSpecification(
-                goalId: 'goal-' . bin2hex(random_bytes(12)),
+                goalId: 'goal-' . substr(hash('sha256', implode("\0", [
+                    $tenant->organizationId()->value(), $tenant->userId()->value(), $draftKey,
+                ])), 0, 24),
                 organizationId: $tenant->organizationId()->value(),
                 ownerId: $tenant->userId()->value(),
                 desiredResult: $desired,
                 criteria: [['id' => $criterion, 'operator' => 'at_least', 'expected' => $target]],
                 allowedCapabilities: $allowedCapabilities,
+                deadline: $deadline,
             );
-            $this->goals->createGoal($tenant, $goal);
-            return new RedirectResponse('/workspace/goals?created=1', 303);
+            try {
+                $this->goals->createGoal($tenant, $goal);
+            } catch (\Doctrine\DBAL\Exception\UniqueConstraintViolationException) {
+                // Duplicate form submit is a read-back, never a second draft.
+                $existing = $this->goals->specification($tenant, $goal->goalId);
+                if ($existing === null || $existing->ownerId !== $goal->ownerId
+                    || $existing->desiredResult !== $goal->desiredResult
+                    || count($existing->criteria) !== 1
+                    || ($existing->criteria[0]['id'] ?? null) !== $criterion
+                    || ($existing->criteria[0]['operator'] ?? null) !== 'at_least'
+                    || ($existing->criteria[0]['expected'] ?? null) !== $target
+                    || $existing->deadline !== $goal->deadline) {
+                    return new RedirectResponse('/workspace/goals?error=invalid_input', 303);
+                }
+            }
+            return new RedirectResponse('/workspace/goals?created=1'.($criterion===FederationCommercialGoalProfile::METRIC
+                ? '&goal='.rawurlencode($goal->goalId) : ''), 303);
         } catch (DomainException) {
             return self::denied();
         } catch (Throwable) {
@@ -255,22 +421,51 @@ final readonly class GoalsWorkspaceController
                     throw new DomainException('Discovery slot and limit must be positive integers.');
                 }
                 $this->discoveryPlans->propose($actor,$goalId,$universe,(int)$slot,(int)$limit);
+            } elseif ($kind==='commercial-ai-adopt') {
+                if (!FederationCommercialGoalProfile::supports($goal)) throw new DomainException('Commercial Goal is required.');
+                $plan=$this->automationIntents->adoptCommercial($actor,$goalId,
+                    (string)$request->request->get('intent_id',''),(string)$request->request->get('reviewed_digest',''));
+                return new RedirectResponse('/workspace/goals?'.http_build_query([
+                    'goal'=>$goalId,'plan'=>$plan['plan_id'],'notice'=>'plan_proposed',
+                ]),303);
+            } elseif ($kind==='commercial') {
+                if (!FederationCommercialGoalProfile::supports($goal)) throw new DomainException('Commercial Goal is required.');
+                $universe=trim((string)$request->request->get('universe_id',''));
+                $deal=trim((string)$request->request->get('deal_id',''));
+                $limit=(string)$request->request->get('discovery_limit','');
+                $minutes=(string)$request->request->get('due_in_minutes','');
+                if (($universe!==''&&!ctype_digit($limit)) || ($deal!==''&&!ctype_digit($minutes))) {
+                    throw new DomainException('Commercial operation input is invalid.');
+                }
+                if ($deal!==''&&!isset($this->salesTargets($actor)[$deal])) throw new DomainException('Task deal unavailable in tenant.');
+                $plan=$this->commercialPlans->propose($actor,$goalId,
+                    $universe!==''?['universe_id'=>$universe,'limit'=>(int)$limit]:null,
+                    $deal!==''?['deal_id'=>$deal,'title'=>trim((string)$request->request->get('title','')),'due_in_minutes'=>(int)$minutes]:null);
+                return new RedirectResponse('/workspace/goals?'.http_build_query([
+                    'goal'=>$goalId,'plan'=>$plan['plan_id'],'notice'=>'plan_proposed',
+                ]),303);
             } elseif ($kind==='small-tasks') {
                 $count=(string)$request->request->get('task_count','');
                 if (!in_array($count,['1','2','3'],true)) {
                     throw new DomainException('Choose one, two or three operations.');
                 }
                 $tasks=[];
+                $targets = $this->salesTargets($actor);
                 for ($i=1;$i<=(int)$count;$i++) {
                     $minutes=(string)$request->request->get('minutes_'.$i,'');
                     if (!ctype_digit($minutes)) throw new DomainException('A task deadline is invalid.');
+                    $deal = trim((string)$request->request->get('deal_'.$i,''));
+                    if (!isset($targets[$deal])) throw new DomainException('Task deal is unavailable in tenant.');
                     $tasks[]=[
-                        'deal_id'=>trim((string)$request->request->get('deal_'.$i,'')),
+                        'deal_id'=>$deal,
                         'title'=>trim((string)$request->request->get('title_'.$i,'')),
                         'due_in_minutes'=>(int)$minutes,
                     ];
                 }
-                $this->smallPlans->propose($actor,$goalId,$tasks);
+                $proposal=$this->smallPlans->propose($actor,$goalId,$tasks);
+                return new RedirectResponse('/workspace/goals?'.http_build_query([
+                    'goal'=>$goalId,'plan'=>$proposal['plan_id'],'notice'=>'plan_proposed',
+                ]),303);
             } else {
                 throw new DomainException('No executable scenario was selected.');
             }
@@ -288,15 +483,17 @@ final readonly class GoalsWorkspaceController
         $actor=$this->manager();
         if ($actor===null) return self::denied();
         if (!$this->csrf->isValid($request)) return new Response('Invalid CSRF token.',400);
+        $focus=[];
         try {
+            $focus=$this->planFocus($actor,$planId);
             $this->planApprovals->requestApproval(
                 $actor,$planId,'fed-ui-'.bin2hex(random_bytes(12)),
             );
-            return self::back('notice','approval_requested');
+            return self::back('notice','approval_requested',$focus);
         } catch (DomainException|\InvalidArgumentException|\LogicException $e) {
-            return self::back('blocker',self::reason($e));
+            return self::back('blocker',self::reason($e),$focus);
         } catch (Throwable) {
-            return self::back('blocker','approval_unavailable');
+            return self::back('blocker','approval_unavailable',$focus);
         }
     }
 
@@ -306,7 +503,9 @@ final readonly class GoalsWorkspaceController
         $actor=$this->manager();
         if ($actor===null) return self::denied();
         if (!$this->csrf->isValid($request)) return new Response('Invalid CSRF token.',400);
+        $focus=[];
         try {
+            $focus=$this->planFocus($actor,$planId);
             if (!$this->canonical->newRunsEnabled($actor)) {
                 throw new DomainException('Canonical Federation new-run rollout is not enabled for this tenant.');
             }
@@ -316,11 +515,11 @@ final readonly class GoalsWorkspaceController
             }
             $runId=$this->canonical->plannedRunId($actor,$planId) ?? 'run-'.bin2hex(random_bytes(12));
             $this->canonical->start($actor,$runId,$planId,(string)$approval['id']);
-            return self::back('notice','run_started');
+            return self::back('notice','run_started',['run'=>$runId]);
         } catch (DomainException|\InvalidArgumentException|\LogicException $e) {
-            return self::back('blocker',self::reason($e));
+            return self::back('blocker',self::reason($e),$focus);
         } catch (Throwable) {
-            return self::back('blocker','start_unavailable');
+            return self::back('blocker','start_unavailable',$focus);
         }
     }
 
@@ -330,8 +529,10 @@ final readonly class GoalsWorkspaceController
         $actor=$this->manager();
         if ($actor===null) return self::denied();
         if (!$this->csrf->isValid($request)) return new Response('Invalid CSRF token.',400);
+        $focus=[];
         try {
             $run=$this->canonical->status($actor,$runId);
+            $focus=['run'=>$runId];
             $approval=$this->goals->planApprovalAction($actor,(string)$run['plan_id']);
             if (($approval['status']??null)!=='COMPLETED') {
                 throw new DomainException('The original Plan approval Action is not complete.');
@@ -339,28 +540,81 @@ final readonly class GoalsWorkspaceController
             $result=$this->canonical->advance($actor,$runId,(string)$approval['id']);
             $state=(string)($result['state']??'');
             if ($state === 'manual_reconciliation_required') {
-                return self::back('blocker','reconcile_required');
+                return self::back('blocker','reconcile_required',$focus);
             }
             if ($state === 'awaiting_human_approval') {
-                return self::back('blocker','step_approval_waiting');
+                return self::back('blocker','step_approval_waiting',$focus);
             }
             if ($state === 'awaiting_action') {
-                return self::back('notice','action_queued');
+                return self::back('notice','action_queued',$focus);
             }
             if ($state === 'awaiting_domain_evidence') {
-                return self::back('notice','evidence_pending');
+                return self::back('notice','evidence_pending',$focus);
             }
-            return self::back('notice','run_advanced');
+            return self::back('notice','run_advanced',$focus);
         } catch (DomainException|\InvalidArgumentException|\LogicException $e) {
-            return self::back('blocker',self::reason($e));
+            return self::back('blocker',self::reason($e),$focus);
         } catch (Throwable) {
-            return self::back('blocker','advance_unavailable');
+            return self::back('blocker','advance_unavailable',$focus);
         }
     }
 
-    private static function back(string $kind,string $code): RedirectResponse
+    /** Read only through the existing scoped Sales collection query. */
+    private function salesTargets(TenantContext $actor): array
     {
-        return new RedirectResponse('/workspace/goals?'.$kind.'='.rawurlencode($code),303);
+        $this->bindings->requireExecutable($actor, FederationSmallTaskPlanFactory::CAPABILITY);
+        $data = $this->queries->ask(new GetSalesDealsCollectionQuery(
+            $actor->organizationId(), '', [], 1, 200,
+        ));
+        $result = [];
+        foreach ($data['items'] ?? [] as $deal) {
+            $id = (string) ($deal['id'] ?? '');
+            if (ctype_digit($id) && (int)$id > 0 && (string) ($deal['title'] ?? '') !== '') {
+                $result[$id] = (string) $deal['title'];
+            }
+        }
+        return $result;
+    }
+
+    private function planningTargets(TenantContext $actor, array $metrics): array
+    {
+        $targets = ['deals' => [], 'universes' => []];
+        if ($metrics['sales.local_tasks_created']['plan_ready']) {
+            try {
+                $targets['deals'] = $this->salesTargets($actor);
+            } catch (Throwable) {
+                // Missing read source: no arbitrary target input.
+            }
+        }
+        if ($metrics[FederationGolden50GoalProfile::METRIC]['plan_ready'] || $metrics[FederationCommercialGoalProfile::METRIC]['plan_ready']) {
+            try { $this->bindings->requireExecutable($actor,FederationCommercialGoalProfile::DISCOVERY); }
+            catch (Throwable) { return $targets; }
+            try {
+                foreach ($this->growth->universes($actor->organizationId()->value()) as $item) {
+                    if (($item['enabled'] ?? false) && ($item['organization_id'] ?? '') === $actor->organizationId()->value()
+                        && ($item['target_domain'] ?? '') === 'sales'
+                        && is_string($item['universe_id'] ?? null) && is_string($item['name'] ?? null)) {
+                        $targets['universes'][$item['universe_id']] = $item['name'];
+                    }
+                }
+            } catch (Throwable) {
+                // A failed read cannot enable discovery execution.
+            }
+        }
+        return $targets;
+    }
+
+    /** Only tenant-read native identities may survive a mutation redirect. */
+    private function planFocus(TenantContext $actor,string $planId):array
+    {
+        $plans=$this->goals->listGoalPlans($actor,1,$planId);
+        if (count($plans)!==1) throw new DomainException('Plan not found.');
+        return ['goal'=>(string)$plans[0]['goal_id'],'plan'=>$planId];
+    }
+
+    private static function back(string $kind,string $code,array $focus=[]): RedirectResponse
+    {
+        return new RedirectResponse('/workspace/goals?'.http_build_query([$kind=>$code]+$focus),303);
     }
 
     /** Fixed UI messages, not exception text, SQL, or untrusted JSON. */
@@ -389,10 +643,15 @@ final readonly class GoalsWorkspaceController
         };
     }
 
+    private static function validRunReference(string $id): bool
+    {
+        return preg_match('/^[a-z0-9][a-z0-9_:-]{0,63}$/D', $id) === 1;
+    }
+
     private function manager(): ?TenantContext
     {
         $tenant = $this->tenants->current();
-        return $tenant !== null && $tenant->isManager() && $tenant->allows(TenantPermissions::MANAGE)
+        return $tenant !== null && $tenant->isManager() && $tenant->allows(TenantPermissions::ACCESS) && $tenant->allows(TenantPermissions::MANAGE)
             ? $tenant : null;
     }
 

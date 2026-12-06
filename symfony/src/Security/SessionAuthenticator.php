@@ -21,7 +21,7 @@ final class SessionAuthenticator extends AbstractAuthenticator implements Authen
     public function supports(Request $request): ?bool
     {
         $path=$request->getPathInfo();
-        if ($request->isMethod('POST') && in_array($path,['/api/v1/capability-intents/product-business','/api/v1/capability-intents/sales-business'],true)) return false;
+        if ($request->isMethod('POST') && in_array($path,['/api/v1/capability-intents/product-business','/api/v1/capability-intents/sales-business','/api/v1/capability-intents/commercial-goal'],true)) return false;
         if ($path==='/api/v1/health' || preg_match('#^/api/v1/integrations/crm/[1-9][0-9]*/webhook$#',$path)===1) return false;
         if (in_array($request->getMethod(),['GET','HEAD'],true) && preg_match('#^/api/v1/public/properties(?:/|$)#',$path)===1) return false;
         if (in_array($request->getMethod(),['GET','HEAD'],true) && preg_match('#^/spatial/scene/[A-Za-z0-9_-]+$#',$path)===1) return false;
@@ -45,7 +45,16 @@ final class SessionAuthenticator extends AbstractAuthenticator implements Authen
         return new SelfValidatingPassport(new UserBadge($userId.'|'.rawurlencode($organization)));
     }
 
-    public function onAuthenticationSuccess(Request $request, TokenInterface $token, string $firewallName): ?Response { return null; }
+    public function onAuthenticationSuccess(Request $request, TokenInterface $token, string $firewallName): ?Response
+    {
+        $user=$token->getUser();
+        if ($user instanceof CosSecurityUser && !CompanyTenantPolicy::permitsPath($user->organizationId(),$request->getPathInfo())) {
+            return str_starts_with($request->getPathInfo(),'/api/')
+                ? new JsonResponse(['ok'=>false,'error'=>'platform_operator_required'],403)
+                : new Response('Platform operator access required.',403);
+        }
+        return null;
+    }
 
     public function onAuthenticationFailure(Request $request, AuthenticationException $exception): ?Response
     {
@@ -67,6 +76,7 @@ final class SessionAuthenticator extends AbstractAuthenticator implements Authen
             || str_starts_with($path,'/sales')
             || str_starts_with($path,'/growth')
             || $path==='/product-management' || str_starts_with($path,'/product-management/')
+            || $path==='/marketing' || str_starts_with($path,'/marketing/')
             || str_starts_with($path,'/client-case')
             || str_starts_with($path,'/capital-markets')
             || str_starts_with($path,'/cos/architecture')

@@ -73,8 +73,8 @@ final readonly class MysqlSalesAssignmentAuthority implements SalesAssignmentAut
     private function activeUser(string $organizationId,int $userId):bool
     {
         $q=$this->connection->prepare('SELECT 1 FROM tn_users u INNER JOIN cos_organization_memberships m
-            ON m.organization_id=u.organization_id AND m.user_id=u.id AND m.status="ACTIVE"
-            WHERE u.organization_id=? AND u.id=? AND u.status="active" LIMIT 1'.($this->connection->inTransaction()?' FOR UPDATE':''));
+            ON m.user_id=u.id AND m.status="ACTIVE"
+            WHERE m.organization_id=? AND u.id=? AND u.status="active" LIMIT 1'.($this->connection->inTransaction()?' FOR UPDATE':''));
         $q->execute([$organizationId,$userId]);
         return $q->fetchColumn()!==false;
     }
@@ -85,11 +85,10 @@ final readonly class MysqlSalesAssignmentAuthority implements SalesAssignmentAut
             'SELECT 1
              FROM tn_users user
              INNER JOIN cos_organization_memberships membership
-                ON membership.organization_id = user.organization_id
-               AND membership.user_id = user.id
+                ON membership.user_id = user.id
                AND membership.status = "ACTIVE"
              INNER JOIN sales_team_members team_member
-                ON team_member.organization_id = user.organization_id
+                ON team_member.organization_id = membership.organization_id
                AND team_member.user_id = user.id
                AND team_member.status = "ACTIVE"
                AND team_member.assignment_enabled = 1
@@ -97,7 +96,7 @@ final readonly class MysqlSalesAssignmentAuthority implements SalesAssignmentAut
                 ON team.id = team_member.team_id
                AND team.organization_id = team_member.organization_id
                AND team.status = "ACTIVE"
-             WHERE user.organization_id = :organization_id
+             WHERE membership.organization_id = :organization_id
                AND user.id = :user_id
                AND user.status = "active"
              LIMIT 1'.($this->connection->inTransaction()?' FOR UPDATE':'')

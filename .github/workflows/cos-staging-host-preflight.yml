@@ -1,0 +1,96 @@
+name: COS Staging Host Preflight
+
+# Existing AWS VPS inventory only. This workflow cannot start staging or mutate production.
+on:
+  push:
+    branches: [integration/cuw-wave2-unified-20261127]
+    paths: ['.github/workflows/cos-staging-host-preflight.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cos-staging-host-preflight
+  cancel-in-progress: false
+
+jobs:
+  preflight:
+    if: github.ref == 'refs/heads/integration/cuw-wave2-unified-20261127'
+    environment: AWS TN2026
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read-only resources and isolated staging port
+        env:
+          DEV_HOST: ${{ secrets.DEV_HOST }}
+          DEV_USER: ${{ secrets.DEV_USER }}
+          DEV_PORT: ${{ secrets.DEV_PORT }}
+          DEV_SSH_KEY: ${{ secrets.DEV_SSH_KEY }}
+          DEV_PATH: ${{ vars.DEV_PATH }}
+          DEV_SSH_KNOWN_HOSTS: ${{ secrets.DEV_SSH_KNOWN_HOSTS }}
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          for key in DEV_HOST DEV_USER DEV_PORT DEV_SSH_KEY DEV_PATH; do
+            test -n "${!key:-}" || { echo "BLOCKED: missing protected AWS setting $key"; exit 2; }
+          done
+          [[ "$DEV_PATH" =~ ^/[A-Za-z0-9_./-]+$ && "$DEV_PATH" != *..* ]]
+          [[ "$DEV_USER" =~ ^[A-Za-z0-9_.-]+$ ]]
+          [[ "$DEV_HOST" =~ ^[A-Za-z0-9.-]+$ ]]
+          [[ "$DEV_PORT" =~ ^[0-9]{1,5}$ ]]
+          install -d -m 700 "$HOME/.ssh"
+          umask 077
+          printf '%s\n' "$DEV_SSH_KEY" > "$HOME/.ssh/cos_staging_preflight"
+          trap 'rm -f "$HOME/.ssh/cos_staging_preflight" "$HOME/.ssh/cos_staging_known_hosts"' EXIT
+          if [[ -n "$DEV_SSH_KNOWN_HOSTS" ]]; then
+            printf '%s\n' "$DEV_SSH_KNOWN_HOSTS" > "$HOME/.ssh/cos_staging_known_hosts"
+            echo 'host_key: protected pin'
+          else
+            # Existing AWS read-only inventory convention; not independent S0 host attestation.
+            ssh-keyscan -T 10 -p "$DEV_PORT" -H "$DEV_HOST" > "$HOME/.ssh/cos_staging_known_hosts" 2>/dev/null
+            echo 'host_key: scanned; independent S0 witness still required'
+          fi
+          test -s "$HOME/.ssh/cos_staging_known_hosts"
+          SSH=(ssh -T -o BatchMode=yes -o ConnectTimeout=15 -o StrictHostKeyChecking=yes
+            -o IdentitiesOnly=yes -o ForwardAgent=no -o ClearAllForwardings=yes
+            -o UserKnownHostsFile="$HOME/.ssh/cos_staging_known_hosts"
+            -i "$HOME/.ssh/cos_staging_preflight" -p "$DEV_PORT" "$DEV_USER@$DEV_HOST")
+          capacity_exit=0
+          "${SSH[@]}" bash -s -- "$DEV_PATH" <<'REMOTE' || capacity_exit=$?
+          set -Eeuo pipefail
+          root="$1"
+          test -d "$root"
+          ram="$(free -m | awk '/^Mem:/ {print $7}')"
+          disk="$(df -Pm "$root" | awk 'NR==2 {print $4}')"
+          echo "available_memory_mib: $ram"
+          free -m | awk '/^Swap:/ {printf "swap_total_mib: %s\nswap_used_mib: %s\nswap_free_mib: %s\n", $2, $3, $4}'
+          awk 'NR>1 {printf "active_swap_type: %s, size_kib: %s, priority: %s\n", $2,$3,$5}' /proc/swaps
+          if [[ -r /proc/pressure/memory ]]; then cat /proc/pressure/memory; fi
+          echo "available_disk_mib: $disk"
+          port="$(ss -H -ltn 'sport = :18081')"
+          [[ -z "$port" ]] && echo 'loopback_18081: free' || echo 'loopback_18081: occupied'
+          if docker info >/dev/null 2>&1; then
+            docker compose version
+            echo 'docker_access: direct'
+          elif sudo -n docker info >/dev/null 2>&1; then
+            sudo -n docker compose version
+            echo 'docker_access: existing noninteractive sudo'
+          else
+            echo 'BLOCKED: Docker access unavailable'
+            exit 2
+          fi
+          if (( ram < 2048 || disk < 12288 )) || [[ -n "$port" ]]; then
+            echo 'BLOCKED: insufficient capacity or occupied staging port'
+            exit 2
+          fi
+          REMOTE
+          fleet_exit=0
+          "${SSH[@]}" python3 - --inspect-logs < bin/ops/cos_docker_fleet_audit.py || fleet_exit=$?
+          echo "capacity_exit: $capacity_exit; fleet_exit: $fleet_exit"
+          if (( capacity_exit != 0 || fleet_exit != 0 )); then
+            echo 'BLOCKED: do not start staging'
+            exit 2
+          fi
+          echo 'PREFLIGHT PASS: capacity and fleet only; staging NOT started; no S0 acceptance or release authorization'

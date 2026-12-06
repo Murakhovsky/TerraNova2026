@@ -18,7 +18,7 @@ final readonly class MysqlSalesTeamScope implements SalesTeamScopeInterface
         $q=$this->connection->prepare('SELECT DISTINCT m.user_id FROM sales_team_members a
             JOIN sales_teams t ON t.organization_id=a.organization_id AND t.id=a.team_id AND t.status="ACTIVE"
             JOIN sales_team_members m ON m.organization_id=a.organization_id AND m.team_id=a.team_id AND m.status="ACTIVE"
-            JOIN tn_users u ON u.organization_id=m.organization_id AND u.id=m.user_id AND u.status="active"
+            JOIN tn_users u ON u.id=m.user_id AND u.status="active"
             JOIN cos_organization_memberships om ON om.organization_id=m.organization_id AND om.user_id=m.user_id AND om.status="ACTIVE" AND om.role IN ("manager","admin")
             WHERE a.organization_id=? AND a.user_id=? AND a.role="LEAD" AND a.status="ACTIVE" ORDER BY m.user_id LIMIT 1001');
         $q->execute([$org,$actor]);$ids=array_values(array_unique([$actor,...array_map('intval',$q->fetchAll(PDO::FETCH_COLUMN))]));
@@ -37,7 +37,7 @@ final readonly class MysqlSalesTeamScope implements SalesTeamScopeInterface
         $q->execute($director?[$org,$team]:[$org,$team,$actor]);
         if ($q->fetchColumn()===false) throw new DomainException('Sales team unavailable.');
         $q=$this->connection->prepare('SELECT DISTINCT m.user_id FROM sales_team_members m
-            JOIN tn_users u ON u.organization_id=m.organization_id AND u.id=m.user_id AND u.status="active"
+            JOIN tn_users u ON u.id=m.user_id AND u.status="active"
             JOIN cos_organization_memberships om ON om.organization_id=m.organization_id AND om.user_id=m.user_id AND om.status="ACTIVE" AND om.role IN ("manager","admin")
             WHERE m.organization_id=? AND m.team_id=? AND m.status="ACTIVE" ORDER BY m.user_id LIMIT 1001');
         $q->execute([$org,$team]);$ids=array_map('intval',$q->fetchAll(PDO::FETCH_COLUMN));

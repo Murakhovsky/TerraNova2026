@@ -27,7 +27,7 @@ final readonly class MysqlSalesWorkspaceScope implements SalesWorkspaceScopeInte
     }
     private function active(string $org,int $user):bool
     {
-        $q=$this->connection->prepare('SELECT 1 FROM tn_users u JOIN cos_organization_memberships m ON m.organization_id=u.organization_id AND m.user_id=u.id AND m.status="ACTIVE" WHERE u.organization_id=? AND u.id=? AND u.status="active" AND m.role IN ("manager","admin") LIMIT 1'.($this->connection->inTransaction()?' FOR UPDATE':''));
+        $q=$this->connection->prepare('SELECT 1 FROM tn_users u JOIN cos_organization_memberships m ON m.user_id=u.id AND m.status="ACTIVE" WHERE m.organization_id=? AND u.id=? AND u.status="active" AND m.role IN ("manager","admin") LIMIT 1'.($this->connection->inTransaction()?' FOR UPDATE':''));
         $q->execute([$org,$user]);return $q->fetchColumn()!==false;
     }
 }

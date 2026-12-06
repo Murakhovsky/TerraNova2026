@@ -1,0 +1,71 @@
+{% extends 'experience/workspace_shell.html.twig' %}
+{% block title %}{{ 'my_work.heading'|trans }} | COS{% endblock %}
+{% block workspace_content %}
+<section class="cos-page__stack" data-cos-my-work>
+    <twig:CosPageHeader eyebrow="COS / Workspace" title="{{ 'my_work.heading'|trans }}" subtitle="{{ 'my_work.subtitle'|trans }}" />
+    <nav class="cos-card cos-uw__row" aria-label="{{ 'my_work.sections'|trans }}">
+        <twig:CosButton label="Operations" href="{{ path('cos_ux05_operations') }}" variant="ghost" />
+        <twig:CosButton label="{{ 'my_work.approvals_link'|trans }}" href="{{ path('cos_ux05_operations',{source:'approval',status:'waiting_approval'}) }}" variant="ghost" />
+        <twig:CosButton label="Goals" href="{{ path('cos_federation_goals_index') }}" variant="ghost" />
+        <twig:CosButton label="AI / Agents" href="{{ path('cos_web_ai_panel',{view:'workspace'}) }}" variant="ghost" />
+        {% if salesToday %}<twig:CosButton label="Today · Sales" href="/sales/today" variant="ghost" />{% endif %}
+        {% if salesInbox %}<twig:CosButton label="Inbox · Sales" href="/client-case/inbox" variant="ghost" />{% endif %}
+    </nav>
+    <section class="cos-card cos-page__stack" aria-labelledby="my-work-tasks" data-my-work-tasks>
+        <h2 id="my-work-tasks">{{ 'my_work.tasks'|trans }}</h2>
+        <p>{{ 'my_work.tasks_intro'|trans }}</p>
+        {% if not tasksAvailable %}
+            <p role="alert">{{ 'my_work.tasks_unavailable'|trans }}</p>
+        {% elseif not salesEnabled %}
+            <p>{{ 'my_work.sales_disabled'|trans }}</p>
+        {% else %}
+            {% for task in tasks %}
+                <article class="cos-card" data-my-work-task="{{ task.target_type }}:{{ task.activity_id }}">
+                    <strong>{{ task.title|default(task.activity_type) }}</strong>
+                    <p>{{ task.activity_type }} · {{ task.due_at|default('my_work.no_due'|trans) }}</p>
+                    <a href="{{ task.path }}">{{ 'my_work.open_task'|trans }}</a>
+                </article>
+            {% else %}
+                <twig:CosEmptyState title="{{ 'my_work.no_tasks'|trans }}" copy="{{ 'my_work.tasks_scope'|trans }}" />
+            {% endfor %}
+        {% endif %}
+    </section>
+    <section class="cos-card cos-page__stack" aria-labelledby="my-work-approvals">
+        <h2 id="my-work-approvals">{{ 'my_work.approvals'|trans }}</h2>
+        <p class="cos-card__copy">{{ 'my_work.approvals_intro'|trans }}</p>
+        {% if not approvalsAvailable %}
+            <p role="alert">{{ 'my_work.approvals_unavailable'|trans }}</p>
+        {% else %}
+            {% for item in approvals %}
+                <article class="cos-card" data-my-work-approval="{{ item.id }}">
+                    <p class="text-break"><strong>{{ item.title }}</strong> · {{ item.status.label() }}</p>
+                    <a href="{{ path('cos_ux05_operations',{operation:item.key}) }}">{{ 'my_work.open_decision'|trans }}</a>
+                </article>
+            {% else %}
+                <twig:CosEmptyState title="{{ 'my_work.no_approvals'|trans }}" copy="{{ 'my_work.history'|trans }}" />
+            {% endfor %}
+        {% endif %}
+    </section>
+    <div class="cos-section-grid">
+        {% for section in [{id:'activity',title:'my_work.activity',items:activity,available:activityAvailable},{id:'notifications',title:'my_work.notifications',items:notifications,available:notificationsAvailable}] %}
+            <section class="cos-card cos-page__stack" aria-labelledby="my-work-{{ section.id }}">
+                <h2 id="my-work-{{ section.id }}">{{ section.title|trans }}</h2>
+                <p class="cos-card__copy">{{ 'my_work.snapshot_intro'|trans }}</p>
+                {% if not section.available %}
+                    <p role="alert">{{ 'my_work.unavailable'|trans }}</p>
+                {% else %}
+                    {% for item in section.items %}
+                        <article class="cos-card">
+                            <p class="text-break"><strong>{{ item.label }}</strong> · {{ item.status }}</p>
+                            {% if item.at %}<time datetime="{{ item.at|date('c') }}">{{ item.at|date('Y-m-d H:i T') }}</time>{% endif %}
+                            {% if item.path %}<a class="d-block text-break" href="{{ item.path }}">{{ 'my_work.open_source'|trans }}</a>{% endif %}
+                        </article>
+                    {% else %}
+                        <twig:CosEmptyState title="{{ 'my_work.no_records'|trans }}" copy="{{ 'my_work.snapshot_scope'|trans }}" />
+                    {% endfor %}
+                {% endif %}
+            </section>
+        {% endfor %}
+    </div>
+</section>
+{% endblock %}

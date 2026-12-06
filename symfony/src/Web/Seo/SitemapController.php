@@ -22,12 +22,10 @@ final readonly class SitemapController
     public function __invoke(Request $request): Response
     {
         $base = rtrim($request->getSchemeAndHttpHost(), '/');
-        $urls = [
-            ['loc' => $base . '/', 'priority' => '1.0'],
-            ['loc' => $base . '/property/catalog', 'priority' => '0.9'],
-            ['loc' => $base . '/property/submit', 'priority' => '0.6'],
-            ['loc' => $base . '/blog', 'priority' => '0.7'],
-        ];
+        $urls = array_map(static fn (string $path): array => [
+            'loc' => $base . $path, 'priority' => $path === '/' ? '1.0' : '0.7',
+        ], PublicNavigationCatalog::indexablePaths());
+        $urls[] = ['loc' => $base . '/sitemap', 'priority' => '0.6'];
 
         foreach ($this->pages->pages() as $page) {
             $urls[] = ['loc' => $base . '/' . ltrim((string) $page['path'], '/'), 'priority' => '0.6'];
@@ -63,7 +61,10 @@ final readonly class SitemapController
         }
 
         $xml = ['<?xml version="1.0" encoding="UTF-8"?>', '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'];
+        $seen = [];
         foreach ($urls as $url) {
+            if (isset($seen[$url['loc']])) continue;
+            $seen[$url['loc']] = true;
             $xml[] = '  <url>';
             $xml[] = '    <loc>' . htmlspecialchars((string) $url['loc'], ENT_XML1 | ENT_QUOTES, 'UTF-8') . '</loc>';
             if (!empty($url['lastmod'])) {

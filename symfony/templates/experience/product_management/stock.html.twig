@@ -7,13 +7,20 @@
         <h1>Складський облік</h1>
         <p>Native COS залишки. Shopify-спостереження та застарілі зовнішні кількості сюди не підмішуються.</p>
     </div></header>
-    <nav class="cos-toolbar" aria-label="Product Management">
-        <a class="btn btn-outline-secondary" href="/product-management">Каталог</a>
-        <a class="btn btn-outline-secondary" href="/product-management/categories">Категорії</a>
-        <a class="btn btn-outline-secondary" href="/product-management/stock">Склади</a>
-    </nav>
-    {% if notice == 'created' or notice == 'posted' %}
-        <p class="alert alert-success" role="status">Результат перевірено за актуальними даними COS.</p>
+    {% include 'experience/product_management/_local_navigation.html.twig' %}
+    {% if movementReceipt is not null %}
+        <section class="cos-panel" data-pm-movement-receipt="{{ movementReceipt.movement_id }}" aria-label="Підтверджений рух">
+            <h2>Підтверджений запис нативного ledger</h2>
+            <p>Рух: <code class="text-break">{{ movementReceipt.movement_id }}</code></p>
+            <p>Документ: {{ movementReceipt.source_ref }} · зміна: {{ movementReceipt.quantity_delta }} · тип: {{ movementReceipt.movement_type }}</p>
+            <p>Склад: <code class="text-break">{{ movementReceipt.location_id }}</code> · SKU ID: <code class="text-break">{{ movementReceipt.variant_id }}</code></p>
+            <p>Незалежно прочитаний поточний баланс: {{ balance.on_hand }} (ревізія {{ balance.revision }}). Поточний баланс може містити пізніші рухи.</p>
+            <a href="{{ path('cos_product_management_stock', {variant: variantId, location: locationId}) }}#pm-stock-ledger">Перевірити поточний ledger окремо</a>
+        </section>
+    {% elseif movementId is not empty %}
+        <p class="alert alert-warning" role="status">Запис руху не підтверджено в поточній вибірці ledger. Не повторюйте операцію без звірки.</p>
+    {% elseif notice == 'created' or notice == 'posted' %}
+        <p class="alert alert-info" role="status">Показано поточні дані COS. Перевірте потрібний запис у нативному ledger.</p>
     {% endif %}
     <section class="cos-panel">
         <h2>Вибір товару й складу</h2>
@@ -48,7 +55,7 @@
         </form>
         {% if notice == 'session_proposed' %}<p role="status">Сесію запропоновано. Залишки не змінено. Потрібні незалежні схвалення.</p>{% endif %}
         {% if sessionId is not empty %}
-            <p>Сесія: <code>{{ sessionId }}</code></p>
+            <p>Сесія: <code class="text-break">{{ sessionId }}</code></p>
             <a href="/workspace/goals">Перейти до Goal/Plan та схвалень</a>
             {% if session %}
                 <p>Документ {{ session.source_ref }} · застосовано {{ session.row_count }} позицій.</p>
@@ -80,7 +87,7 @@
         {% endif %}
     </section>
     {% if balance is not null %}
-        <section class="cos-kpi-strip">
+        <section class="cos-kpi-strip" data-pm-balance="{{ balance.on_hand }}" data-pm-balance-revision="{{ balance.revision }}">
             <twig:CosMetric label="На складі" value="{{ balance.on_hand }}" hint="native ledger" />
             <twig:CosMetric label="Зарезервовано" value="{{ balance.reserved }}" hint="native reservations" />
             <twig:CosMetric label="Доступно" value="{{ balance.available }}" hint="on_hand − reserved" />
@@ -92,7 +99,7 @@
         <p>Фіксується фактична кількість за документом і поточна ревізія залишку {{ balance.revision }}. Коригування виконується лише після незалежних Plan та Action Approval.</p>
         {% if notice == 'count_proposed' %}<p role="status">Goal/Plan запропоновано. Залишок не змінено цією формою.</p>{% endif %}
         {% if countId is not empty %}
-            <p>Ідентифікатор перерахунку: <code>{{ countId }}</code></p>
+            <p>Ідентифікатор перерахунку: <code class="text-break">{{ countId }}</code></p>
             {% if count %}
                 <p>Застосовано: {{ count.previous_on_hand }} → {{ count.counted }}; різниця {{ count.delta }}; резерв {{ count.reserved }}; ревізія {{ count.result_revision }}.</p>
                 <p>Документ: {{ count.source_ref }}. Рух: {{ count.movement_id ?? 'Нульова розбіжність' }}.</p>
@@ -143,13 +150,13 @@
     </section>
     {% endif %}
     {% if variantId is not empty %}
-        <section class="cos-panel">
+        <section class="cos-panel" id="pm-stock-ledger">
             <h2>Останні 30 рухів SKU</h2>
             <div class="table-responsive"><table class="table">
                 <thead><tr><th>Дата</th><th>Тип</th><th>Зміна</th><th>Склад</th><th>Документ</th></tr></thead>
                 <tbody>{% for movement in movements %}
-                    <tr>
-                        <td>{{ movement.created_at|default('—') }}</td>
+                    <tr data-pm-ledger-movement="{{ movement.movement_id }}">
+                        <td>{{ movement.occurred_at|default(movement.created_at|default('—')) }}</td>
                         <td>{{ movement.movement_type }}</td>
                         <td>{{ movement.quantity_delta }}</td>
                         <td>{{ movement.location_id }}</td>

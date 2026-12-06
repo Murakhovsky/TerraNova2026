@@ -1717,50 +1717,6 @@ pages:
     qa: { functional: false, visual: false, responsive: false, accessibility: false, human_acceptance: false }
     quality: { functionality: 0, ux: 0, visual: 0, responsive: 0, accessibility: 0, content: 0 }
 
-  - id: architecture.graph
-    route: { name: cos_web_architecture_graph, path: "/cos/architecture/graph", methods: [GET] }
-    surface: system
-    domain: Architecture
-    capability: architecture.graph.view
-    owner: Architecture
-    priority: P2
-    status: CONTRACTED
-    personas: [administrator, engineer]
-    product:
-      primary_goal: "Inspect Architecture Graph operational state and safely manage the controls required for the task."
-      page_purpose: "Canonical Architecture system control surface for Architecture Graph."
-    archetype: system_control_surface
-    patterns:
-      required: [PageHeader, Toolbar]
-      optional: []
-    primary_action: architecture.graph.primary
-    states: [normal]
-    responsive: { desktop: canonical, tablet: canonical, mobile: canonical }
-    qa: { functional: false, visual: false, responsive: false, accessibility: false, human_acceptance: false }
-    quality: { functionality: 0, ux: 0, visual: 0, responsive: 0, accessibility: 0, content: 0 }
-
-  - id: architecture.health
-    route: { name: cos_web_architecture_health, path: "/cos/architecture/health", methods: [GET] }
-    surface: system
-    domain: Architecture
-    capability: architecture.health.view
-    owner: Architecture
-    priority: P2
-    status: CONTRACTED
-    personas: [administrator, engineer]
-    product:
-      primary_goal: "Inspect Architecture Health operational state and safely manage the controls required for the task."
-      page_purpose: "Canonical Architecture system control surface for Architecture Health."
-    archetype: system_control_surface
-    patterns:
-      required: [PageHeader, Toolbar]
-      optional: []
-    primary_action: architecture.health.primary
-    states: [normal]
-    responsive: { desktop: canonical, tablet: canonical, mobile: canonical }
-    qa: { functional: false, visual: false, responsive: false, accessibility: false, human_acceptance: false }
-    quality: { functionality: 0, ux: 0, visual: 0, responsive: 0, accessibility: 0, content: 0 }
-
   - id: diagnostic.report
     route: { name: cos_web_diagnostic_report, path: "/diagnostics/{session}/report", methods: [GET] }
     surface: workspace

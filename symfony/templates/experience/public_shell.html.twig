@@ -2,8 +2,11 @@
 
 {% block body %}
 <div class="cos-surface cos-surface--canvas" data-cos-surface="public">
-    <main class="cos-page cos-page--content cos-page__stack" data-cos-public-shell>
+    <a class="cos-skip-link" href="#cos-public-main">{{ 'nav.skip'|trans }}</a>
+    {% include 'experience/public/_navigation.html.twig' %}
+    <main id="cos-public-main" class="cos-page cos-page--content cos-page__stack" data-cos-public-shell>
         {% block public_content %}{% endblock %}
     </main>
+    {% include 'experience/public/_footer.html.twig' %}
 </div>
 {% endblock %}

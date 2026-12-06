@@ -77,7 +77,7 @@ final readonly class MysqlClientCaseReadModel implements ClientCaseReadModelInte
             (SELECT COUNT(*) FROM tn_client_case_property_matches m WHERE m.client_case_id = c.id AND m.organization_id = c.organization_id) AS match_count
             FROM tn_client_cases c
             INNER JOIN tn_people p ON p.id = c.person_id AND p.organization_id = c.organization_id
-            LEFT JOIN tn_users u ON u.id = c.assigned_user_id AND u.organization_id = c.organization_id
+            LEFT JOIN cos_organization_memberships um ON um.user_id=c.assigned_user_id AND um.organization_id=c.organization_id LEFT JOIN tn_users u ON u.id=um.user_id
             LEFT JOIN tn_property_types pt ON pt.id = c.property_type_id
             LEFT JOIN tn_locations l ON l.id = c.location_id
             LEFT JOIN sales_pipeline_stages ps ON ps.id = c.stage_id AND ps.organization_id = c.organization_id AND ps.pipeline_id=c.pipeline_id
@@ -113,7 +113,7 @@ final readonly class MysqlClientCaseReadModel implements ClientCaseReadModelInte
             p.notes AS person_notes, u.full_name AS manager_name, pt.name_uk AS property_type_name, l.city AS location_city
             FROM tn_client_cases c
             INNER JOIN tn_people p ON p.id = c.person_id AND p.organization_id = c.organization_id
-            LEFT JOIN tn_users u ON u.id = c.assigned_user_id AND u.organization_id = c.organization_id
+            LEFT JOIN cos_organization_memberships um ON um.user_id=c.assigned_user_id AND um.organization_id=c.organization_id LEFT JOIN tn_users u ON u.id=um.user_id
             LEFT JOIN tn_property_types pt ON pt.id = c.property_type_id
             LEFT JOIN tn_locations l ON l.id = c.location_id
             LEFT JOIN sales_pipelines pl ON pl.id=c.pipeline_id AND pl.organization_id=c.organization_id
@@ -133,7 +133,7 @@ final readonly class MysqlClientCaseReadModel implements ClientCaseReadModelInte
     public function activities(int $caseId): array
     {
         return $this->all('SELECT a.*, u.full_name AS user_name FROM tn_client_case_activities a
-            LEFT JOIN tn_users u ON u.id = a.user_id AND u.organization_id = a.organization_id
+            LEFT JOIN cos_organization_memberships um ON um.user_id=a.user_id AND um.organization_id=a.organization_id LEFT JOIN tn_users u ON u.id=um.user_id
             WHERE a.client_case_id = :case_id AND a.organization_id = :organization_id'.$this->childScope('a').'
             ORDER BY a.created_at DESC, a.id DESC LIMIT 80', ['case_id' => $caseId, 'organization_id' => $this->organizationId]);
     }
@@ -215,7 +215,7 @@ final readonly class MysqlClientCaseReadModel implements ClientCaseReadModelInte
             (SELECT COUNT(*) FROM tn_lead_activities activity_count WHERE activity_count.lead_id = l.id) AS activity_count
             FROM tn_leads l
             LEFT JOIN tn_client_cases c ON c.id = l.client_case_id AND c.organization_id = l.organization_id
-            LEFT JOIN tn_users u ON u.id = l.assigned_user_id AND u.organization_id = l.organization_id
+            LEFT JOIN cos_organization_memberships um ON um.user_id=l.assigned_user_id AND um.organization_id=l.organization_id LEFT JOIN tn_users u ON u.id=um.user_id
             WHERE ' . implode(' AND ', $where) . ' ORDER BY ' . $orderBy . ' LIMIT 150', $params);
         return $this->enrichLeadProperties($rows);
     }
@@ -241,7 +241,7 @@ final readonly class MysqlClientCaseReadModel implements ClientCaseReadModelInte
     {
         return $this->all('SELECT a.*, u.full_name AS user_name FROM tn_lead_activities a
             INNER JOIN tn_leads l ON l.id = a.lead_id AND l.organization_id = :organization_id
-            LEFT JOIN tn_users u ON u.id = a.user_id AND u.organization_id = l.organization_id
+            LEFT JOIN cos_organization_memberships um ON um.user_id=a.user_id AND um.organization_id=l.organization_id LEFT JOIN tn_users u ON u.id=um.user_id
             WHERE a.lead_id = :lead_id'.$this->leadScope('l').' ORDER BY a.created_at DESC, a.id DESC LIMIT 40',
             ['lead_id' => $leadId, 'organization_id' => $this->organizationId]);
     }
@@ -257,9 +257,9 @@ final readonly class MysqlClientCaseReadModel implements ClientCaseReadModelInte
 
     public function managerOptions(): array
     {
-        return $this->all('SELECT id, full_name, email, role FROM tn_users
-            WHERE organization_id = :organization_id AND status = "active" AND role IN ("manager", "admin")
-            ORDER BY FIELD(role, "admin", "manager"), full_name, email', ['organization_id' => $this->organizationId]);
+        return $this->all('SELECT u.id,u.full_name,u.email,m.role FROM tn_users u JOIN cos_organization_memberships m ON m.user_id=u.id
+            WHERE m.organization_id=:organization_id AND m.status="ACTIVE" AND u.status="active" AND m.role IN ("manager", "admin")
+            ORDER BY FIELD(m.role, "admin", "manager"), u.full_name,u.email', ['organization_id' => $this->organizationId]);
     }
 
     /** @param list<array<string,mixed>> $rows @return list<array<string,mixed>> */

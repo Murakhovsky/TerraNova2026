@@ -1,0 +1,458 @@
+/*
+ * COS Workspace visual adoption: Tabler @tabler/core@1.7.5 (MIT).
+ * Reference: docs/03-architecture/adr-cuw-ux01-shell-and-ui-kit.md.
+ * Original COS token/markup adaptation, NOT a second Bootstrap or Tabler runtime.
+ * All production visuals remain within the existing Shell; Origin/Glass lab
+ * candidates opt out via data-cos-style-lab. Public and Portal are not targeted.
+ */
+html:not([data-cos-style-lab]) .cos-shell[data-cos-visual="tabler"] {
+  --cos-font-sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --cos-font-3xl: 1.5rem;
+  --cos-font-2xl: 1.25rem;
+  --cos-font-lg: 1rem;
+  --cos-font-weight-medium: 500;
+  --cos-font-weight-strong: 600;
+  --cos-line-height-tight: 1.25;
+  --cos-letter-spacing-tight: 0;
+  --cos-radius-xs: 2px;
+  --cos-radius-sm: 6px;
+  --cos-radius-md: 8px;
+  --cos-radius-lg: 8px;
+  --cos-radius-control-sm: 4px;
+  --cos-radius-control: var(--cos-radius-sm);
+  --cos-radius-panel: var(--cos-radius-md);
+  --cos-radius-overlay: var(--cos-radius-lg);
+  --cos-shell-topbar-height: 3.5rem;
+  --cos-layout-sidebar-width: 15rem;
+  --cos-layout-section-gap: 1rem;
+  --cos-layout-gutter: 1rem;
+  --cos-layout-page-padding: 1.5rem;
+
+  /* Tabler 1.7.5 neutral and blue palette; contrast adjustments below are
+     intentional COS accessibility adaptations, not a copied vendor stylesheet. */
+  --cos-color-canvas: #fafafa;
+  --cos-color-surface: #fff;
+  --cos-color-surface-subtle: #f5f5f5;
+  --cos-color-surface-raised: #fff;
+  --cos-color-text: #262626;
+  --cos-color-text-soft: #404040;
+  --cos-color-text-muted: #626262;
+  --cos-color-text-inverse: #fff;
+  --cos-color-on-primary: #fff;
+  --cos-color-border: #e5e5e5;
+  --cos-color-border-strong: #d4d4d4;
+  --cos-color-control-border: #858585;
+  --cos-color-primary: #066fd1;
+  --cos-color-primary-hover: #066fd1;
+  --cos-color-primary-strong: #075eaf;
+  --cos-color-primary-soft: #e8f2fc;
+  --cos-color-primary-border: #b8d7f5;
+  --cos-color-positive: #217a30;
+  --cos-color-positive-soft: #e9f7eb;
+  --cos-color-warning: #875609;
+  --cos-color-warning-soft: #fff4de;
+  --cos-color-danger: #ab3030;
+  --cos-color-danger-soft: #fceaea;
+  --cos-color-info: #176497;
+  --cos-color-info-soft: #e7f2fa;
+  --cos-color-shell: var(--cos-color-surface);
+  --cos-color-shell-text: var(--cos-color-text);
+  --cos-color-shell-muted: var(--cos-color-text-muted);
+  --cos-color-shell-border: var(--cos-color-border);
+  --cos-color-shell-hover: var(--cos-color-surface-subtle);
+  --cos-color-shell-active: var(--cos-color-primary-soft);
+  --cos-shadow-ui: 0 1px 2px rgba(0,0,0,.05);
+  --cos-surface-canvas-bg: var(--cos-color-canvas);
+  --cos-surface-default-bg: var(--cos-color-surface);
+  --cos-surface-subtle-bg: var(--cos-color-surface-subtle);
+  --cos-surface-raised-bg: var(--cos-color-surface-raised);
+  --cos-surface-floating-bg: var(--cos-color-surface-raised);
+  --cos-surface-overlay-bg: var(--cos-color-surface);
+  --cos-surface-border: var(--cos-color-border);
+  --cos-surface-border-strong: var(--cos-color-border-strong);
+  --cos-surface-default-shadow: var(--cos-shadow-ui);
+  --cos-focus-ring: var(--cos-color-primary-strong);
+  --cos-state-hover-bg: var(--cos-color-surface-subtle);
+  --cos-state-active-bg: var(--cos-color-surface-subtle);
+  --cos-state-selected-bg: var(--cos-color-primary-soft);
+  --cos-state-selected-border: var(--cos-color-primary-border);
+  --cos-state-focus-border: var(--cos-color-primary);
+  --cos-state-error-border: var(--cos-color-danger);
+
+  /* Existing Bootstrap mechanics use the same scoped semantic colors. */
+  --bs-body-bg: var(--cos-color-canvas);
+  --bs-body-color-rgb: 38, 38, 38;
+  --bs-emphasis-color-rgb: 38, 38, 38;
+  --bs-secondary-rgb: 98, 98, 98;
+  --bs-primary-rgb: 6, 111, 209;
+  --bs-body-color: var(--cos-color-text);
+  --bs-emphasis-color: var(--cos-color-text);
+  --bs-secondary-color: var(--cos-color-text-muted);
+  --bs-secondary-bg: var(--cos-color-surface-subtle);
+  --bs-tertiary-bg: var(--cos-color-surface-subtle);
+  --bs-border-color: var(--cos-color-border);
+  --bs-border-radius: var(--cos-radius-control);
+  --bs-link-color-rgb: 6, 111, 209;
+  --bs-link-hover-color-rgb: 7, 94, 175;
+  --bs-link-color: var(--cos-color-primary);
+  --bs-link-hover-color: var(--cos-color-primary-strong);
+  color: var(--cos-color-text);
+  accent-color: var(--cos-color-primary);
+  font-family: var(--cos-font-sans);
+  font-size: var(--cos-font-md);
+  line-height: 1.4286;
+}
+
+html[data-cos-theme="dark"]:not([data-cos-style-lab]) .cos-shell[data-cos-visual="tabler"] {
+  --cos-color-canvas: #171717;
+  --cos-color-surface: #262626;
+  --cos-color-surface-subtle: #303030;
+  --cos-color-surface-raised: #303030;
+  --cos-color-text: #e5e5e5;
+  --cos-color-text-soft: #d4d4d4;
+  --cos-color-text-muted: #adadad;
+  --cos-color-text-inverse: #171717;
+  --cos-color-on-primary: #171717;
+  --cos-color-border: #404040;
+  --cos-color-border-strong: #525252;
+  --cos-color-control-border: #898989;
+  --bs-body-color-rgb: 229, 229, 229;
+  --bs-emphasis-color-rgb: 229, 229, 229;
+  --bs-secondary-rgb: 173, 173, 173;
+  --bs-primary-rgb: 130, 190, 255;
+  --bs-link-color-rgb: 130, 190, 255;
+  --bs-link-hover-color-rgb: 166, 206, 255;
+  --cos-color-primary: #82beff;
+  --cos-color-primary-hover: #82beff;
+  --cos-color-primary-strong: #a6ceff;
+  --cos-color-primary-soft: #1d3853;
+  --cos-color-primary-border: #365a7e;
+  --cos-color-positive: #84d590;
+  --cos-color-positive-soft: #213c27;
+  --cos-color-warning: #ffd18a;
+  --cos-color-warning-soft: #493816;
+  --cos-color-danger: #ff9b9b;
+  --cos-color-danger-soft: #4b2525;
+  --cos-color-info: #8fc8f5;
+  --cos-color-info-soft: #203b52;
+  --cos-shadow-ui: 0 1px 2px rgba(0,0,0,.25);
+}
+
+@media (prefers-color-scheme: dark) {
+  html[data-cos-theme="system"]:not([data-cos-style-lab]) .cos-shell[data-cos-visual="tabler"] {
+    --cos-color-canvas: #171717;
+    --cos-color-surface: #262626;
+    --cos-color-surface-subtle: #303030;
+    --cos-color-surface-raised: #303030;
+    --cos-color-text: #e5e5e5;
+    --cos-color-text-soft: #d4d4d4;
+    --cos-color-text-muted: #adadad;
+    --cos-color-text-inverse: #171717;
+    --cos-color-on-primary: #171717;
+    --cos-color-border: #404040;
+    --cos-color-border-strong: #525252;
+    --cos-color-control-border: #898989;
+    --bs-body-color-rgb: 229, 229, 229;
+    --bs-emphasis-color-rgb: 229, 229, 229;
+    --bs-secondary-rgb: 173, 173, 173;
+    --bs-primary-rgb: 130, 190, 255;
+    --bs-link-color-rgb: 130, 190, 255;
+    --bs-link-hover-color-rgb: 166, 206, 255;
+    --cos-color-primary: #82beff;
+    --cos-color-primary-hover: #82beff;
+    --cos-color-primary-strong: #a6ceff;
+    --cos-color-primary-soft: #1d3853;
+    --cos-color-primary-border: #365a7e;
+    --cos-color-positive: #84d590;
+    --cos-color-positive-soft: #213c27;
+    --cos-color-warning: #ffd18a;
+    --cos-color-warning-soft: #493816;
+    --cos-color-danger: #ff9b9b;
+    --cos-color-danger-soft: #4b2525;
+    --cos-color-info: #8fc8f5;
+    --cos-color-info-soft: #203b52;
+    --cos-shadow-ui: 0 1px 2px rgba(0,0,0,.25);
+  }
+}
+
+/* Tabler combined vertical navigation + topbar, using the existing COS landmarks. */
+html:not([data-cos-style-lab]) .cos-shell[data-cos-visual="tabler"] .cos-shell__topbar {
+  backdrop-filter: none;
+  box-shadow: none;
+}
+html:not([data-cos-style-lab]) .cos-shell[data-cos-visual="tabler"] .cos-shell__brand-copy strong {
+  font-size: var(--cos-font-md);
+  font-weight: 600;
+}
+html:not([data-cos-style-lab]) .cos-shell[data-cos-visual="tabler"] .cos-shell__nav-item {
+  border-radius: var(--cos-radius-control);
+  font-size: var(--cos-font-md);
+  font-weight: 500;
+  color: var(--cos-color-shell-text);
+}
+html:not([data-cos-style-lab]) .cos-shell[data-cos-visual="tabler"] :is(.cos-shell__nav-item,.cos-shell__subnav a).is-active {
+  color: var(--cos-color-primary-strong);
+  background: var(--cos-color-shell-active);
+  box-shadow: inset 3px 0 0 var(--cos-color-primary);
+  font-weight: 600;
+}
+html:not([data-cos-style-lab]) .cos-shell[data-cos-visual="tabler"] .cos-shell__nav-glyph {
+  flex: 0 0 24px;
+  background: transparent;
+  color: inherit;
+}
+html:not([data-cos-style-lab]) .cos-shell[data-cos-visual="tabler"] .cos-shell__nav :focus-visible {
+  outline-color: var(--cos-focus-ring);
+}
+html:not([data-cos-style-lab]) .cos-shell[data-cos-visual="tabler"] :is(.cos-shell__brand-mark,.cos-shell__profile-mark,.cos-shell__counter) {
+  background: var(--cos-color-primary);
+}
+html:not([data-cos-style-lab]) .cos-shell[data-cos-visual="tabler"] .cos-shell__profile-mark {
+  border-radius: var(--cos-radius-control);
+}
+html:not([data-cos-style-lab]) .cos-shell[data-cos-visual="tabler"] .cos-shell__search-trigger {
+  background: var(--cos-color-surface);
+}
+html:not([data-cos-style-lab]) .cos-shell[data-cos-visual="tabler"] .cos-shell__icon-button {
+  border-color: transparent;
+}
+html:not([data-cos-style-lab]) .cos-shell[data-cos-visual="tabler"] :is(.cos-shell__icon-button,.cos-shell__menu,.cos-shell__profile):hover {
+  background: var(--cos-color-surface-subtle);
+}
+/* The status remains textual where the current responsive policy permits it. */
+html:not([data-cos-style-lab]) .cos-shell[data-cos-visual="tabler"] .cos-shell__connection {
+  border-radius: var(--cos-radius-control);
+  font-weight: 500;
+}
+@media (min-width: 651px) {
+  .cos-shell[data-cos-visual="tabler"] .cos-shell__menu {
+    display: grid;
+    place-items: center;
+    flex: 0 0 var(--cos-touch-target-min);
+    min-height: var(--cos-touch-target-min);
+    padding: 0;
+    color: var(--cos-color-text);
+    background: var(--cos-color-surface);
+    border: 1px solid var(--cos-color-border);
+    border-radius: var(--cos-radius-control);
+  }
+  .cos-shell[data-cos-visual="tabler"].is-desktop-collapsed .cos-shell__sidebar {
+    visibility: hidden;
+  }
+  .cos-shell[data-cos-visual="tabler"].is-desktop-collapsed .cos-shell__main {
+    margin-left: 0;
+  }
+  .cos-shell[data-cos-visual="tabler"].is-desktop-collapsed .cos-skip-link:focus {
+    max-width: calc(100% - 2 * var(--cos-space-3));
+    margin-inline: var(--cos-space-3);
+  }
+}
+@media (max-width: 1050px) {
+  .cos-shell[data-cos-visual="tabler"] .cos-shell__search-trigger kbd { display: none; }
+}
+
+/* The same visual grammar covers shared primitives AND existing native forms,
+   panels and Bootstrap markup without introducing parallel components. */
+html:not([data-cos-style-lab]) .cos-shell[data-cos-visual="tabler"] :is(.cos-page-header__title,.cos-nav-intro h1,.cos-page__section-head h1) {
+  color: var(--cos-color-text);
+  font-size: var(--cos-font-3xl);
+  font-weight: 600;
+  letter-spacing: 0;
+  line-height: 1.25;
+}
+html:not([data-cos-style-lab]) .cos-shell[data-cos-visual="tabler"] .cos-page__section-head > div > small {
+  color: var(--cos-color-text-muted);
+  font-size: var(--cos-font-xs);
+  text-transform: uppercase;
+  letter-spacing: .04em;
+}
+html:not([data-cos-style-lab]) .cos-shell[data-cos-visual="tabler"] :is(.cos-card__title,.cos-panel > h2) {
+  font-size: var(--cos-font-lg);
+  font-weight: 600;
+  letter-spacing: 0;
+}
+html:not([data-cos-style-lab]) .cos-shell[data-cos-visual="tabler"] :is(.cos-panel,.cos-nav-intro,.cos-navigation-card) {
+  min-width: 0;
+  padding: var(--cos-density-panel-padding);
+  border: 1px solid var(--cos-color-border);
+  border-radius: var(--cos-radius-panel);
+  background: var(--cos-color-surface);
+  box-shadow: var(--cos-shadow-ui);
+}
+html:not([data-cos-style-lab]) .cos-shell[data-cos-visual="tabler"] .cos-panel > h2 { margin-bottom: var(--cos-space-4); }
+html:not([data-cos-style-lab]) .cos-shell[data-cos-visual="tabler"] .cos-metric__value {
+  font-weight: 600;
+  letter-spacing: 0;
+}
+html:not([data-cos-style-lab]) .cos-shell[data-cos-visual="tabler"] :is(.cos-button,.btn) {
+  font-weight: 500;
+  border-radius: var(--cos-radius-control);
+}
+html:not([data-cos-style-lab]) .cos-shell[data-cos-visual="tabler"] :is(.cos-badge,.badge) {
+  border-radius: var(--cos-radius-control-sm);
+  font-weight: 600;
+}
+html:not([data-cos-style-lab]) .cos-shell[data-cos-visual="tabler"] .btn-primary {
+  --bs-btn-color: var(--cos-color-on-primary);
+  --bs-btn-bg: var(--cos-color-primary);
+  --bs-btn-border-color: var(--cos-color-primary);
+  --bs-btn-hover-color: var(--cos-color-on-primary);
+  --bs-btn-hover-bg: var(--cos-color-primary-strong);
+  --bs-btn-hover-border-color: var(--cos-color-primary-strong);
+  --bs-btn-active-color: var(--cos-color-on-primary);
+  --bs-btn-active-bg: var(--cos-color-primary-strong);
+  --bs-btn-active-border-color: var(--cos-color-primary-strong);
+  --bs-btn-disabled-color: var(--cos-color-on-primary);
+  --bs-btn-disabled-bg: var(--cos-color-primary);
+  --bs-btn-disabled-border-color: var(--cos-color-primary);
+}
+html:not([data-cos-style-lab]) .cos-shell[data-cos-visual="tabler"] .btn-outline-primary {
+  --bs-btn-color: var(--cos-color-primary-strong);
+  --bs-btn-border-color: var(--cos-color-primary);
+  --bs-btn-hover-color: var(--cos-color-on-primary);
+  --bs-btn-hover-bg: var(--cos-color-primary);
+  --bs-btn-hover-border-color: var(--cos-color-primary);
+  --bs-btn-active-color: var(--cos-color-on-primary);
+  --bs-btn-active-bg: var(--cos-color-primary);
+  --bs-btn-active-border-color: var(--cos-color-primary);
+}
+html:not([data-cos-style-lab]) .cos-shell[data-cos-visual="tabler"] .btn-outline-secondary {
+  --bs-btn-color: var(--cos-color-text-soft);
+  --bs-btn-border-color: var(--cos-color-control-border);
+  --bs-btn-hover-color: var(--cos-color-text);
+  --bs-btn-hover-bg: var(--cos-color-surface-subtle);
+  --bs-btn-hover-border-color: var(--cos-color-control-border);
+  --bs-btn-active-color: var(--cos-color-text);
+  --bs-btn-active-bg: var(--cos-color-surface-subtle);
+  --bs-btn-active-border-color: var(--cos-color-control-border);
+}
+/* Native Bootstrap selectors can supply literal legacy button colors.
+   Bridge actual states, not only --bs-btn-* tokens. Limit this to the
+   canonical Workspace scope and preserve disabled semantics. */
+html:not([data-cos-style-lab]) .cos-shell[data-cos-visual="tabler"] :is(.btn-primary,.cos-button--primary):not(:disabled):not(.disabled):not([aria-disabled="true"]) {
+  color: var(--cos-color-on-primary);
+  background-color: var(--cos-color-primary);
+  border-color: var(--cos-color-primary);
+}
+html:not([data-cos-style-lab]) .cos-shell[data-cos-visual="tabler"] :is(.btn-primary,.cos-button--primary):not(:disabled):not(.disabled):not([aria-disabled="true"]):is(:hover,:active,.active,[aria-pressed="true"]) {
+  color: var(--cos-color-on-primary);
+  background-color: var(--cos-color-primary-strong);
+  border-color: var(--cos-color-primary-strong);
+}
+html:not([data-cos-style-lab]) .cos-shell[data-cos-visual="tabler"] :is(.btn-outline-secondary,.btn-secondary):not(:disabled):not(.disabled):not([aria-disabled="true"]) {
+  color: var(--cos-color-text-soft);
+  border-color: var(--cos-color-control-border);
+  background-color: var(--cos-color-surface);
+}
+html:not([data-cos-style-lab]) .cos-shell[data-cos-visual="tabler"] :is(.btn-outline-secondary,.btn-secondary):not(:disabled):not(.disabled):not([aria-disabled="true"]):hover {
+  color: var(--cos-color-text);
+  background-color: var(--cos-color-surface-subtle);
+}
+html:not([data-cos-style-lab]) .cos-shell[data-cos-visual="tabler"] :is(.btn-outline-secondary,.btn-secondary):not(:disabled):not(.disabled):not([aria-disabled="true"]):is(:active,.active,[aria-current="page"],[aria-pressed="true"]) {
+  color: var(--cos-color-primary-strong);
+  background-color: var(--cos-color-primary-soft);
+  border-color: var(--cos-color-primary);
+  font-weight: 600;
+}
+html:not([data-cos-style-lab]) .cos-shell[data-cos-visual="tabler"] .btn-outline-primary:not(:disabled):not(.disabled):not([aria-disabled="true"]) {
+  color: var(--cos-color-primary-strong);
+  background-color: var(--cos-color-surface);
+  border-color: var(--cos-color-primary);
+}
+html:not([data-cos-style-lab]) .cos-shell[data-cos-visual="tabler"] .btn-outline-primary:not(:disabled):not(.disabled):not([aria-disabled="true"]):is(:hover,:active,.active,[aria-current="page"],[aria-pressed="true"]) {
+  color: var(--cos-color-on-primary);
+  background-color: var(--cos-color-primary);
+}
+html:not([data-cos-style-lab]) .cos-shell[data-cos-visual="tabler"] .btn-outline-danger:not(:disabled):not(.disabled):not([aria-disabled="true"]) {
+  color: var(--cos-color-danger);
+  background-color: var(--cos-color-surface);
+  border-color: var(--cos-color-danger);
+}
+html:not([data-cos-style-lab]) .cos-shell[data-cos-visual="tabler"] .btn-outline-danger:not(:disabled):not(.disabled):not([aria-disabled="true"]):is(:hover,:active,.active,[aria-pressed="true"]) {
+  color: var(--cos-color-danger);
+  background-color: var(--cos-color-danger-soft);
+}
+html:not([data-cos-style-lab]) .cos-shell[data-cos-visual="tabler"] main code {
+  color: var(--cos-color-text-muted);
+}
+html:not([data-cos-style-lab]) .cos-shell[data-cos-visual="tabler"] .table {
+  --bs-table-color: var(--cos-color-text);
+  --bs-table-bg: var(--cos-color-surface);
+  --bs-table-border-color: var(--cos-color-border);
+  --bs-table-striped-color: var(--cos-color-text);
+  --bs-table-striped-bg: var(--cos-color-surface-subtle);
+  --bs-table-hover-color: var(--cos-color-text);
+  --bs-table-hover-bg: var(--cos-color-surface-subtle);
+  margin-bottom: 0;
+}
+html:not([data-cos-style-lab]) .cos-shell[data-cos-visual="tabler"] :is(.table,.cos-data-grid__table) th {
+  color: var(--cos-color-text-muted);
+  background: var(--cos-color-surface-subtle);
+  font-size: var(--cos-font-xs);
+  font-weight: 600;
+  letter-spacing: .025em;
+  vertical-align: middle;
+}
+html:not([data-cos-style-lab]) .cos-shell[data-cos-visual="tabler"] :is(.table,.cos-data-grid__table) td { vertical-align: middle; }
+html:not([data-cos-style-lab]) .cos-shell[data-cos-visual="tabler"] .table-responsive {
+  border: 1px solid var(--cos-color-border);
+  border-radius: var(--cos-radius-control);
+  margin-block: var(--cos-space-3);
+}
+html:not([data-cos-style-lab]) .cos-shell[data-cos-visual="tabler"] :is(.form-control,.form-select) {
+  color: var(--cos-color-text);
+  background-color: var(--cos-color-surface);
+  border-radius: var(--cos-radius-control);
+  font-size: var(--cos-font-md);
+  min-width: 0;
+}
+html:not([data-cos-style-lab]) .cos-shell[data-cos-visual="tabler"] :is(.form-control,.form-select):not(:disabled):not(.is-invalid):not([aria-invalid="true"]) {
+  border-color: var(--cos-color-control-border);
+}
+html:not([data-cos-style-lab]) .cos-shell[data-cos-visual="tabler"] .form-control::placeholder { color: var(--cos-color-text-muted); opacity: 1; }
+html:not([data-cos-style-lab]) .cos-shell[data-cos-visual="tabler"] .form-select {
+  /* Native arrow follows color-scheme without a second SVG/vendor asset. */
+  appearance: auto;
+  background-image: none;
+}
+html:not([data-cos-style-lab]) .cos-shell[data-cos-visual="tabler"] :is(.btn,.form-control,.form-select):focus-visible {
+  outline: 2px solid var(--cos-focus-ring);
+  outline-offset: 2px;
+}
+html:not([data-cos-style-lab]) .cos-shell[data-cos-visual="tabler"] :is(.form-control,.form-select):disabled {
+  color: var(--cos-color-text-muted);
+  background: var(--cos-color-surface-subtle);
+}
+html:not([data-cos-style-lab]) .cos-shell[data-cos-visual="tabler"] .alert {
+  border-radius: var(--cos-radius-panel);
+}
+html:not([data-cos-style-lab]) .cos-shell[data-cos-visual="tabler"] .alert-success {
+  --bs-alert-color: var(--cos-color-positive);
+  --bs-alert-bg: var(--cos-color-positive-soft);
+  --bs-alert-border-color: var(--cos-color-positive);
+}
+html:not([data-cos-style-lab]) .cos-shell[data-cos-visual="tabler"] .alert-danger {
+  --bs-alert-color: var(--cos-color-danger);
+  --bs-alert-bg: var(--cos-color-danger-soft);
+  --bs-alert-border-color: var(--cos-color-danger);
+}
+html:not([data-cos-style-lab]) .cos-shell[data-cos-visual="tabler"] .alert-warning {
+  --bs-alert-color: var(--cos-color-warning);
+  --bs-alert-bg: var(--cos-color-warning-soft);
+  --bs-alert-border-color: var(--cos-color-warning);
+}
+html:not([data-cos-style-lab]) .cos-shell[data-cos-visual="tabler"] .cos-tabs__tab[aria-selected="true"] {
+  border-bottom-color: var(--cos-color-primary);
+  color: var(--cos-color-primary-strong);
+}
+@media (max-width: 760px) {
+  html:not([data-cos-style-lab]) .cos-shell[data-cos-visual="tabler"] :is(.btn,.form-control,.form-select) {
+    min-height: var(--cos-touch-target-min);
+  }
+  html:not([data-cos-style-lab]) .cos-shell[data-cos-visual="tabler"] :is(.form-control,.form-select) {
+    font-size: var(--cos-font-base);
+  }
+  html:not([data-cos-style-lab]) .cos-shell[data-cos-visual="tabler"] .cos-panel {
+    padding: var(--cos-space-3);
+  }
+}

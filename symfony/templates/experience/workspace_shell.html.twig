@@ -1,14 +1,20 @@
 {% extends 'base.html.twig' %}
 
+{% block meta %}{{ parent() }}<meta name="turbo-cache-control" content="no-cache">{% endblock %}
+
 {% block body %}
+{# Explicit portal contracts retain their baseline even if they reuse Shell markup. #}
+{% set workspaceVisual = app.request.attributes.get('_route') not in ['cos_web_account_access', 'cos_web_cabinet', 'cos_web_cabinet_submission_retired'] %}
 <div
     class="cos-shell"
+    {% if workspaceVisual %}data-cos-visual="tabler"{% endif %}
     data-controller="workspace-shell"
     data-workspace-shell-search-url-value="{{ path('cos_web_global_search') }}"
     data-workspace-shell-activity-url-value="{{ path('cos_web_activity_center') }}"
     data-workspace-shell-ai-url-value="{{ path('cos_web_ai_panel') }}"
     data-action="cos:realtime-update->workspace-shell#refreshActivityCenter"
 >
+    <a class="cos-skip-link" href="#cos-main-content">{{ 'nav.skip'|trans }}</a>
     <aside
         class="cos-shell__sidebar"
         id="cos-workspace-navigation"
@@ -21,32 +27,46 @@
                 <strong>{{ 'shell.brand_name'|trans }}</strong>
                 <small>{{ shell.tenantLabel }}</small>
             </span>
+            <button type="button" class="cos-shell__nav-close" aria-label="{{ 'nav.close'|trans }}" data-action="click->workspace-shell#closeSidebar">×</button>
         </div>
 
+        {# Semantic presentation only: the existing provider owns destinations and visibility. #}
+        {% set navIcons = {'home': 'activity', 'cos': 'settings', 'workspaces': 'document', 'operations': 'activity', 'goals': 'sales', 'ai-workspace': 'ai', 'capability-library': 'document', 'workspace-map': 'menu', 'analytics': 'sales', 'administration': 'settings', 'sales': 'sales', 'finance': 'finance', 'cabinet': 'client', 'access': 'settings'} %}
         <nav class="cos-shell__nav" aria-label="{{ 'shell.primary_navigation'|trans }}">
+            {% set current = app.request.pathInfo %}
             {% for item in shell.primaryNavigation %}
-                <div class="cos-shell__nav-group">
-                    <a
-                        class="cos-shell__nav-item{% if item.active %} is-active{% endif %}"
-                        href="{{ item.path }}"
-                        {% if item.active %}aria-current="page"{% endif %}
-                    >
-                        <span class="cos-shell__nav-glyph" aria-hidden="true">{{ item.glyph }}</span>
-                        <span>{{ item.label|trans }}</span>
-                    </a>
-
-                    {% if item.children is not empty %}
+                {% set currentRoot = item.path|split('?')|first == current %}
+                {% set activeGroup = item.active or currentRoot %}
+                {% for child in item.children %}
+                    {% if child.path|split('?')|first == current %}{% set activeGroup = true %}{% endif %}
+                {% endfor %}
+                {% if item.children is not empty %}
+                    <details class="cos-shell__nav-group cos-shell__nav-disclosure"{% if activeGroup %} open{% endif %}>
+                        <summary class="cos-shell__nav-item{% if activeGroup %} is-active{% endif %}">
+                            <span class="cos-shell__nav-glyph" aria-hidden="true">{% if workspaceVisual and navIcons[item.key] is defined %}<twig:CosIcon :name="navIcons[item.key]" size="1.25em" />{% else %}{{ item.glyph }}{% endif %}</span>
+                            <span class="cos-shell__nav-label">{{ item.label|trans }}</span>
+                            <span class="cos-shell__nav-chevron" aria-hidden="true">⌄</span>
+                        </summary>
                         <div class="cos-shell__subnav">
+                            {% set rootInChildren = false %}
                             {% for child in item.children %}
-                                <a
-                                    class="{% if child.active %}is-active{% endif %}"
-                                    href="{{ child.path }}"
-                                    {% if child.active %}aria-current="page"{% endif %}
-                                >{{ child.label|trans }}</a>
+                                {% if child.path == item.path %}{% set rootInChildren = true %}{% endif %}
+                            {% endfor %}
+                            {% if not rootInChildren %}
+                                <a href="{{ item.path }}"{% if currentRoot %} aria-current="page" class="is-active"{% endif %}>{{ 'nav.open_section'|trans }}</a>
+                            {% endif %}
+                            {% for child in item.children %}
+                                {% set exact = child.path|split('?')|first == current %}
+                                <a href="{{ child.path }}" class="{% if exact or child.active %}is-active{% endif %}"{% if exact %} aria-current="page"{% endif %}>{{ child.label|trans }}</a>
                             {% endfor %}
                         </div>
-                    {% endif %}
-                </div>
+                    </details>
+                {% else %}
+                    <a class="cos-shell__nav-item{% if activeGroup %} is-active{% endif %}" href="{{ item.path }}"{% if currentRoot %} aria-current="page"{% endif %}>
+                        <span class="cos-shell__nav-glyph" aria-hidden="true">{% if workspaceVisual and navIcons[item.key] is defined %}<twig:CosIcon :name="navIcons[item.key]" size="1.25em" />{% else %}{{ item.glyph }}{% endif %}</span>
+                        <span class="cos-shell__nav-label">{{ item.label|trans }}</span>
+                    </a>
+                {% endif %}
             {% endfor %}
         </nav>
 
@@ -57,11 +77,21 @@
                         class="cos-shell__nav-item{% if item.active %} is-active{% endif %}"
                         href="{{ item.path }}"
                     >
-                        <span class="cos-shell__nav-glyph" aria-hidden="true">{{ item.glyph }}</span>
+                        <span class="cos-shell__nav-glyph" aria-hidden="true">{% if workspaceVisual and navIcons[item.key] is defined %}<twig:CosIcon :name="navIcons[item.key]" size="1.25em" />{% else %}{{ item.glyph }}{% endif %}</span>
                         <span>{{ item.label|trans }}</span>
                     </a>
                 {% endfor %}
             </nav>
+        {% endif %}
+        {% if not (app.request.pathInfo starts with '/dev/') %}
+            <div class="cos-shell__appearance" data-controller="appearance" data-appearance-preference-value="true">
+                <label for="cos-shell-theme">{{ 'nav.theme'|trans }}</label>
+                <select id="cos-shell-theme" data-appearance-target="themeSelect" data-action="change->appearance#selectTheme">
+                    <option value="light">{{ 'nav.theme_light'|trans }}</option>
+                    <option value="dark">{{ 'nav.theme_dark'|trans }}</option>
+                    <option value="system">{{ 'nav.theme_system'|trans }}</option>
+                </select>
+            </div>
         {% endif %}
     </aside>
 
@@ -73,10 +103,10 @@
                     type="button"
                     aria-controls="cos-workspace-navigation"
                     aria-expanded="false"
-                    aria-label="{{ 'shell.open_navigation'|trans }}"
+                    aria-label="{{ 'shell.toggle_navigation'|trans }}"
                     data-workspace-shell-target="menuButton"
                     data-action="click->workspace-shell#toggleSidebar"
-                >☰</button>
+                ><twig:CosIcon name="menu" size="1.2em" /></button>
 
                 <div class="cos-shell__title-block">
                     {% if shell.breadcrumbs is not empty %}
@@ -101,8 +131,10 @@
                     type="button"
                     aria-haspopup="dialog"
                     aria-controls="cos-command-palette"
+                    aria-label="{{ 'shell.search_workspace'|trans }}"
                     data-action="click->workspace-shell#openPalette"
                 >
+                    {% if workspaceVisual %}<twig:CosIcon name="search" size="1.25em" />{% endif %}
                     <span>{{ 'shell.search_workspace'|trans }}</span>
                     <kbd>⌘K</kbd>
                 </button>
@@ -110,7 +142,7 @@
                 <form class="cos-shell__locale-form" method="post" action="{{ path('cos_web_locale_switch') }}" data-turbo="false" data-action="change->workspace-shell#submitLocale">
                     <input type="hidden" name="_token" value="{{ csrf_token('cos_locale_switch') }}">
                     <input type="hidden" name="csrf_token" value="{{ app.request.session.get('cos_csrf_token') }}">
-                    <label class="cos-visually-hidden" for="cos-shell-locale">{{ 'shell.language'|trans }}</label>
+                    <label class="visually-hidden" for="cos-shell-locale">{{ 'shell.language'|trans }}</label>
                     <select id="cos-shell-locale" class="cos-shell__locale-select" name="locale" aria-label="{{ 'shell.language'|trans }}">
                         <option value="uk"{% if app.request.locale == 'uk' %} selected{% endif %}>УКР</option>
                         <option value="en"{% if app.request.locale == 'en' %} selected{% endif %}>English</option>
@@ -126,7 +158,7 @@
                         aria-expanded="false"
                         data-workspace-shell-target="aiButton"
                         data-action="click->workspace-shell#openAI"
-                    >AI</button>
+                    ><twig:CosIcon name="ai" size="1.2em" /></button>
                 {% endif %}
 
                 <span
@@ -145,7 +177,7 @@
                     data-workspace-shell-target="notificationButton"
                     data-action="click->workspace-shell#openNotifications"
                 >
-                    NT
+                    <twig:CosIcon name="notification" size="1.2em" />
                     <span
                         class="cos-shell__counter"
                         data-workspace-shell-target="notificationCounter"
@@ -162,7 +194,7 @@
                     data-workspace-shell-target="activityButton"
                     data-action="click->workspace-shell#openActivityCenter"
                 >
-                    <span class="cos-shell__activity-label">AC</span>
+                    <twig:CosIcon name="activity" size="1.2em" />
                     <span
                         class="cos-shell__counter"
                         data-workspace-shell-target="activityCounter"
@@ -170,7 +202,8 @@
                     >{{ shell.activityCount > 99 ? '99+' : shell.activityCount }}</span>
                 </button>
 
-                <a class="cos-shell__profile" href="/cabinet">
+                {% if app.user %}<a class="cos-shell__icon-button d-none d-lg-inline-flex" href="/account/access" aria-label="{{ 'company.switch_label'|trans }}" title="{{ shell.tenantLabel }}"><twig:CosIcon name="settings" size="1.2em" /></a>{% endif %}
+                <a class="cos-shell__profile" href="/cabinet" aria-label="{{ shell.userLabel }}">
                     <span class="cos-shell__profile-mark" aria-hidden="true">{{ shell.userInitials }}</span>
                     <span class="cos-shell__profile-copy">
                         <strong>{{ shell.userLabel }}</strong>
@@ -180,22 +213,38 @@
             </div>
         </header>
 
-        <main class="cos-shell__content">
+        <main class="cos-shell__content" id="cos-main-content" tabindex="-1">
+            <section hidden class="alert alert-warning cos-page__stack"
+                data-workspace-shell-target="recoveryBanner" data-cos-workspace-recovery
+                data-offline="{{ 'company.recovery.offline'|trans }}"
+                data-reconnected="{{ 'company.recovery.reconnected'|trans }}"
+                data-uncertain="{{ 'company.recovery.uncertain'|trans }}"
+                data-unavailable="{{ 'company.recovery.unavailable'|trans }}"
+                data-leave="{{ 'company.recovery.leave'|trans }}"
+                role="alert">
+                <p data-workspace-shell-target="recoveryMessage"></p>
+                <div class="cos-uw__row">
+                    <button class="btn btn-outline-secondary" type="button" data-action="workspace-shell#reloadRecovery">{{ 'company.recovery.read'|trans }}</button>
+                    {% if app.user and is_granted('ROLE_MANAGER') %}<a class="btn btn-outline-secondary" href="/workspace/operations">Operations</a>{% endif %}
+                </div>
+            </section>
             {% block workspace_content %}{% endblock %}
         </main>
     </div>
 
-    <nav class="cos-shell__mobile-nav" aria-label="Mobile Workspace navigation">
+    <nav class="cos-shell__mobile-nav" aria-label="{{ 'nav.mobile'|trans }}">
         {% for item in shell.primaryNavigation|slice(0, 4) %}
             <a
                 class="{% if item.active %}is-active{% endif %}"
                 href="{{ item.path }}"
-                {% if item.active %}aria-current="page"{% endif %}
-            >{{ item.label|trans }}</a>
+                {% if item.path|split('?')|first == app.request.pathInfo %}aria-current="page"{% endif %}
+            >{{ (item.key == "properties" ? "nav.mobile_property" : item.label)|trans }}</a>
         {% endfor %}
         <button
             type="button"
             aria-controls="cos-workspace-navigation"
+            aria-expanded="false"
+            data-workspace-shell-target="mobileMenuButton"
             data-action="click->workspace-shell#openSidebar"
         >{{ 'shell.more'|trans }}</button>
     </nav>

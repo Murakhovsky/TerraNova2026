@@ -33,6 +33,12 @@ permissions:
   contents: read
   actions: read
 
+# Superseded PR checks may stop; keep the candidate head fixed while exact-SHA
+# staging acceptance consumes its Runtime artifact. Main/manual deployment is isolated.
+concurrency:
+  group: cos-runtime-pr-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   federation-mysql:
     name: Federation MySQL
@@ -103,6 +109,14 @@ jobs:
         run: |
           php symfony/bin/console cos:schema:migrate
           php symfony/bin/console doctrine:migrations:migrate --no-interaction --allow-no-migration
+      - name: Company workspace membership and module MySQL acceptance
+        env:
+          COS_TEST_COMPANY_WORKSPACE: '1'
+        run: php tests/integration/company_workspace_identity_mysql.php
+      - name: UX-04 tenant identity and SSR preference authority acceptance
+        env:
+          UX04_COMPONENT_FIXTURE_SAFE: '1'
+        run: php symfony/tests/cuw_adaptive_page_contract.php
       - name: Sales canonical lead conversion MySQL acceptance
         env:
           COS_TEST_AUTOLOAD: ${{ github.workspace }}/symfony/vendor/autoload.php
@@ -473,6 +487,7 @@ jobs:
           COS_FED_STAGING_ROOT_PASSWORD: ci-staging-only-root-password
           COS_FED_STAGING_SPATIAL_SECRET: ci-staging-only-spatial-secret
           COS_FED_STAGING_MERCURE_SECRET: ci-staging-only-mercure-secret
+          COS_FED_STAGING_SECRET_MASTER_KEY: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef'
           COS_FED_STAGING_SHA: ${{ github.sha }}
         shell: bash
         run: |
@@ -485,9 +500,12 @@ jobs:
               config=json.load(f)
           assert config['name']=='cos-federation-staging'
           assert set(config['services'])=={'mysql','redis','mercure','php','nginx'}
+          assert set(config['networks']) == {'staging_internal','staging_ingress'}
           assert config['networks']['staging_internal'].get('internal') is True
+          assert not config['networks']['staging_ingress'].get('external', False)
           for name, service in config['services'].items():
-              assert set(service['networks'])=={'staging_internal'}, name
+              expected = {'staging_internal','staging_ingress'} if name == 'nginx' else {'staging_internal'}
+              assert set(service['networks'])==expected, name
               assert 'privileged' not in service or service['privileged'] is False
               assert 'network_mode' not in service
           ports=config['services']['nginx'].get('ports',[])
@@ -500,6 +518,33 @@ jobs:
           PY
       - name: Current verification
         run: bash bin/verify fast
+      # Source-only UX-08/09 coverage packet. Does NOT authorize a Shopify/Meta
+      # request, promote D3-D5 or write a runtime feature flag.
+      - name: CUW UX-08/09 cross-domain contract and release-boundary inventory
+        env:
+          CUW_CANDIDATE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          mkdir -p tmp/cuw-wave2-acceptance
+          php bin/ci/cuw_wave2_pilot_inventory.php "$CUW_CANDIDATE_SHA" > tmp/cuw-wave2-acceptance/source-inventory.json
+          # No operator packet exists in disposable CI, so the outcome MUST be NO-GO.
+          php bin/ci/cuw_wave2_release_review.php "$CUW_CANDIDATE_SHA" > tmp/cuw-wave2-acceptance/release-review.json
+          php -r '$r=json_decode(file_get_contents($argv[1]),true,512,JSON_THROW_ON_ERROR); if(($r["status"]??"")!=="BLOCKED"||($r["release_authorized"]??null)!==false||($r["external_writes_authorized"]??null)!==false)exit(1);' tmp/cuw-wave2-acceptance/release-review.json
+          php tests/architecture/cuw_wave2_release_review.php
+          for scope in P0_NATIVE_PRODUCT_READ P0_NATIVE_PRODUCT_WRITE; do
+            report="tmp/cuw-wave2-acceptance/release-review-${scope}.json"
+            php bin/ci/cuw_wave2_release_review.php "$CUW_CANDIDATE_SHA" --scope="$scope" > "$report"
+            php -r '$r=json_decode(file_get_contents($argv[1]),true,512,JSON_THROW_ON_ERROR); if(($r["scope"]??null)!==$argv[2]||($r["status"]??null)!=="BLOCKED"||($r["release_authorized"]??null)!==false||($r["external_writes_authorized"]??null)!==false||($r["full_ux09_acceptance"]??null)!=="NOT_ASSESSED")exit(1);' "$report" "$scope"
+          done
+
+      - name: Upload CUW UX-08/09 source-only evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cuw-wave2-static-acceptance
+          path: tmp/cuw-wave2-acceptance/
+          if-no-files-found: warn
+          retention-days: 14
+
       - name: Experience UX debt and QA provenance regression
         run: |
           php tests/architecture/experience_v1_ux_debt_evidence.php
@@ -546,6 +591,38 @@ jobs:
         run: |
           docker image inspect cos-symfony-php:local >/dev/null
           docker image inspect cos-nginx:latest >/dev/null
+      - name: Disposable isolated staging boot and asset smoke
+        run: bash deploy/staging/smoke-ci.sh
+      - name: Export staging memory observations
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: isolated-staging-memory
+          path: tmp/staging-smoke/docker-stats.jsonl
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Package smoke-tested staging images without AWS build
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'integration/cuw-wave2-unified-20261127'
+        env:
+          SOURCE_SHA: ${{ github.event.pull_request.head.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p tmp/staging-image-bundle
+          checkout_sha="$(git rev-parse HEAD)"
+          tree_sha="$(git rev-parse HEAD^{tree})"
+          docker save "cos-fed-staging-php:$checkout_sha" "cos-fed-staging-nginx:$checkout_sha" | gzip -1 > tmp/staging-image-bundle/images.tar.gz
+          printf 'source_sha=%s\ncheckout_sha=%s\ntree_sha=%s\n' "$SOURCE_SHA" "$checkout_sha" "$tree_sha" > tmp/staging-image-bundle/revision.txt
+          (cd tmp/staging-image-bundle && sha256sum images.tar.gz revision.txt > SHA256SUMS)
+      - name: Upload smoke-tested staging images
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'integration/cuw-wave2-unified-20261127'
+        uses: actions/upload-artifact@v4
+        with:
+          name: isolated-staging-image-bundle
+          path: tmp/staging-image-bundle/
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 3
       - name: Start dependencies
         run: docker compose up -d --wait mysql redis mercure
       - name: Apply schema
@@ -557,6 +634,23 @@ jobs:
           docker compose run --rm --no-deps php sh -c 'test -r /var/www/html/resources/capital-markets/universes/binance-bstocks-2026-09-27.csv && test "$(wc -l < /var/www/html/resources/capital-markets/universes/binance-bstocks-2026-09-27.csv)" -eq 81'
       - name: Start runtime
         run: docker compose up -d --remove-orphans
+      - name: P0 Company tenant, invitation and recovery browser acceptance
+        env:
+          CUW_P0_BASE_URL: http://127.0.0.1:8081
+          CUW_P0_MUTATION_SAFE: '1'
+        run: |
+          ready=0
+          for i in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:8081/health/dependencies; then ready=1; break; fi
+            sleep 2
+          done
+          test "$ready" -eq 1 || { docker compose logs --no-color --tail=250 nginx php mysql redis; exit 1; }
+          CHROME_BIN="$(command -v google-chrome || command -v chromium || command -v chromium-browser || true)"
+          test -n "$CHROME_BIN"
+          if ! CHROME_PATH="$CHROME_BIN" timeout --signal=TERM --kill-after=10s 5m node tests/browser/cuw_p0_company_workspace.mjs; then
+            docker compose logs --no-color --tail=250 php nginx
+            exit 1
+          fi
       - name: Capital Markets cross-provider expired lease recovery MySQL
         run: |
           docker compose cp tests/integration/capital_markets_all_provider_sweeper_mysql.php php:/tmp/cm-all-provider-sweep.php
@@ -902,6 +996,9 @@ jobs:
             php php /tmp/sales_qualification_governance_repair.php
       - name: Container and routes
         run: |
+          set -o pipefail
+          mkdir -p tmp/cuw-gate-runtime
+          printf 'event_head_sha=%s\nchecked_out_commit=%s\nchecked_out_tree=%s\nrun_id=%s\n' "${{ github.event.pull_request.head.sha || github.sha }}" "$(git rev-parse HEAD)" "$(git rev-parse 'HEAD^{tree}')" "$GITHUB_RUN_ID" > tmp/cuw-gate-runtime/provenance.txt
           docker compose exec -T php php bin/console lint:container
           docker compose --profile l2 config --quiet
           # Exercise the exact Compose-managed worker image/CLI without starting a live feed.
@@ -909,7 +1006,8 @@ jobs:
             php bin/console cos:capital-markets:l2:stream --help > /tmp/l2-stream-help.txt
           grep -q -- '--venue' /tmp/l2-stream-help.txt
           grep -q -- '--source' /tmp/l2-stream-help.txt
-          docker compose exec -T php php bin/console list --raw | grep -q '^cos:capital-markets:l2:stream '
+          docker compose exec -T php php bin/console list --raw > /tmp/console-commands.txt
+          grep -q '^cos:capital-markets:l2:stream ' /tmp/console-commands.txt
           # The command must be invokable in the real Symfony container, not just PHP linted.
           if docker compose exec -T -e FOS_L2_ENABLED=0 php php bin/console cos:capital-markets:l2:stream \
             --organization=default --source=source:nonexistent --venue=BINANCE_SPOT \
@@ -919,16 +1017,26 @@ jobs:
           fi
           docker compose exec -T php php bin/console debug:router > /tmp/routes.txt
           grep -q 'cos_symfony_home' /tmp/routes.txt
-          docker compose exec -T php php bin/console cos:experience:inventory --strict --compile --no-interaction
-          docker compose exec -T php php bin/console cos:experience:coverage --no-interaction
-          docker compose exec -T php php bin/console cos:experience:product-governance --strict --json --no-interaction > /tmp/experience-product-governance.json
-          grep -q '"structural_ready": true' /tmp/experience-product-governance.json
-          docker compose exec -T php php bin/console cos:experience:ux-debt --strict --json --no-interaction > /tmp/experience-ux-debt.json
-          docker compose exec -T php php bin/console cos:experience:design-system:gaps --strict --json --no-interaction > /tmp/experience-design-gaps.json
+          cp /tmp/routes.txt tmp/cuw-gate-runtime/routes.txt
+          docker compose exec -T php php bin/console cos:experience:inventory --strict --compile --no-interaction | tee tmp/cuw-gate-runtime/experience-inventory.txt
+          docker compose cp php:/var/www/html/symfony/var/experience/manifest.json tmp/cuw-gate-runtime/page-contract-manifest.json
+          docker compose exec -T php php bin/console cos:experience:coverage --no-interaction | tee tmp/cuw-gate-runtime/experience-coverage.txt
+          docker compose exec -T php php bin/console cos:experience:product-governance --strict --json --no-interaction | tee tmp/cuw-gate-runtime/experience-product-governance.json
+          grep -q '"structural_ready": true' tmp/cuw-gate-runtime/experience-product-governance.json
+          docker compose exec -T php php bin/console cos:experience:ux-debt --strict --json --no-interaction | tee tmp/cuw-gate-runtime/experience-ux-debt.json
+          docker compose exec -T php php bin/console cos:experience:design-system:gaps --strict --json --no-interaction | tee tmp/cuw-gate-runtime/experience-design-gaps.json
           docker compose exec -T php php bin/console cos:experience:design-system:audit --strict --no-interaction
           docker compose exec -T php php bin/console cos:experience:golden --no-interaction
           docker compose exec -T php php bin/console cos:experience:golden:decisions --no-interaction
           docker compose exec -T php php bin/console cos:experience:golden:structure --strict --no-interaction
+      - name: Upload exact CUW route and governance evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cuw-gate-runtime-inventory
+          path: tmp/cuw-gate-runtime
+          if-no-files-found: warn
+          retention-days: 14
       - name: Health
         run: |
           for i in $(seq 1 30); do
@@ -1077,6 +1185,8 @@ jobs:
           PM_E2E_BASE_URL: http://127.0.0.1:8081
           PM_E2E_EMAIL: product-functional-acceptance@example.test
           PM_E2E_PASSWORD: Product-Functional-Acceptance-CI-Ab9!
+          PM_E2E_FOREIGN_EMAIL: product-g2-foreign@example.test
+          PM_E2E_BUYER_EMAIL: product-g2-buyer@example.test
           PM_E2E_MUTATION_SAFE: '1'
         run: |
           PM_HASH="$(php -r 'echo password_hash(getenv("PM_E2E_PASSWORD"), PASSWORD_DEFAULT);')"
@@ -1087,11 +1197,29 @@ jobs:
             INSERT INTO cos_organization_memberships (organization_id,user_id,role,status)
             SELECT 'default',id,'manager','ACTIVE' FROM tn_users WHERE email='$PM_E2E_EMAIL'
             ON DUPLICATE KEY UPDATE role='manager',status='ACTIVE';
+            INSERT INTO cos_organizations (id,name,status)
+            VALUES ('pm-g2-foreign','Product G2 Foreign','ACTIVE')
+            ON DUPLICATE KEY UPDATE status='ACTIVE';
+            INSERT INTO tn_users (organization_id,email,password_hash,full_name,role,status)
+            VALUES ('pm-g2-foreign','$PM_E2E_FOREIGN_EMAIL','$PM_HASH','Product G2 Foreign','manager','active'),
+                   ('default','$PM_E2E_BUYER_EMAIL','$PM_HASH','Product G2 Buyer','buyer','active')
+            ON DUPLICATE KEY UPDATE password_hash=VALUES(password_hash),role=VALUES(role),status='active';
+            INSERT INTO cos_organization_memberships (organization_id,user_id,role,status)
+            SELECT organization_id,id,role,'ACTIVE' FROM tn_users
+            WHERE email IN ('$PM_E2E_FOREIGN_EMAIL','$PM_E2E_BUYER_EMAIL')
+            ON DUPLICATE KEY UPDATE role=VALUES(role),status='ACTIVE';
+            -- Public login resolves the configured default membership before
+            -- establishing the user's home-organization session. This fixture
+            -- has only buyer permissions in default, manager in pm-g2-foreign.
+            INSERT INTO cos_organization_memberships (organization_id,user_id,role,status)
+            SELECT 'default',id,'buyer','ACTIVE' FROM tn_users
+            WHERE email='$PM_E2E_FOREIGN_EMAIL' AND organization_id='pm-g2-foreign'
+            ON DUPLICATE KEY UPDATE role='buyer',status='ACTIVE';
           "
-          # Only this disposable CI tenant is enabled; restore module visibility after the browser journey.
-          docker compose exec -T mysql mysql -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" "$MYSQL_DATABASE" -e "INSERT INTO cos_organization_modules (organization_id,module_id,enabled) VALUES ('default','product_management',1) ON DUPLICATE KEY UPDATE enabled=1"
+          # Only these disposable CI tenants are enabled; restore module visibility after the browser journey.
+          docker compose exec -T mysql mysql -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" "$MYSQL_DATABASE" -e "INSERT INTO cos_organization_modules (organization_id,module_id,enabled) VALUES ('default','product_management',1),('pm-g2-foreign','product_management',1) ON DUPLICATE KEY UPDATE enabled=1"
           restore_pm() {
-            docker compose exec -T mysql mysql -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" "$MYSQL_DATABASE" -e "UPDATE cos_organization_modules SET enabled=0 WHERE organization_id='default' AND module_id='product_management'"
+            docker compose exec -T mysql mysql -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" "$MYSQL_DATABASE" -e "UPDATE cos_organization_modules SET enabled=0 WHERE organization_id IN ('default','pm-g2-foreign') AND module_id='product_management'"
           }
           trap restore_pm EXIT
           CHROME_BIN="$(command -v google-chrome || command -v chromium || command -v chromium-browser || true)"
@@ -1197,6 +1325,96 @@ jobs:
           name: ux00-r1-r2-r3-evidence
           path: tmp/ux00-r1-r2-r3
           if-no-files-found: ignore
+          retention-days: 14
+
+      # Shared UI navigation and actual manager/buyer authorization, localhost
+      # only. Browser network writes are blocked after real login.
+      - name: CUW Wave 2 manager/buyer Operations Goals AI navigation browser acceptance
+        env:
+          CUW_WAVE2_FIXTURE_SAFE: '1'
+          CUW_WAVE2_BASE_URL: http://127.0.0.1:8081
+          CUW_WAVE2_MANAGER_EMAIL: production-cutover-web@example.test
+          CUW_WAVE2_MANAGER_PASSWORD: Production-Cutover-Web-CI-Ab9!
+          CUW_WAVE2_BUYER_EMAIL: ux00-property-buyer@example.test
+          CUW_WAVE2_BUYER_PASSWORD: UX00-Property-Buyer-CI-2026!
+        run: |
+          CHROME_BIN="$(command -v google-chrome || command -v chromium || command -v chromium-browser || true)"
+          test -n "$CHROME_BIN"
+          CHROME_PATH="$CHROME_BIN" node tests/browser/cuw_wave2_navigation.mjs
+
+      - name: Upload CUW Wave 2 navigation browser evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cuw-wave2-navigation-evidence
+          path: tmp/cuw-wave2-navigation
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Bounded visual settlement regression
+        timeout-minutes: 2
+        run: |
+          CHROME_BIN="$(command -v google-chrome || command -v chromium || command -v chromium-browser || true)"
+          test -n "$CHROME_BIN"
+          CHROME_PATH="$CHROME_BIN" timeout --signal=TERM --kill-after=5s 60s node tests/browser/cuw_visual_settle_regression.mjs
+
+      # G3 completes one test-local, native MySQL Sales action via the existing
+      # execution fixture, then reads its actual identity/receipt/outcome in SSR.
+      - name: Gate 3 canonical completed Goal and three-mode UI acceptance
+        timeout-minutes: 22
+        env:
+          COS_G3_UI_FIXTURE_SAFE: '1'
+          COS_G3_UI_PASSWORD: Gate3-Disposable-Goal-CI-Ab9!
+          G3_BASE_URL: http://127.0.0.1:8081
+          G3_FOREIGN_EMAIL: production-cutover-web@example.test
+          G3_FOREIGN_PASSWORD: Production-Cutover-Web-CI-Ab9!
+          G3_BUYER_EMAIL: ux00-property-buyer@example.test
+          G3_BUYER_PASSWORD: UX00-Property-Buyer-CI-2026!
+          G3_FIXTURE_PATH: tmp/cuw-gate3-fixture.json
+        run: |
+          mkdir -p tmp
+          docker compose cp tests/integration/federation_canonical_goal_e2e_mysql.php php:/tmp/federation_canonical_goal_g3.php
+          docker compose exec -T \
+            -e GITHUB_ACTIONS=true \
+            -e COS_G3_UI_FIXTURE_SAFE=1 \
+            -e COS_G3_UI_PASSWORD="$COS_G3_UI_PASSWORD" \
+            -e COS_TEST_WORKFLOW_EFFECT=external \
+            -e COS_TEST_AUTOLOAD=/var/www/html/symfony/vendor/autoload.php \
+            -e DB_HOST=mysql -e DB_PORT=3306 \
+            -e DB_DATABASE="$MYSQL_DATABASE" -e DB_USERNAME="$MYSQL_USER" -e DB_PASSWORD="$MYSQL_PASSWORD" \
+            php php /tmp/federation_canonical_goal_g3.php | tee tmp/cuw-gate3-fixture.log
+          sed -n 's/^G3_UI_FIXTURE //p' tmp/cuw-gate3-fixture.log > "$G3_FIXTURE_PATH"
+          test -s "$G3_FIXTURE_PATH"
+          CHROME_BIN="$(command -v google-chrome || command -v chromium || command -v chromium-browser || true)"
+          test -n "$CHROME_BIN"
+          if ! CHROME_PATH="$CHROME_BIN" timeout --signal=TERM --kill-after=15s 19m node tests/browser/cuw_gate3_goal_modes.mjs; then
+            docker compose logs --no-color --tail=100 php nginx
+            exit 1
+          fi
+      - name: Upload Gate 3 Goal mode and canonical evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cuw-gate3-goal-modes-evidence
+          path: tmp/cuw-gate3-goal-modes
+          if-no-files-found: warn
+          retention-days: 14
+
+      # UX-06 never calls Hermes or approves a Domain Action. Fresh, isolated
+      # tenant fixtures only; the runner refuses anything but disposable CI.
+      - name: UX-06 isolated AI Workspace browser acceptance
+        env:
+          UX06_E2E_BASE_URL: http://127.0.0.1:8081
+          UX06_E2E_FIXTURE_SAFE: '1'
+        run: bash tests/browser/run_ux06_ai_workspace_fixture.sh
+
+      - name: Upload UX-06 AI Workspace browser evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ux06-ai-workspace-readonly-evidence
+          path: tmp/ux06-ai-workspace
+          if-no-files-found: warn
           retention-days: 14
 
       - name: Golden Eight browser QA

@@ -58,7 +58,7 @@ final readonly class SalesWorkspaceController
                 new ShellBreadcrumb('Workspace', '/admin'),
                 new ShellBreadcrumb('Sales', '/sales/dashboard'),
                 new ShellBreadcrumb('Leads', '/sales/leads'),
-                new ShellBreadcrumb((string) ($lead['name'] ?? ('Lead #' . $leadId))),
+                new ShellBreadcrumb((string) ($lead['full_name'] ?? $lead['name'] ?? ('Lead #' . $leadId))),
             ]),
             'workspace' => $workspace,
             'lead' => $lead,

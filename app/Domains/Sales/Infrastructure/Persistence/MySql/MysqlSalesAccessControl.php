@@ -18,11 +18,11 @@ final readonly class MysqlSalesAccessControl implements SalesAccessControlInterf
             'SELECT 1
              FROM tn_users u
              INNER JOIN cos_organization_memberships m
-                ON m.organization_id=u.organization_id AND m.user_id=u.id AND m.status="ACTIVE"
+                ON m.user_id=u.id AND m.status="ACTIVE"
              LEFT JOIN sales_user_capabilities c
-                ON c.organization_id=u.organization_id AND c.user_id=u.id
+                ON c.organization_id=m.organization_id AND c.user_id=u.id
                AND c.capability=:capability AND c.status="ACTIVE"
-             WHERE u.organization_id=:organization_id AND u.id=:user_id AND u.status="active"
+             WHERE m.organization_id=:organization_id AND u.id=:user_id AND u.status="active"
                AND (m.role="admin" OR c.capability IS NOT NULL)
              LIMIT 1'.($this->connection->inTransaction()?' FOR UPDATE':'')
         );

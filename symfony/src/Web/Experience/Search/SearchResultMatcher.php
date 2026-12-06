@@ -85,7 +85,7 @@ final readonly class SearchResultMatcher
 
     private function wordStartsWith(string $value, string $query): bool
     {
-        foreach (preg_split('/[^a-z0-9._:-]+/', $value) ?: [] as $word) {
+        foreach (preg_split('/[^\p{L}\p{N}._:-]+/u', $value) ?: [] as $word) {
             if ($word !== '' && str_starts_with($word, $query)) {
                 return true;
             }
@@ -96,6 +96,6 @@ final readonly class SearchResultMatcher
 
     private function normalize(string $value): string
     {
-        return strtolower(trim($value));
+        return function_exists('mb_strtolower') ? mb_strtolower(trim($value), 'UTF-8') : strtolower(trim($value));
     }
 }

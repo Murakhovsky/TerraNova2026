@@ -680,6 +680,24 @@ a.cos-next-action:focus-visible {
 }
 
 @media (max-width: 650px) {
+  /* Direct toolbar fields must wrap too; no page-level horizontal scrolling. */
+  .cos-toolbar {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+  }
+
+  .cos-toolbar > label {
+    flex: 1 1 min(100%, 12rem);
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .cos-toolbar > :is(button, a, input, select) {
+    min-width: 0;
+    max-width: 100%;
+    white-space: normal;
+  }
+
   .cos-page-header {
     grid-template-columns: minmax(0, 1fr);
     gap: var(--cos-space-4);

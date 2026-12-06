@@ -51,8 +51,8 @@
         <div class="cos-entity-list" role="list" data-cabinet-workspaces>
             {% for workspace in cabinet.workspaces %}
                 <twig:CosEntityListItem
-                    title="{{ workspace.label }}"
-                    subtitle="{{ workspace.description }}"
+                    title="{{ workspace.href == '/account/access' ? workspace.label|trans : workspace.label }}"
+                    subtitle="{{ workspace.href == '/account/access' ? workspace.description|trans : workspace.description }}"
                     href="{{ workspace.href }}"
                     meta="Open"
                 />

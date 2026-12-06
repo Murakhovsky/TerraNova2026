@@ -21,3 +21,13 @@ exemptions:
     path: "/product-management/media/images/{fileId}"
     reason: data_export
     description: "Authenticated tenant-scoped verified raster image response; never renders an HTML page."
+
+  - route: cos_web_architecture_graph
+    path: "/cos/architecture/graph"
+    reason: json_endpoint
+    description: "Authenticated Architecture graph projection returns JSON, not an HTML page."
+
+  - route: cos_web_architecture_health
+    path: "/cos/architecture/health"
+    reason: json_endpoint
+    description: "Authenticated Architecture health diagnostics return JSON, not an HTML page."

@@ -28,6 +28,8 @@ foreach ([
 }
 foreach ([
     '$this->smallPlans->propose(',
+    '$this->commercialPlans->propose(',
+    '$this->automationIntents->adoptCommercial(',
     '$this->discoveryPlans->propose(',
     '$this->planApprovals->requestApproval(',
     '$this->canonical->start(',
@@ -40,7 +42,12 @@ foreach ([
     'Запросити незалежне погодження',
     'Запустити через Platform Workflow',
     'data-goal-progress',
+    'data-confirmed-sales-progress',
+    'data-commercial-plan-form',
+    'data-commercial-ai-proposals',
     'data-goal-blocker',
+    'data-goal-step-attention',
+    'data-goal-pending-action',
 ] as $contract) {
     if (!str_contains($template,$contract)) throw new RuntimeException('Goal operator UX contract missing: '.$contract);
 }

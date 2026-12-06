@@ -1,0 +1,21 @@
+id: sales.order.create
+route: { name: cos_cuw_sales_order_new, path: "/workspace/unified/business/sales.order/new", methods: [GET, HEAD] }
+surface: workspace
+domain: Sales
+capability: sales.order.create
+owner: Sales Domain
+priority: P1
+status: CONTRACTED
+personas: [manager, administrator]
+product:
+  primary_goal: "Створити нативне замовлення для клієнта з угоди та товарної варіації."
+  page_purpose: "Фіксація узгоджених комерційних умов; не виконує оплату чи резервування."
+archetype: form_editor
+patterns:
+  required: [PageHeader, FormSection, StickyActions]
+  optional: [ErrorState, PermissionState]
+primary_action: sales.order.create
+states: [normal, error, permission_denied]
+responsive: { desktop: canonical, tablet: canonical, mobile: single_column_form }
+qa: { functional: false, visual: false, responsive: false, accessibility: false, human_acceptance: false }
+quality: { functionality: 0, ux: 0, visual: 0, responsive: 0, accessibility: 0, content: 0 }

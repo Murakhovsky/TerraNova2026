@@ -165,6 +165,13 @@ final readonly class GrowthPageController
                     'workspace'=>[
                         'candidate'=>$candidate,
                         'signals'=>$signals,
+                        'marketing_draft_available'=>$tenant->allows(TenantPermissions::ACCESS)
+                            && $tenant->allows(TenantPermissions::MANAGE)
+                            && $this->modules->isEnabled($organizationId,'marketing')
+                            && in_array($candidate['status']??null,['qualified','ready_for_handoff','handoff_pending','handed_off'],true)
+                            && in_array($candidate['target_domain']??null,['sales','marketing'],true)
+                            && in_array($candidate['opportunity_type']??null,['customer_acquisition','customer_expansion','reactivation'],true)
+                            && $signals!==[] && count($signals)<=50,
                         'research'=>$this->research->researchBrief($organizationId,$id),
                         'decision'=>$this->decisions->decisionBrief($organizationId,$id),
                         'engagement'=>$engagement,

@@ -9,7 +9,7 @@ final class MarketingDraftPolicy
     /** @param array<string,mixed> $input @return array<string,mixed> */
     public function validate(array $input): array
     {
-        foreach (['organization_id','tenant_id','owner_id','campaign_id','status','revision','provider_campaign_id'] as $forbidden) {
+        foreach (['organization_id','tenant_id','owner_id','campaign_id','status','revision','provider_campaign_id','growth_source'] as $forbidden) {
             if (array_key_exists($forbidden, $input)) {
                 throw new DomainException('Domain identity or lifecycle state must not come from caller input.');
             }
@@ -33,6 +33,14 @@ final class MarketingDraftPolicy
             }
             return $v;
         }, $refs)));
-        return ['name'=>$name,'business_objective'=>$objective,'brief'=>$brief,'product_refs'=>$refs];
+        $draft=['name'=>$name,'business_objective'=>$objective,'brief'=>$brief,'product_refs'=>$refs];
+        if (array_key_exists('growth_candidate_id',$input)) {
+            $candidate=$input['growth_candidate_id'];
+            if (!is_string($candidate)||!preg_match('/^GCND-[A-F0-9]{20}$/D',$candidate)) {
+                throw new DomainException('Invalid Growth opportunity reference.');
+            }
+            $draft['growth_candidate_id']=$candidate;
+        }
+        return $draft;
     }
 }

@@ -94,14 +94,23 @@ if (count($production) < 90) {
 }
 
 foreach ($production as $routeName) {
-    $contracted = str_contains($contracts, 'name: ' . $routeName);
-    $exempted = str_contains($exemptions, 'route: ' . $routeName);
+    $contracted = preg_match('/\bname:\s*' . preg_quote($routeName, '/') . '(?=[,\s}])/', $contracts) === 1;
+    $exempted = preg_match('/^\s*-\s*route:\s*' . preg_quote($routeName, '/') . '\s*$/m', $exemptions) === 1;
 
     if ($contracted === $exempted) {
         throw new RuntimeException(sprintf(
             'Production HTML route must have exactly one Page Contract or exemption: %s',
             $routeName,
         ));
+    }
+}
+
+// Architecture is a UI page; its graph and health handlers are JSON-only.
+foreach (['cos_web_architecture_graph', 'cos_web_architecture_health'] as $jsonRoute) {
+    if (!in_array($jsonRoute, $production, true)
+        || preg_match('/\bname:\s*' . preg_quote($jsonRoute, '/') . '(?=[,\s}])/', $contracts) === 1
+        || preg_match('/^\s*-\s*route:\s*' . preg_quote($jsonRoute, '/') . '\s*\n\s*path:[^\n]+\n\s*reason:\s*json_endpoint\s*$/m', $exemptions) !== 1) {
+        throw new RuntimeException('Architecture JSON route must have a json_endpoint exemption, not a Page Contract: ' . $jsonRoute);
     }
 }
 

@@ -34,11 +34,11 @@ final readonly class ActionPolicyService
         private ?PolicyContextBuilder $contexts = null,
     ) {}
 
-    public function submit(string $organizationId, ActionProposal $proposal, string $correlationId): Action
+    public function submit(string $organizationId, ActionProposal $proposal, string $correlationId, bool $requireApproval = false): Action
     {
         $this->assertModuleEnabled($organizationId, $proposal->type);
 
-        return $this->transactions->transactional(function () use ($organizationId, $proposal, $correlationId): Action {
+        return $this->transactions->transactional(function () use ($organizationId, $proposal, $correlationId, $requireApproval): Action {
             $action = $this->actions->propose($organizationId, $proposal, $correlationId, ActionStatus::Proposed);
 
             // An idempotent duplicate has already passed policy and keeps its current lifecycle state.
@@ -56,6 +56,12 @@ final readonly class ActionPolicyService
                 $context,
                 $this->policies->activeFor($organizationId, $action->type),
             );
+            // Some human financial intake surfaces must never inherit an
+            // AUTO policy. Check the actual decision inside the transaction,
+            // before any approval/queue transition.
+            if ($requireApproval && $evaluation->decision !== PolicyDecision::ApprovalRequired) {
+                throw new DomainException('Explicit independent human approval policy required.');
+            }
             $this->evaluations->save($action, $evaluation, $context);
             $this->audit?->append(new AuditEntry(
                 bin2hex(random_bytes(16)), $organizationId, 'POLICY_DECISION', 'SYSTEM', 'policy-engine',

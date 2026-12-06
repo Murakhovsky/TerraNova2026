@@ -67,7 +67,7 @@ final readonly class MysqlSalesWorkspaceOperationalReadModel implements SalesWor
             . 'WHEN l.next_contact_at IS NOT NULL AND l.next_contact_at < NOW() THEN "FOLLOW_UP_OVERDUE" '
             . 'WHEN l.status = "new" THEN "NEW_LEAD" WHEN l.last_contacted_at IS NULL THEN "NOT_CONTACTED" ELSE NULL END attention_reason, '
             . 'CASE WHEN l.next_contact_at < NOW() THEN "HIGH" WHEN l.status = "new" THEN "MEDIUM" ELSE "NORMAL" END ai_priority '
-            . 'FROM tn_leads l LEFT JOIN tn_users u ON u.id = l.assigned_user_id AND u.organization_id = l.organization_id '
+            . 'FROM tn_leads l LEFT JOIN cos_organization_memberships um ON um.user_id=l.assigned_user_id AND um.organization_id=l.organization_id LEFT JOIN tn_users u ON u.id=um.user_id '
             . 'WHERE ' . implode(' AND ', $where) . ' ORDER BY l.created_at DESC LIMIT ' . $limit,
             $params,
         );
@@ -134,7 +134,7 @@ final readonly class MysqlSalesWorkspaceOperationalReadModel implements SalesWor
             . 'WHEN c.last_activity_at IS NULL OR c.last_activity_at<NOW()-INTERVAL 48 HOUR THEN "Re-engage the customer" '
             . 'WHEN c.priority IN ("high","urgent") THEN "Review high-priority deal" ELSE "Continue planned next action" END ai_recommendation '
             . 'FROM tn_client_cases c INNER JOIN tn_people p ON p.id=c.person_id AND p.organization_id=c.organization_id '
-            . 'LEFT JOIN tn_users u ON u.id=c.assigned_user_id AND u.organization_id=c.organization_id '
+            . 'LEFT JOIN cos_organization_memberships um ON um.user_id=c.assigned_user_id AND um.organization_id=c.organization_id LEFT JOIN tn_users u ON u.id=um.user_id '
             . 'LEFT JOIN sales_pipeline_stages s ON s.id=c.stage_id AND s.organization_id=c.organization_id AND s.pipeline_id=c.pipeline_id '
             . 'LEFT JOIN sales_deal_stage_history h ON h.id=(SELECT h2.id FROM sales_deal_stage_history h2 WHERE CONVERT(h2.organization_id USING utf8mb4) COLLATE utf8mb4_unicode_ci=CONVERT(c.organization_id USING utf8mb4) COLLATE utf8mb4_unicode_ci AND CONVERT(h2.deal_id USING utf8mb4) COLLATE utf8mb4_unicode_ci=CONVERT(CAST(c.id AS CHAR) USING utf8mb4) COLLATE utf8mb4_unicode_ci AND CONVERT(h2.pipeline_id USING utf8mb4) COLLATE utf8mb4_unicode_ci=CONVERT(c.pipeline_id USING utf8mb4) COLLATE utf8mb4_unicode_ci AND CONVERT(h2.to_stage_id USING utf8mb4) COLLATE utf8mb4_unicode_ci=CONVERT(c.stage_id USING utf8mb4) COLLATE utf8mb4_unicode_ci AND h2.left_at IS NULL ORDER BY COALESCE(h2.entered_at,h2.projected_at) DESC,h2.id DESC LIMIT 1) '
             . 'WHERE ' . implode(' AND ', $where) . ' ORDER BY COALESCE(s.sort_order,0),c.updated_at DESC LIMIT '

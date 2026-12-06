@@ -1,0 +1,8 @@
+{% extends 'experience/workspace_shell.html.twig' %}
+{% block workspace_content %}
+<section class="cos-page__stack">
+    <twig:CosAlert title="{{ 'sales.p1.unverified'|trans({}, 'cuw_business') }}" copy="{{ 'sales.p1.unverified_help'|trans({}, 'cuw_business') }}" tone="warning" />
+    <p class="cos-card__copy">{{ 'Trace'|trans({}, 'cuw_business') }}: {{ trace }}</p>
+    <a class="cos-button cos-button--primary" href="{{ back }}">{{ 'sales.p1.back'|trans({}, 'cuw_business') }}</a>
+</section>
+{% endblock %}

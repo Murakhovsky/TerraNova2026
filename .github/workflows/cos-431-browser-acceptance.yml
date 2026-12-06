@@ -1,0 +1,87 @@
+name: COS 431 AWS mobile browser acceptance
+
+# Executes actual isolated staging-only fixture reads and writes against the pinned deployed revision.
+on:
+  push:
+    branches: [integration/cuw-wave2-unified-20261127]
+    paths: ['.github/workflows/cos-431-browser-acceptance.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cos-431-browser-acceptance
+  cancel-in-progress: false
+
+jobs:
+  preflight:
+    if: github.ref == 'refs/heads/integration/cuw-wave2-unified-20261127'
+    environment: AWS TN2026
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm ci --ignore-scripts
+      - name: Final SHA mobile, offline and AI-unavailable staging browser
+        env:
+          DEV_HOST: ${{ secrets.DEV_HOST }}
+          DEV_USER: ${{ secrets.DEV_USER }}
+          DEV_PORT: ${{ secrets.DEV_PORT }}
+          DEV_SSH_KEY: ${{ secrets.DEV_SSH_KEY }}
+          DEV_PATH: ${{ vars.DEV_PATH }}
+          DEV_SSH_KNOWN_HOSTS: ${{ secrets.DEV_SSH_KNOWN_HOSTS }}
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          for key in DEV_HOST DEV_USER DEV_PORT DEV_SSH_KEY DEV_PATH; do
+            test -n "${!key:-}" || { echo "BLOCKED: missing protected AWS setting $key"; exit 2; }
+          done
+          [[ "$DEV_PATH" =~ ^/[A-Za-z0-9_./-]+$ && "$DEV_PATH" != *..* ]]
+          [[ "$DEV_USER" =~ ^[A-Za-z0-9_.-]+$ ]]
+          [[ "$DEV_HOST" =~ ^[A-Za-z0-9.-]+$ ]]
+          [[ "$DEV_PORT" =~ ^[0-9]{1,5}$ ]]
+          install -d -m 700 "$HOME/.ssh"
+          umask 077
+          printf '%s\n' "$DEV_SSH_KEY" > "$HOME/.ssh/cos_staging_preflight"
+          trap 'rm -f "$HOME/.ssh/cos_staging_preflight" "$HOME/.ssh/cos_staging_known_hosts"' EXIT
+          if [[ -n "$DEV_SSH_KNOWN_HOSTS" ]]; then
+            printf '%s\n' "$DEV_SSH_KNOWN_HOSTS" > "$HOME/.ssh/cos_staging_known_hosts"
+            echo 'host_key: protected pin'
+          else
+            # Existing AWS read-only inventory convention; not independent S0 host attestation.
+            ssh-keyscan -T 10 -p "$DEV_PORT" -H "$DEV_HOST" > "$HOME/.ssh/cos_staging_known_hosts" 2>/dev/null
+            echo 'host_key: scanned; independent S0 witness still required'
+          fi
+          test -s "$HOME/.ssh/cos_staging_known_hosts"
+          SSH=(ssh -T -o BatchMode=yes -o ConnectTimeout=15 -o StrictHostKeyChecking=yes
+            -o IdentitiesOnly=yes -o ForwardAgent=no -o ClearAllForwardings=yes
+            -o UserKnownHostsFile="$HOME/.ssh/cos_staging_known_hosts"
+            -i "$HOME/.ssh/cos_staging_preflight" -p "$DEV_PORT" "$DEV_USER@$DEV_HOST")
+          export COS_431_BROWSER_EMAIL="431-browser-$(openssl rand -hex 8)@example.test"
+          export COS_431_BROWSER_PASSWORD="$(openssl rand -hex 24)"
+          echo "::add-mask::$COS_431_BROWSER_PASSWORD"
+          { printf 'EMAIL="%s"\nPASSWORD="%s"\n' "$COS_431_BROWSER_EMAIL" "$COS_431_BROWSER_PASSWORD"; cat deploy/staging/acceptance-431-browser-account.py; } | "${SSH[@]}" python3 -
+          # Tunnel only the staging loopback port; no access to the production HTTP endpoints.
+          socket="$RUNNER_TEMP/cos431-tunnel.sock"
+          tunnel=(ssh -T -o BatchMode=yes -o ConnectTimeout=15 -o StrictHostKeyChecking=yes
+            -o IdentitiesOnly=yes -o ForwardAgent=no -o ExitOnForwardFailure=yes
+            -o UserKnownHostsFile="$HOME/.ssh/cos_staging_known_hosts"
+            -i "$HOME/.ssh/cos_staging_preflight" -p "$DEV_PORT" -S "$socket")
+          "${tunnel[@]}" -M -fN -L 127.0.0.1:18081:127.0.0.1:18081 "$DEV_USER@$DEV_HOST"
+          trap '"${tunnel[@]}" -O exit "$DEV_USER@$DEV_HOST" >/dev/null 2>&1 || true; rm -f "$HOME/.ssh/cos_staging_preflight" "$HOME/.ssh/cos_staging_known_hosts"' EXIT
+          curl -fsS http://127.0.0.1:18081/health
+          export CHROME_PATH="$(command -v google-chrome || command -v chromium)"
+          test -n "$CHROME_PATH"
+          node tests/browser/ux00_aws_staging_mobile.mjs
+      - name: Upload actual mobile screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cos-431-aws-mobile
+          path: tmp/431-browser/
+          retention-days: 14
+          if-no-files-found: ignore

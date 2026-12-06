@@ -15,8 +15,20 @@ ERROR_PATTERNS = [
     ("permission", re.compile(r"permission denied|access denied", re.I)),
 ]
 
-def call_docker(args):
-    proc = subprocess.run(["docker", *args], stdout=subprocess.PIPE,
+def docker_prefix():
+    for prefix in (["docker"], ["sudo", "-n", "docker"]):
+        try:
+            probe = subprocess.run([*prefix, "info"],
+                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                   timeout=15, check=False)
+            if probe.returncode == 0:
+                return prefix
+        except (OSError, subprocess.TimeoutExpired):
+            continue
+    raise RuntimeError("Docker inspection unavailable (no changes performed)")
+
+def call_docker(args, prefix):
+    proc = subprocess.run([*prefix, *args], stdout=subprocess.PIPE,
                           stderr=subprocess.PIPE, text=True, timeout=25, check=False)
     if proc.returncode:
         raise RuntimeError("Docker inspection unavailable (no changes performed)")
@@ -108,14 +120,15 @@ def main():
             with open(args.fixture, encoding="utf-8") as inp:
                 records = json.load(inp)
         else:
-            ids = call_docker(["ps", "-aq", "--filter", "label=com.docker.compose.project"]).split()
-            records = json.loads(call_docker(["inspect", *ids])) if ids else []
+            prefix = docker_prefix()
+            ids = call_docker(["ps", "-aq", "--filter", "label=com.docker.compose.project"], prefix).split()
+            records = json.loads(call_docker(["inspect", *ids], prefix)) if ids else []
         logs = {}
         if not args.fixture and args.inspect_logs:
             for c in container_items(records):
                 if c["is_worker"] and (c["restarting"] or not c["running"] or c["oom"]):
                     try:
-                        logs[c["name"]] = call_docker(["logs", "--tail", "100", c["name"]])
+                        logs[c["name"]] = call_docker(["logs", "--tail", "100", c["name"]], prefix)
                     except (RuntimeError, subprocess.TimeoutExpired):
                         logs[c["name"]] = ""
         report = assess(records, logs)

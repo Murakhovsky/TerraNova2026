@@ -1,0 +1,109 @@
+{# R6: presentation of existing owner readbacks; never an execution/admission gate. #}
+{% set matchedProduct = productCheck and productCheck.source_readback == 'PRODUCT_DOMAIN_CURRENT_READ'
+    and productCheck.can_reference_in_draft and productCheck.product_ref in c.product_refs %}
+{% set selectedOperations = paidStatus ? paidStatus.operations|filter(op => op.operation in ['DEPLOY_PAUSED','ACTIVATE','PAUSE']) : [] %}
+{% set reportFrom = r6Order ? r6Order.occurred_at|slice(0,10) : (selectedPaidPlan ? selectedPaidPlan.period_start : analyticsFrom) %}
+{% set reportTo = r6Order ? r6Order.occurred_at|slice(0,10) : (selectedPaidPlan ? selectedPaidPlan.period_end : analyticsTo) %}
+{% set reportQuery = {analytics_campaign:c.id, analytics_from:reportFrom, analytics_to:reportTo} %}
+{% if selectedPaidPlan %}{% set reportQuery = reportQuery|merge({analytics_plan:selectedPaidPlan.id}) %}{% endif %}
+{% if r6Order %}{% set reportQuery = reportQuery|merge({commerce_order_id:r6Order.order_id}) %}{% endif %}
+<section class="cos-card cos-page__stack" data-r6-commercial-journey data-r6-campaign="{{ c.id }}" data-r6-scope="{{ r6ScopeAvailable ? 'valid' : 'unavailable' }}" aria-labelledby="r6-title">
+    <h3 id="r6-title">{{ 'r6.title'|trans({}, 'cuw_r6') }}</h3>
+    <p class="cos-card__copy">{{ 'r6.intro'|trans({}, 'cuw_r6') }}</p>
+    <p data-r6-external-boundary="BLOCKED"><strong>Shopify / Hermes / Meta — BLOCKED.</strong> {{ 'r6.meta_blocked'|trans({}, 'cuw_r6') }}</p>
+    <p class="text-break">{{ 'r6.scope'|trans({}, 'cuw_r6') }} <code>{{ c.id }}</code> · r{{ c.revision }}{% if selectedPaidPlan %} · <code>{{ selectedPaidPlan.id }}</code>{% endif %}.</p>
+    <details data-r6-disclosure{% if matchedProduct or c.growth_source|default(null) or r6Budget or r6Order or r6BudgetUnavailable or r6OrderUnavailable or not r6ScopeAvailable %} open{% endif %}>
+    <summary>{{ 'r6.disclosure'|trans({}, 'cuw_r6') }}</summary>
+    {% if not r6ScopeAvailable %}
+        <p role="alert">{{ 'r6.scope_unavailable'|trans({}, 'cuw_r6') }} <a href="/marketing/campaigns/{{ c.id|url_encode }}">{{ 'r6.reset_scope'|trans({}, 'cuw_r6') }}</a></p>
+    {% endif %}
+    {% if r6Budget and r6Order and r6Budget.currency != r6Order.currency %}
+        <p role="alert">{{ 'r6.currency_mismatch'|trans({}, 'cuw_r6') }}</p>
+    {% endif %}
+    <ul class="list-group list-group-flush">
+        <li class="list-group-item" data-r6-stage="shopify" data-r6-boundary="BLOCKED">
+            <strong>Shopify — BLOCKED</strong>
+            <p class="mb-1">{{ 'r6.shopify'|trans({}, 'cuw_r6') }}</p>
+        </li>
+        <li class="list-group-item" data-r6-stage="product" data-r6-boundary="{{ matchedProduct ? 'READ_ONLY' : 'BLOCKED' }}"{% if matchedProduct %} data-r6-reference="{{ productCheck.product_ref }}"{% endif %}>
+            <strong>Product — {{ matchedProduct ? 'READ_ONLY' : 'BLOCKED' }}</strong>
+            {% if matchedProduct %}
+                <p class="mb-1 text-break">{{ 'r6.product_verified'|trans({}, 'cuw_r6') }} <code>{{ productCheck.product_ref }}</code> · r{{ productCheck.product_revision }}{% if productCheck.variant_ref %} · {{ productCheck.variant_status }} · <code>{{ productCheck.variant_ref }}</code> · r{{ productCheck.variant_revision }}{% endif %}.</p>
+                <a href="/product-management/products/{{ productCheck.product_ref|url_encode }}">{{ 'r6.product_open'|trans({}, 'cuw_r6') }}</a>
+            {% else %}<p class="mb-1">{{ 'r6.product_missing'|trans({}, 'cuw_r6') }}</p>{% endif %}
+            <a href="#r6-product">{{ 'r6.product_check'|trans({}, 'cuw_r6') }}</a>
+        </li>
+        <li class="list-group-item" data-r6-stage="marketing" data-r6-boundary="READ_ONLY">
+            <strong>Marketing — READ_ONLY</strong>
+            <p class="mb-1">{{ 'r6.marketing'|trans({}, 'cuw_r6') }} {{ c.status }}.</p>
+        </li>
+        {% set growthSource = c.growth_source|default(null) %}
+        <li class="list-group-item" data-r6-stage="growth" data-r6-boundary="{{ growthSource and growthSourceCurrent ? 'READ_ONLY' : 'BLOCKED' }}"{% if growthSource %} data-r6-reference="{{ growthSource.candidate_id }}" data-growth-evidence="{{ growthSource.evidence_sha256 }}"{% endif %}>
+            <strong>Growth — {{ growthSource and growthSourceCurrent ? 'READ_ONLY' : 'BLOCKED' }}</strong>
+            {% if growthSource %}
+                <p class="mb-1">{{ (growthSourceCurrent ? 'r6.growth_current' : 'r6.growth_stale')|trans({}, 'cuw_r6') }}</p>
+                <p class="mb-1 text-break"><code>{{ growthSource.candidate_id }}</code> · {{ growthSource.candidate_status }} · {{ growthSource.candidate_updated_at }} · {{ growthSource.signal_ids|length }} {{ 'r6.growth_signals'|trans({}, 'cuw_r6') }}.</p>
+                <details><summary>{{ 'r6.evidence'|trans({}, 'cuw_r6') }}</summary><p class="text-break">{{ growthSource.signal_ids|join(', ') }} · SHA-256 <code>{{ growthSource.evidence_sha256 }}</code>.</p></details>
+                {% if growthSourceCurrent %}<a href="/growth/candidates/{{ growthSource.candidate_id|url_encode }}">{{ 'r6.growth_open'|trans({}, 'cuw_r6') }}</a>{% endif %}
+            {% else %}<p class="mb-1">{{ 'r6.growth_gap'|trans({}, 'cuw_r6') }}</p>{% endif %}
+        </li>
+        <li class="list-group-item" data-r6-stage="proposal" data-r6-boundary="{{ proposals is not empty ? 'READ_ONLY' : 'BLOCKED' }}">
+            <strong>{{ 'r6.proposal_title'|trans({}, 'cuw_r6') }} — {{ proposals is not empty ? 'READ_ONLY' : 'BLOCKED' }}</strong>
+            <p class="mb-1">{{ 'r6.proposals'|trans({}, 'cuw_r6') }} {{ proposals|length }}. {{ 'r6.hermes_blocked'|trans({}, 'cuw_r6') }}</p>
+            <a href="#r6-proposals">{{ 'r6.proposal_open'|trans({}, 'cuw_r6') }}</a>
+        </li>
+        <li class="list-group-item" data-r6-stage="finance" data-r6-boundary="{{ r6Budget ? 'READ_ONLY' : 'BLOCKED' }}"{% if r6Budget %} data-r6-reference="{{ r6Budget.id }}" data-r6-budget-state="{{ r6Budget.state }}"{% endif %}>
+            <strong>Finance — {{ r6Budget ? 'READ_ONLY' : 'BLOCKED' }}</strong>
+            {% if r6Budget %}
+                <p class="mb-1 text-break"><code>{{ r6Budget.id }}</code> · {{ r6Budget.state }} · r{{ r6Budget.revision }} · {{ r6Budget.period_start }}–{{ r6Budget.period_end }} · {{ r6Budget.currency }}. {{ 'r6.owner'|trans({}, 'cuw_r6') }} {{ r6Budget.owner_id }} · {{ r6Budget.updated_at }}. {{ 'r6.money_minor'|trans({}, 'cuw_r6') }} {{ r6Budget.limit_minor }} / {{ r6Budget.reserved_minor }} / {{ r6Budget.committed_minor }}.</p>
+                <a href="/workspace/unified/business/finance.budget?{{ {q:r6Budget.id,selected:'finance.budget:'~r6Budget.id}|url_encode }}">{{ 'r6.budget_open'|trans({}, 'cuw_r6') }}</a>
+            {% else %}<p class="mb-1">{{ 'r6.budget_missing'|trans({}, 'cuw_r6') }}</p>{% endif %}
+            {% if r6BudgetUnavailable %}<p role="alert">{{ 'r6.scope_unavailable'|trans({}, 'cuw_r6') }}</p>{% endif %}
+            <a href="#r6-funding">{{ 'r6.funding_open'|trans({}, 'cuw_r6') }}</a>
+            {% if canDraftFinance and r6ScopeAvailable %}<a class="btn btn-outline-primary" data-r6-budget-draft href="/workspace/unified/business/finance.budget/new?{{ {campaign:c.id}|url_encode }}">{{ 'r6.budget_draft'|trans({}, 'cuw_r6') }}</a>{% endif %}
+        </li>
+        <li class="list-group-item" data-r6-stage="meta" data-r6-boundary="BLOCKED">
+            <strong>Meta / Worker — BLOCKED</strong>
+            <p class="mb-1">{{ 'r6.meta_blocked'|trans({}, 'cuw_r6') }}</p>
+            {% if paidStatus and paidStatus.manual_reconciliation_required %}<p role="alert">{{ 'r6.unknown_effect'|trans({}, 'cuw_r6') }}</p>{% endif %}
+        </li>
+        <li class="list-group-item" data-r6-stage="sales" data-r6-boundary="{{ r6Order ? 'READ_ONLY' : 'BLOCKED' }}"{% if r6Order %} data-r6-reference="{{ r6Order.order_id }}" data-r6-basis="{{ r6Order.basis }}" data-r6-evidence="{{ r6Order.evidence_hash }}"{% endif %}>
+            <strong>Sales — {{ r6Order ? 'READ_ONLY' : 'BLOCKED' }}</strong>
+            {% if r6Order %}
+                <p class="mb-1 text-break"><code>{{ r6Order.order_id }}</code> · {{ r6Order.channel }} · {{ r6Order.basis }} · {{ r6Order.occurred_at }} · {{ r6Order.placed_total_minor }} {{ r6Order.currency }} {{ 'r6.minor'|trans({}, 'cuw_r6') }}.</p>
+                <p class="mb-1">{{ 'r6.placement_only'|trans({}, 'cuw_r6') }}</p>
+                <details><summary>{{ 'r6.evidence'|trans({}, 'cuw_r6') }}</summary>
+                    <p class="text-break">{{ 'r6.placement_event'|trans({}, 'cuw_r6') }} <code>{{ r6Order.placement_event_id }}</code> · SHA-256 <code>{{ r6Order.evidence_hash }}</code>.</p>
+                    {% if r6Order.journey_hash %}<p class="text-break">Shopify journey SHA-256 <code>{{ r6Order.journey_hash }}</code> · {{ r6Order.visit_at }}.</p>{% endif %}
+                </details>
+                <a href="/workspace/unified/business/sales.order?{{ {q:r6Order.order_id,selected:'sales.order:'~r6Order.order_id}|url_encode }}">{{ 'r6.order_open'|trans({}, 'cuw_r6') }}</a>
+            {% else %}<p class="mb-1">{{ 'r6.order_missing'|trans({}, 'cuw_r6') }}</p>{% endif %}
+            {% if r6OrderUnavailable %}<p role="alert">{{ 'r6.scope_unavailable'|trans({}, 'cuw_r6') }}</p>{% endif %}
+        </li>
+        <li class="list-group-item" data-r6-stage="outcome" data-r6-boundary="BLOCKED">
+            <strong>{{ 'r6.outcome_title'|trans({}, 'cuw_r6') }} — BLOCKED</strong>
+            <p class="mb-1">{{ 'r6.outcome'|trans({}, 'cuw_r6') }}</p>
+            {% if r6ScopeAvailable %}<a data-r6-analytics-link href="/marketing/performance?{{ reportQuery|url_encode }}">{{ 'r6.analytics_open'|trans({}, 'cuw_r6') }}</a>{% endif %}
+        </li>
+        <li class="list-group-item" data-r6-stage="operations" data-r6-boundary="{{ selectedOperations is not empty ? 'READ_ONLY' : 'BLOCKED' }}">
+            <strong>Operations / Goals — {{ selectedOperations is not empty ? 'READ_ONLY' : 'BLOCKED' }}</strong>
+            <p class="mb-1">{{ 'r6.operations'|trans({}, 'cuw_r6') }}</p>
+            {% for op in selectedOperations %}
+                <p class="mb-1 text-break">{{ op.operation }} · {{ op.state }}{% if op.action_id %} · <a href="/workspace/operations?{{ {operation:'action:'~op.action_id}|url_encode }}">Action {{ op.action_id }}</a>{% endif %}.</p>
+            {% endfor %}
+            <a href="/workspace/goals">{{ 'r6.goals_open'|trans({}, 'cuw_r6') }}</a>
+        </li>
+    </ul>
+    {% if r6ScopeAvailable %}<form method="get" action="/marketing/campaigns/{{ c.id|url_encode }}" class="cos-page__stack" data-r6-scope-form>
+        {% if selectedPaidPlan %}<input type="hidden" name="paid_plan" value="{{ selectedPaidPlan.id }}">{% endif %}
+        {% if matchedProduct %}
+            <input type="hidden" name="product_id" value="{{ productCheck.product_ref }}">
+            {% if productCheck.variant_ref %}<input type="hidden" name="variant_id" value="{{ productCheck.variant_ref }}">{% endif %}
+            <input type="hidden" name="currency" value="{{ productCheck.currency }}">
+        {% endif %}
+        <label>{{ 'r6.budget_input'|trans({}, 'cuw_r6') }} <input class="form-control" name="r6_budget" pattern="finb-[a-f0-9]{24}" maxlength="29" value="{{ r6Budget ? r6Budget.id : '' }}"></label>
+        <label>{{ 'r6.order_input'|trans({}, 'cuw_r6') }} <input class="form-control" name="r6_order" pattern="[a-f0-9]{32}" maxlength="32" value="{{ r6Order ? r6Order.order_id : '' }}"></label>
+        <button class="btn btn-outline-primary" type="submit">{{ 'r6.scope_check'|trans({}, 'cuw_r6') }}</button>
+    </form>{% endif %}
+    </details>
+</section>

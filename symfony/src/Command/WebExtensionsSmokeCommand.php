@@ -8,6 +8,14 @@ use App\Web\Experience\Extension\ProviderBackedShellNavigation;
 use App\Web\Experience\Extension\WebExtensionCatalog;
 use App\Web\Experience\Extension\WebExtensionProviderRegistry;
 use App\Web\Experience\Extension\Model\WebExtensionContext;
+use App\Web\Experience\Shell\CoreCommandCatalog;
+use Kernel\Tenant\Contract\TenantContextProviderInterface;
+use Kernel\Tenant\Model\TenantContext;
+use Kernel\Tenant\Model\TenantPermissions;
+use Kernel\Tenant\Model\Permission;
+use Kernel\Identity\Model\OrganizationRole;
+use Kernel\Shared\Domain\OrganizationId;
+use Kernel\Shared\Domain\UserId;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
@@ -22,7 +30,6 @@ final class WebExtensionsSmokeCommand extends Command
     public function __construct(
         private readonly WebExtensionProviderRegistry $registry,
         private readonly WebExtensionCatalog $catalog,
-        private readonly ProviderBackedShellNavigation $shellNavigation,
     ) {
         parent::__construct();
     }
@@ -124,7 +131,17 @@ final class WebExtensionsSmokeCommand extends Command
             }
         }
 
-        $shell = $this->shellNavigation->compose($context);
+        // CLI-only synthetic principal: exercise the same fail-closed composer
+        // without fabricating a production Security session.
+        $actor = new TenantContext(UserId::fromString('1'), OrganizationId::fromString('default'),
+            OrganizationRole::fromString('admin'), [Permission::fromString(TenantPermissions::ACCESS),
+                Permission::fromString(TenantPermissions::MANAGE)]);
+        $tenantProvider = new class($actor) implements TenantContextProviderInterface {
+            public function __construct(private TenantContext $actor) {}
+            public function current(): ?TenantContext { return $this->actor; }
+        };
+        $core = new CoreCommandCatalog($tenantProvider);
+        $shell = (new ProviderBackedShellNavigation($this->catalog, $core))->compose($context);
         $rootKeys = array_map(static fn($item): string => $item->key, $shell['primary']);
 
         foreach (['home', 'sales', 'clients', 'properties', 'cos', 'analytics', 'administration'] as $key) {

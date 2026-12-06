@@ -32,6 +32,7 @@ final readonly class SalesDealController
         private WorkspaceCompositionResolver $workspaces,
         private PagePresentationFactory $pages,
         private SalesDealPresenter $presenter,
+        private \App\Web\Experience\Unified\Business\WorkspaceCapabilityRead $nativeRead,
     ) {
     }
 
@@ -89,6 +90,9 @@ final readonly class SalesDealController
                     $deal->state(),
                 ),
                 'deal' => $deal,
+                'orderCreateAvailable' => $this->nativeRead->offersHumanCommand($context,'sales.order.create')
+                    && $this->nativeRead->offersReadQuery($context,'product_management.product.search')
+                    && $this->nativeRead->offersReadQuery($context,'product_management.product.get'),
                 'csrfToken' => $this->csrf($request),
             ]);
         } catch (NotFoundHttpException $error) {

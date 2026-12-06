@@ -3,10 +3,11 @@ declare(strict_types=1);
 namespace Domains\Sales\Infrastructure\Persistence\MySql;
 
 use Domains\Sales\Application\Contract\SalesScheduledActivityRepositoryInterface;
+use Domains\Sales\Application\Contract\SalesPersonalWorkReadPort;
 use PDO;
 use DomainException;
 
-final readonly class MysqlSalesScheduledActivityRepository implements SalesScheduledActivityRepositoryInterface
+final readonly class MysqlSalesScheduledActivityRepository implements SalesScheduledActivityRepositoryInterface, SalesPersonalWorkReadPort
 {
     public function __construct(private PDO $connection){}
     private function table(string $kind):array
@@ -66,9 +67,30 @@ final readonly class MysqlSalesScheduledActivityRepository implements SalesSched
         $args=[$org,$now,$org,$now];if($unannounced)$args[]=$org;
         $q->execute($args);return $q->fetchAll(PDO::FETCH_ASSOC)?:[];
     }
+    public function assignedOpen(string $org,int $owner,int $limit=25): array
+    {
+        if ($owner<1||$this->owner($org,$owner)===null) throw new DomainException('Active membership required.');
+        $limit=max(1,min(100,$limit));
+        $statement=$this->connection->prepare('SELECT * FROM (
+            SELECT "lead" target_type,l.id target_id,a.id activity_id,a.activity_type,a.title,a.due_at
+            FROM tn_lead_activities a JOIN tn_leads l ON l.id=a.lead_id
+            WHERE l.organization_id=? AND COALESCE(a.user_id,l.assigned_user_id)=?
+            AND l.status NOT IN ("won","lost","closed","spam","disqualified")
+            AND a.activity_type IN ("task","viewing") AND a.completed_at IS NULL AND a.cancelled_at IS NULL
+            UNION ALL
+            SELECT "deal",d.id,a.id,a.activity_type,a.title,a.due_at
+            FROM tn_client_case_activities a INNER JOIN tn_client_cases d ON d.id=a.client_case_id AND d.organization_id=a.organization_id
+            WHERE d.organization_id=? AND COALESCE(a.user_id,d.assigned_user_id)=?
+            AND d.status NOT IN ("closed","lost") AND a.activity_type IN ("task","followup","meeting","viewing")
+            AND a.completed_at IS NULL AND a.cancelled_at IS NULL
+            ) assigned ORDER BY due_at IS NULL,due_at,target_type,activity_id LIMIT '.$limit);
+        $statement->execute([$org,$owner,$org,$owner]);
+        return $statement->fetchAll(PDO::FETCH_ASSOC)?:[];
+    }
+
     public function owner(string $org,int $user):?array
     {
-        return $this->one('SELECT u.id,u.email,u.full_name FROM tn_users u JOIN cos_organization_memberships m ON m.organization_id=u.organization_id AND m.user_id=u.id WHERE u.organization_id=? AND u.id=? AND u.status="active" AND m.status="ACTIVE"'.($this->connection->inTransaction()?' FOR UPDATE':''),[$org,$user]);
+        return $this->one('SELECT u.id,u.email,u.full_name FROM tn_users u JOIN cos_organization_memberships m ON m.user_id=u.id WHERE m.organization_id=? AND u.id=? AND u.status="active" AND m.status="ACTIVE"'.($this->connection->inTransaction()?' FOR UPDATE':''),[$org,$user]);
     }
     private function one(string $sql,array $args):?array
     {
