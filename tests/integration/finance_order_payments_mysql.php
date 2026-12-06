@@ -1263,6 +1263,14 @@ $check((int)$wfDb->fetchOne('SELECT COUNT(*) FROM tn_client_case_activities WHER
 $check((int)$wfDb->fetchOne('SELECT COUNT(*) FROM cos_federation_runs WHERE organization_id=? AND plan_id=?',[$org,$adopted['plan_id']])===0,
     'Commercial Plan forked the legacy executor.');
 
+// Compare the persisted JSON bytes, not PHP insertion order vs MySQL's
+// normalized JSON key order. The first outcome must remain immutable.
+$historicalBefore=(string)$wfDb->fetchOne('SELECT evaluation_json FROM cos_federation_evaluations WHERE organization_id=? AND evaluation_id=?',
+    [$org,$commercialRun['evaluation_id']]);
+$initialStored=json_decode($historicalBefore,true,32,JSON_THROW_ON_ERROR);
+$check($initialStored['result']==='unsatisfied'&&$initialStored['criteria'][0]['observed']===0,
+    'The first verified zero was not persisted.');
+
 // A separate governed native sale may advance the temporal KPI after the
 // Workflow completes. It is NOT attributed causally to discovery or the task.
 $commercialOrder=$executeWorkflow($prefix.'create',['currency'=>'EUR','lines'=>[['sku'=>'KPI','title'=>'Commercial KPI fixture',
@@ -1281,7 +1289,7 @@ $check($partial['result']==='partial'&&$partial['criteria'][0]['observed']===1
     &&in_array('sales:order:'.$commercialOrder,$partial['criteria'][0]['evidence'],true)
     &&in_array('finance:reconciliation:'.$reconciled['finance_reference'],$partial['criteria'][0]['evidence'],true),
     'Commercial Goal did not reflect independently reconciled native sale or overstated attribution.');
-$historical=json_decode((string)$wfDb->fetchOne('SELECT evaluation_json FROM cos_federation_evaluations WHERE organization_id=? AND evaluation_id=?',
-    [$org,$commercialRun['evaluation_id']]),true,32,JSON_THROW_ON_ERROR);
-$check($historical===$commercialRun['evaluation']&&$marketSource->calls===1,'Later evaluation rewrote initial outcome or replayed discovery.');
+$historicalAfter=(string)$wfDb->fetchOne('SELECT evaluation_json FROM cos_federation_evaluations WHERE organization_id=? AND evaluation_id=?',
+    [$org,$commercialRun['evaluation_id']]);
+$check(hash_equals($historicalBefore,$historicalAfter)&&$marketSource->calls===1,'Later evaluation rewrote initial outcome or replayed discovery.');
 echo "Commercial signed AI -> independently approved Plan -> native Growth and Sales -> verified canonical receipts -> zero then one confirmed sale PASS (local market source; temporal attribution only).\n";
