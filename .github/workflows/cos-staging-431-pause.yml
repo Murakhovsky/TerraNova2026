@@ -1,0 +1,69 @@
+name: COS staging 431 pause
+on:
+  push:
+    branches: [ops/staging-431-pause-20261206]
+    paths: ['.github/workflows/cos-staging-431-pause.yml']
+permissions:
+  contents: read
+concurrency:
+  group: cos-staging-431-pause
+  cancel-in-progress: false
+jobs:
+  pause:
+    if: github.ref == 'refs/heads/ops/staging-431-pause-20261206'
+    environment: AWS TN2026
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Stop only exact isolated staging containers, preserve all data
+        env:
+          DEV_HOST: ${{ secrets.DEV_HOST }}
+          DEV_USER: ${{ secrets.DEV_USER }}
+          DEV_PORT: ${{ secrets.DEV_PORT }}
+          DEV_SSH_KEY: ${{ secrets.DEV_SSH_KEY }}
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          for key in DEV_HOST DEV_USER DEV_PORT DEV_SSH_KEY; do test -n "${!key:-}"; done
+          [[ "$DEV_USER" =~ ^[A-Za-z0-9_.-]+$ && "$DEV_HOST" =~ ^[A-Za-z0-9.-]+$ && "$DEV_PORT" =~ ^[0-9]{1,5}$ ]]
+          umask 077
+          key="$RUNNER_TEMP/431-key"
+          hosts="$RUNNER_TEMP/431-hosts"
+          trap 'rm -f "$key" "$hosts"' EXIT
+          printf '%s\n' "$DEV_SSH_KEY" > "$key"
+          ssh-keyscan -T 10 -t ed25519 -p "$DEV_PORT" -H "$DEV_HOST" > "$hosts" 2>/dev/null
+          test "$(ssh-keygen -lf "$hosts" -E sha256 | awk '{print $2}' | sort -u)" = 'SHA256:7DFSLpbFgI4KGlI5qx6VrFTd4lFbDRUvG6fX2pLmjrY'
+          echo 'Host fingerprint matches independent operator witness'
+          ssh -T -o BatchMode=yes -o ConnectTimeout=15 -o StrictHostKeyChecking=yes -o IdentitiesOnly=yes -o ForwardAgent=no -o ClearAllForwardings=yes -o UserKnownHostsFile="$hosts" -i "$key" -p "$DEV_PORT" "$DEV_USER@$DEV_HOST" python3 - <<'PY'
+          import json, subprocess as sp
+          project='cos-federation-staging'
+          d=['docker'] if sp.run(['docker','info'],stdout=sp.DEVNULL,stderr=sp.DEVNULL).returncode==0 else ['sudo','-n','docker']
+          def run(*args):
+              return sp.check_output(d+list(args),text=True,timeout=100).strip()
+          ids=run('ps','-aq','--filter','label=com.docker.compose.project='+project).splitlines()
+          assert len(ids)==5, 'Expected exactly five staging containers'
+          items=json.loads(run('inspect',*ids))
+          services={x['Config']['Labels']['com.docker.compose.service']:x for x in items}
+          assert set(services)=={'php','nginx','mysql','redis','mercure'}
+          for x in items:
+              assert x['Config']['Labels']['com.docker.compose.project']==project
+              assert all(m['Type']=='volume' and m['Name'].startswith(project+'_') for m in x['Mounts'])
+          env=dict(z.split('=',1) for z in services['php']['Config']['Env'] if '=' in z)
+          assert env['COS_ORGANIZATION_ID']=='federation-staging'
+          assert '@mysql:3306/fed_staging?' in env['DATABASE_URL']
+          assert env['COS_FEDERATION_CANONICAL_ORGANIZATION']==env['COS_WORKFLOW_ACTION_WORKER_ORGANIZATION']==''
+          assert services['nginx']['HostConfig']['PortBindings']=={'80/tcp':[{'HostIp':'127.0.0.1','HostPort':'18081'}]}
+          before={x['Id'] for x in json.loads(run('inspect',*run('ps','-q').splitlines())) if x['Config']['Labels'].get('com.docker.compose.project')!=project} if run('ps','-q') else set()
+          volumes=sorted(run('volume','ls','-q','--filter','label=com.docker.compose.project='+project).splitlines())
+          assert volumes, 'Expected preserved staging volumes'
+          print('Staging volumes before:',volumes,flush=True)
+          for n in ('nginx','php','mercure','redis','mysql'):
+              x=services[n]
+              if x['State']['Running']: run('stop','--time','20',x['Id'])
+              print('Stopped:',n,flush=True)
+          after=json.loads(run('inspect',*ids))
+          assert all(not x['State']['Running'] for x in after)
+          assert sorted(run('volume','ls','-q','--filter','label=com.docker.compose.project='+project).splitlines())==volumes
+          assert all(x['State']['Running'] for x in json.loads(run('inspect',*sorted(before)))) if before else True
+          print('PASS: five staging containers stopped; all staging volumes retained; previously running non-staging containers still running',flush=True)
+          PY
