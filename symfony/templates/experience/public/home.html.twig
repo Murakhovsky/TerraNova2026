@@ -1,71 +1,225 @@
 {% extends 'experience/public_shell.html.twig' %}
 
-{% block title %}Terra Nova COS | Company Operating System{% endblock %}
+{% block title %}COS — від сигналу до результату | Terra Nova{% endblock %}
 
 {% block meta %}
-    <meta name="description" content="Terra Nova COS об’єднує продажі, нерухомість, операції та AI-агентів у керований Company Operating System.">
+    <meta name="description" content="COS — операційний шар над вашими системами: перетворює бізнес-сигнали на відповідальні дії, керовані цілями й перевірені результати.">
     <meta name="robots" content="index,follow">
+    <link rel="canonical" href="/">
+{% endblock %}
+
+{% block stylesheets %}
+    {{ parent() }}
+    <link rel="stylesheet" href="{{ asset('styles/public-home.css') }}">
 {% endblock %}
 
 {% block javascripts %}
     {{ importmap('public_home') }}
 {% endblock %}
 
+{% block public_navigation %}
+<header class="cos-home-header">
+    <div class="cos-home-container cos-home-nav">
+        <a class="cos-home-brand" href="/" aria-label="COS — головна"><strong>COS</strong><span>Company<br>Operating System</span></a>
+        <nav class="cos-home-nav-links" aria-label="Основна навігація">
+            <a href="#why-cos">Чому COS</a><a href="#domains">Напрями</a><a href="#how-it-works">Як працює</a><a href="#outcomes">Результати</a><a href="/cos/uk">Про COS</a>
+        </nav>
+        <div class="cos-home-nav-actions"><a class="cos-home-login" href="/cabinet">Увійти</a><a class="cos-home-button cos-home-button-primary" href="/contacts">Обговорити процес</a></div>
+    </div>
+</header>
+{% endblock %}
+
 {% block public_content %}
-<section
-    class="cos-page__stack"
-    data-cos-public="home"
+<div class="cos-home" data-cos-public="home"
     data-cos-archetype="{{ page.archetypeId() }}"
     data-cos-page-state="{{ page.state }}"
-    data-cos-page-density="{{ page.density }}"
->
-    <twig:CosPageHeader
-        eyebrow="Terra Nova COS"
-        title="Company Operating System"
-        subtitle="Одна система для клієнтів, продажів, нерухомості, операцій та контрольованої AI-автоматизації."
-    >
-        <twig:CosButton label="Відкрити COS" href="/cos" variant="primary" />
-        <twig:CosButton label="Нерухомість" href="/property/catalog" variant="ghost" />
-        <twig:CosButton label="Увійти" href="/auth/login" variant="ghost" />
-    </twig:CosPageHeader>
+    data-cos-page-density="{{ page.density }}">
+<svg class="cos-home-sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false" width="0" height="0"><defs>
+    <symbol id="cos-home-i-crm" viewBox="0 0 24 24"><path d="M4 5h16v12H4zM9 21h6m-3-4v4"/><circle cx="12" cy="10" r="2"/><path d="M8 15a4 4 0 0 1 8 0"/></symbol>
+    <symbol id="cos-home-i-erp" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M12 3v18M3 12h18M7 7h1m8 9h1"/></symbol>
+    <symbol id="cos-home-i-mail" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 6 9 7 9-7"/></symbol>
+    <symbol id="cos-home-i-phone" viewBox="0 0 24 24"><path d="M7 3H4l-1 3c0 8 7 15 15 15l3-1v-3l-5-3-2 2a13 13 0 0 1-6-6l2-2z"/></symbol>
+    <symbol id="cos-home-i-finance" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 10h18m-14 5h5m3 0h3"/></symbol>
+    <symbol id="cos-home-i-other" viewBox="0 0 24 24"><circle cx="5" cy="5" r="1"/><circle cx="12" cy="5" r="1"/><circle cx="19" cy="5" r="1"/><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="19" r="1"/><circle cx="12" cy="19" r="1"/><circle cx="19" cy="19" r="1"/></symbol>
+    <symbol id="cos-home-i-context" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></symbol>
+    <symbol id="cos-home-i-decision" viewBox="0 0 24 24"><path d="M12 3v7m0 4v7m-9-9h7m4 0h7"/><rect x="9" y="9" width="6" height="6" rx="1" transform="rotate(45 12 12)"/><circle cx="12" cy="3" r="1"/><circle cx="12" cy="21" r="1"/><circle cx="3" cy="12" r="1"/><circle cx="21" cy="12" r="1"/></symbol>
+    <symbol id="cos-home-i-action" viewBox="0 0 24 24"><path d="m8 4 13 8-13 8z"/></symbol>
+    <symbol id="cos-home-i-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></symbol>
+    <symbol id="cos-home-i-people" viewBox="0 0 24 24"><circle cx="12" cy="7" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/></symbol>
+    <symbol id="cos-home-i-task" viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V2h6v2m-6 9 2 2 4-4"/></symbol>
+    <symbol id="cos-home-i-approval" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 12 3 3 7-7"/></symbol>
+    <symbol id="cos-home-i-systems" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="7" rx="2"/><rect x="3" y="14" width="18" height="7" rx="2"/><path d="M7 6.5h1m-1 11h1m4-11h5m-5 11h5"/></symbol>
+    <symbol id="cos-home-i-customer" viewBox="0 0 24 24"><circle cx="9" cy="7" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2m1-16a3 3 0 0 1 0 6m1 3a5 5 0 0 1 4 5v2"/></symbol>
+    <symbol id="cos-home-i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 3"/></symbol>
+    <symbol id="cos-home-i-invoice" viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="1"/><path d="M8 7h8m-8 4h8m-8 4h5m-5 3h8"/></symbol>
+    <symbol id="cos-home-i-alert" viewBox="0 0 24 24"><path d="M12 3 2 20h20zM12 9v5m0 3v.5"/></symbol>
+    <symbol id="cos-home-i-tools" viewBox="0 0 24 24"><path d="m4 4 5 5m1 4-6 6a2 2 0 0 0 3 3l6-7m3-5 5-5-3-3-5 5m-3 3 10 10m-2 2-9-9"/></symbol>
+    <symbol id="cos-home-i-trend" viewBox="0 0 24 24"><path d="M3 3v18h18M6 16l5-5 4 3 6-8m-5 0h5v5"/></symbol>
+    <symbol id="cos-home-i-shield" viewBox="0 0 24 24"><path d="M12 2 3 6v6c0 5 4 8 9 10 5-2 9-5 9-10V6z"/><path d="m8 12 3 3 5-6"/></symbol>
+    <symbol id="cos-home-i-box" viewBox="0 0 24 24"><path d="m3 7 9-4 9 4v10l-9 4-9-4zm0 0 9 5 9-5m-9 5v9"/></symbol>
+    <symbol id="cos-home-i-marketing" viewBox="0 0 24 24"><path d="M3 9v6h5l10 5V4L8 9zm5 6 3 6m10-12v6"/></symbol>
+    <symbol id="cos-home-i-arrow" viewBox="0 0 24 24"><path d="M4 12h16m-6-6 6 6-6 6"/></symbol>
+    <symbol id="cos-home-i-goal" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><path d="m12 12 8-8"/></symbol>
+    <symbol id="cos-home-i-link" viewBox="0 0 24 24"><path d="m10 13 4-4m-6 7-2 2a4 4 0 0 1-6-6l5-5a4 4 0 0 1 6 0m2 10a4 4 0 0 0 6 0l4-4a4 4 0 0 0-6-6l-2 2" transform="translate(1 0) scale(.9)"/></symbol>
+    <symbol id="cos-home-i-headset" viewBox="0 0 24 24"><path d="M3 13v-2a9 9 0 0 1 18 0v2M3 13h4v7H5a2 2 0 0 1-2-2zm18 0h-4v7h2a2 2 0 0 0 2-2zm-4 7-3 2h-3"/></symbol>
+</defs></svg>
 
-    <section class="cos-page__section cos-section-grid" aria-label="Основні можливості">
-        <article class="cos-card">
-            <p class="cos-card__eyebrow">Real Estate</p>
-            <h2 class="cos-card__title">Знайти або продати нерухомість</h2>
-            <p class="cos-card__copy">Публічний каталог, презентації об’єктів і передача власної нерухомості на модерацію.</p>
-            <div class="cos-pattern-inline">
-                <twig:CosButton label="Каталог" href="/property/catalog" variant="ghost" size="sm" />
-                <twig:CosButton label="Запропонувати об’єкт" href="/property/submit" variant="ghost" size="sm" />
+<section class="cos-home-hero" aria-labelledby="home-title">
+    <div class="cos-home-container cos-home-hero-grid">
+        <div class="cos-home-hero-copy">
+            <h1 id="home-title">Ваш бізнес уже генерує сигнали. <span>COS перетворює їх на результати.</span></h1>
+            <p class="cos-home-lead">COS — операційний шар, який поєднує ваші системи, розуміє контекст, визначає пріоритети та координує дії для досягнення бізнес-цілей.</p>
+            <div class="cos-home-actions"><a class="cos-home-button cos-home-button-primary" href="/contacts">Обговорити перший процес</a><a class="cos-home-button cos-home-button-outline" href="#how-it-works">Подивитися, як працює</a></div>
+            <div class="cos-home-differentiators">
+                <span><svg class="cos-home-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><use href="#cos-home-i-check"/></svg>Не ще одна CRM.</span>
+                <span><svg class="cos-home-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><use href="#cos-home-i-check"/></svg>Не просто AI-чат.</span>
+                <span><svg class="cos-home-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><use href="#cos-home-i-check"/></svg>Операційний інтелект над вашими системами.</span>
             </div>
-        </article>
-        <article class="cos-card">
-            <p class="cos-card__eyebrow">Company Operating System</p>
-            <h2 class="cos-card__title">Керувати процесами, а не вкладками</h2>
-            <p class="cos-card__copy">Events, decisions, actions, approvals, outcomes та AI agents працюють через спільний runtime.</p>
-            <twig:CosButton label="Як працює COS" href="/cos" variant="ghost" size="sm" />
-        </article>
-        <article class="cos-card">
-            <p class="cos-card__eyebrow">Terra Nova</p>
-            <h2 class="cos-card__title">Послуги та партнерство</h2>
-            <p class="cos-card__copy">Продаж, підбір, супровід угод і співпраця з власниками, агентами та забудовниками.</p>
-            <div class="cos-pattern-inline">
-                <twig:CosButton label="Послуги" href="/services" variant="ghost" size="sm" />
-                <twig:CosButton label="Партнерам" href="/partners" variant="ghost" size="sm" />
+        </div>
+        <figure class="cos-home-diagram" aria-label="Принцип роботи COS: системи передають сигнали, COS координує дії для бізнес-цілі">
+            <div class="cos-home-nodes cos-home-sources"><div class="cos-home-node"><span><svg class="cos-home-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><use href="#cos-home-i-crm"/></svg></span><strong>CRM</strong></div><div class="cos-home-node"><span><svg class="cos-home-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><use href="#cos-home-i-erp"/></svg></span><strong>ERP</strong></div><div class="cos-home-node"><span><svg class="cos-home-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><use href="#cos-home-i-mail"/></svg></span><strong>Email</strong></div><div class="cos-home-node"><span><svg class="cos-home-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><use href="#cos-home-i-phone"/></svg></span><strong>Телефонія</strong></div><div class="cos-home-node"><span><svg class="cos-home-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><use href="#cos-home-i-finance"/></svg></span><strong>Фінанси</strong></div><div class="cos-home-node"><span><svg class="cos-home-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><use href="#cos-home-i-other"/></svg></span><strong>Інші</strong></div></div>
+            <div class="cos-home-wire cos-home-wire-in" aria-hidden="true"></div>
+            <div class="cos-home-core">
+                <div class="cos-home-core-name">COS</div><div class="cos-home-core-subtitle">Company Operating System</div>
+                <div class="cos-home-core-goal"><svg class="cos-home-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><use href="#cos-home-i-goal"/></svg> <span>Бізнес-цілі <small>· Goals</small></span></div>
+                <div class="cos-home-nodes cos-home-stages"><div class="cos-home-node"><span><svg class="cos-home-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><use href="#cos-home-i-context"/></svg></span><strong>Контекст</strong></div><div class="cos-home-node"><span><svg class="cos-home-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><use href="#cos-home-i-decision"/></svg></span><strong>Рішення</strong></div><div class="cos-home-node"><span><svg class="cos-home-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><use href="#cos-home-i-action"/></svg></span><strong>Дія</strong></div><div class="cos-home-node"><span><svg class="cos-home-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><use href="#cos-home-i-check"/></svg></span><strong>Результат</strong></div></div>
             </div>
-        </article>
-    </section>
-
-    <section class="cos-page__section">
-        <article class="cos-card">
-            <p class="cos-card__eyebrow">For existing users</p>
-            <h2 class="cos-card__title">Ваш робочий простір</h2>
-            <p class="cos-card__copy">Після входу Кабінет показує доступні саме вашій ролі сервіси та наступні робочі дії.</p>
-            <div class="cos-pattern-inline">
-                <twig:CosButton label="Кабінет" href="/cabinet" variant="primary" size="sm" />
-                <twig:CosButton label="Блог" href="/blog" variant="ghost" size="sm" />
-            </div>
-        </article>
-    </section>
+            <div class="cos-home-wire cos-home-wire-out" aria-hidden="true"></div>
+            <div class="cos-home-nodes cos-home-outputs"><div class="cos-home-node"><span><svg class="cos-home-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><use href="#cos-home-i-people"/></svg></span><strong>Люди</strong></div><div class="cos-home-node"><span><svg class="cos-home-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><use href="#cos-home-i-task"/></svg></span><strong>Завдання</strong></div><div class="cos-home-node"><span><svg class="cos-home-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><use href="#cos-home-i-approval"/></svg></span><strong>Погодження</strong></div><div class="cos-home-node"><span><svg class="cos-home-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><use href="#cos-home-i-systems"/></svg></span><strong>Системи</strong></div><div class="cos-home-node"><span><svg class="cos-home-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><use href="#cos-home-i-customer"/></svg></span><strong>Клієнти</strong></div></div>
+            <figcaption>Схема принципу роботи</figcaption>
+        </figure>
+    </div>
 </section>
+
+<section class="cos-home-pains" id="why-cos" aria-labelledby="home-pains-title">
+    <div class="cos-home-container">
+        <h2 id="home-pains-title">Ваші системи фіксують події. <span>Але не гарантують правильної реакції.</span></h2>
+        <div class="cos-home-pain-grid">
+            <article class="cos-home-pain-card"><div class="cos-home-light-icon"><svg class="cos-home-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><use href="#cos-home-i-people"/></svg></div><h3>Ліди без відповіді</h3><p>Клієнт чекає, можливість втрачається.</p></article>
+            <article class="cos-home-pain-card"><div class="cos-home-light-icon"><svg class="cos-home-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><use href="#cos-home-i-clock"/></svg></div><h3>Угоди без наступного кроку</h3><p>Воронка продажів зупиняється.</p></article>
+            <article class="cos-home-pain-card"><div class="cos-home-light-icon"><svg class="cos-home-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><use href="#cos-home-i-invoice"/></svg></div><h3>Прострочені рахунки</h3><p>Гроші не надходять вчасно.</p></article>
+            <article class="cos-home-pain-card"><div class="cos-home-light-icon"><svg class="cos-home-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><use href="#cos-home-i-approval"/></svg></div><h3>Затримані погодження</h3><p>Робота чекає на рішення.</p></article>
+            <article class="cos-home-pain-card"><div class="cos-home-light-icon"><svg class="cos-home-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><use href="#cos-home-i-alert"/></svg></div><h3>Замовлення під ризиком</h3><p>Терміни можуть зірватися.</p></article>
+            <article class="cos-home-pain-card"><div class="cos-home-light-icon"><svg class="cos-home-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><use href="#cos-home-i-tools"/></svg></div><h3>Ручна перевірка</h3><p>Керівник витрачає час на контроль.</p></article>
+        </div>
+        <p class="cos-home-problem-summary">Проблема не лише в людях. <strong>Проблема в координації між системами, рішеннями та діями.</strong></p>
+    </div>
+</section>
+
+<section class="cos-home-scenario" id="how-it-works" aria-labelledby="home-scenario-title">
+    <div class="cos-home-container cos-home-scenario-grid">
+        <aside class="cos-home-case-menu">
+            <h2 id="home-scenario-title">COS у дії</h2>
+            <p>Одна подія. Багато сигналів. Правильне рішення, відповідальна дія та перевірка результату.</p>
+            <fieldset class="cos-home-case-options">
+                <legend>Оберіть бізнес-сценарій</legend>
+                <label class="cos-home-case-option" for="cos-home-case-sales"><input type="radio" name="cos-home-case" id="cos-home-case-sales" value="sales" checked><span><strong>Продажі</strong><small>Новий лід у CRM</small></span><svg class="cos-home-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><use href="#cos-home-i-arrow"/></svg></label>
+                <label class="cos-home-case-option" for="cos-home-case-finance"><input type="radio" name="cos-home-case" id="cos-home-case-finance" value="finance"><span><strong>Фінанси</strong><small>Прострочений рахунок</small></span><svg class="cos-home-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><use href="#cos-home-i-arrow"/></svg></label>
+                <label class="cos-home-case-option" for="cos-home-case-operations"><input type="radio" name="cos-home-case" id="cos-home-case-operations" value="operations"><span><strong>Операції</strong><small>Замовлення під ризиком</small></span><svg class="cos-home-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><use href="#cos-home-i-arrow"/></svg></label>
+                <label class="cos-home-case-option" for="cos-home-case-procurement"><input type="radio" name="cos-home-case" id="cos-home-case-procurement" value="procurement"><span><strong>Закупівлі</strong><small>Затримка постачальника</small></span><svg class="cos-home-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><use href="#cos-home-i-arrow"/></svg></label>
+            </fieldset>
+        </aside>
+        <div class="cos-home-case-panels">
+
+            <article class="cos-home-case-panel" data-scenario="sales" aria-labelledby="cos-home-panel-sales">
+                <h3 id="cos-home-panel-sales">Приклад: <span>Новий лід у CRM</span></h3>
+                <div class="cos-home-case-flow">
+                    <div class="cos-home-case-step"><h4><span class="cos-home-step-number cos-home-step-event">1</span> Подія</h4><div class="cos-home-case-card"><strong>Новий лід у CRM</strong><p>Клієнт залишив заявку.</p><div class="cos-home-case-detail">Канал: форма сайту<br>Відповідальний: не призначено</div></div></div>
+                    <div class="cos-home-case-step"><h4><span class="cos-home-step-number cos-home-step-decision">2</span> Рішення</h4><div class="cos-home-case-card"><strong>Заявка без відповіді</strong><p>Час очікування перевищив правило SLA.</p><div class="cos-home-case-detail">Пріоритет: високий<br><b>Рішення: ескалація</b></div></div></div>
+                    <div class="cos-home-case-step"><h4><span class="cos-home-step-number cos-home-step-action">3</span> Дія</h4><div class="cos-home-case-card"><strong>COS координує дії</strong><ul><li><svg class="cos-home-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><use href="#cos-home-i-check"/></svg>Призначає відповідального</li><li><svg class="cos-home-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><use href="#cos-home-i-check"/></svg>Створює follow-up</li><li><svg class="cos-home-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><use href="#cos-home-i-check"/></svg>Сповіщає керівника</li></ul></div></div>
+                    <div class="cos-home-case-step"><h4><span class="cos-home-step-number cos-home-step-result">4</span> Результат</h4><div class="cos-home-case-card"><strong>Перший контакт</strong><ul><li><svg class="cos-home-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><use href="#cos-home-i-check"/></svg>Контакт зафіксовано</li><li><svg class="cos-home-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><use href="#cos-home-i-check"/></svg>Угоду оновлено</li><li><svg class="cos-home-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><use href="#cos-home-i-check"/></svg>Наступний крок визначено</li></ul></div></div>
+                </div>
+                <div class="cos-home-case-metrics"><strong>Що вимірюємо</strong><span>Час першої відповіді</span><span>Частка лідів з відповіддю</span><span>Дохід під ризиком</span></div>
+                <p class="cos-home-case-caption">Ілюстративний сценарій: результат підтверджується фактичними даними, а не самим запуском дії.</p>
+            </article>
+            <article class="cos-home-case-panel" data-scenario="finance" aria-labelledby="cos-home-panel-finance">
+                <h3 id="cos-home-panel-finance">Приклад: <span>Прострочений рахунок</span></h3>
+                <div class="cos-home-case-flow">
+                    <div class="cos-home-case-step"><h4><span class="cos-home-step-number cos-home-step-event">1</span> Подія</h4><div class="cos-home-case-card"><strong>Рахунок не сплачено</strong><p>Система обліку фіксує прострочення.</p><div class="cos-home-case-detail">Джерело: ERP<br>Статус: оплата відсутня</div></div></div>
+                    <div class="cos-home-case-step"><h4><span class="cos-home-step-number cos-home-step-decision">2</span> Рішення</h4><div class="cos-home-case-card"><strong>Порушено термін оплати</strong><p>Доступні дані вказують на ризик касового розриву.</p><div class="cos-home-case-detail">Пріоритет: за політикою<br><b>Рішення: нагадати</b></div></div></div>
+                    <div class="cos-home-case-step"><h4><span class="cos-home-step-number cos-home-step-action">3</span> Дія</h4><div class="cos-home-case-card"><strong>COS координує дії</strong><ul><li><svg class="cos-home-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><use href="#cos-home-i-check"/></svg>Перевіряє статус платежу</li><li><svg class="cos-home-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><use href="#cos-home-i-check"/></svg>Готує нагадування</li><li><svg class="cos-home-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><use href="#cos-home-i-check"/></svg>Передає менеджеру винятки</li></ul></div></div>
+                    <div class="cos-home-case-step"><h4><span class="cos-home-step-number cos-home-step-result">4</span> Результат</h4><div class="cos-home-case-card"><strong>Статус підтверджено</strong><ul><li><svg class="cos-home-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><use href="#cos-home-i-check"/></svg>Платіж або домовленість</li><li><svg class="cos-home-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><use href="#cos-home-i-check"/></svg>Реєстр оновлено</li><li><svg class="cos-home-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><use href="#cos-home-i-check"/></svg>Подальший контроль задано</li></ul></div></div>
+                </div>
+                <div class="cos-home-case-metrics"><strong>Що вимірюємо</strong><span>Дні прострочення</span><span>Сума боргу</span><span>Частка сплачених рахунків</span></div>
+                <p class="cos-home-case-caption">Ілюстративний сценарій: результат підтверджується фактичними даними, а не самим запуском дії.</p>
+            </article>
+            <article class="cos-home-case-panel" data-scenario="operations" aria-labelledby="cos-home-panel-operations">
+                <h3 id="cos-home-panel-operations">Приклад: <span>Замовлення під ризиком</span></h3>
+                <div class="cos-home-case-flow">
+                    <div class="cos-home-case-step"><h4><span class="cos-home-step-number cos-home-step-event">1</span> Подія</h4><div class="cos-home-case-card"><strong>Змінився статус замовлення</strong><p>ERP сигналізує про затримку етапу.</p><div class="cos-home-case-detail">Джерело: ERP<br>Статус: ризик строку</div></div></div>
+                    <div class="cos-home-case-step"><h4><span class="cos-home-step-number cos-home-step-decision">2</span> Рішення</h4><div class="cos-home-case-card"><strong>Термін під загрозою</strong><p>COS зіставляє залежності і зобов’язання перед клієнтом.</p><div class="cos-home-case-detail">Пріоритет: за SLA<br><b>Рішення: перепланувати</b></div></div></div>
+                    <div class="cos-home-case-step"><h4><span class="cos-home-step-number cos-home-step-action">3</span> Дія</h4><div class="cos-home-case-card"><strong>COS координує дії</strong><ul><li><svg class="cos-home-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><use href="#cos-home-i-check"/></svg>Уточнює вузьке місце</li><li><svg class="cos-home-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><use href="#cos-home-i-check"/></svg>Пропонує новий план</li><li><svg class="cos-home-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><use href="#cos-home-i-check"/></svg>Запитує погодження змін</li></ul></div></div>
+                    <div class="cos-home-case-step"><h4><span class="cos-home-step-number cos-home-step-result">4</span> Результат</h4><div class="cos-home-case-card"><strong>Ризик опрацьовано</strong><ul><li><svg class="cos-home-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><use href="#cos-home-i-check"/></svg>Новий план погоджено</li><li><svg class="cos-home-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><use href="#cos-home-i-check"/></svg>Клієнта поінформовано</li><li><svg class="cos-home-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><use href="#cos-home-i-check"/></svg>Виконання відстежується</li></ul></div></div>
+                </div>
+                <div class="cos-home-case-metrics"><strong>Що вимірюємо</strong><span>Дотримання строків</span><span>Тривалість циклу</span><span>Кількість винятків</span></div>
+                <p class="cos-home-case-caption">Ілюстративний сценарій: результат підтверджується фактичними даними, а не самим запуском дії.</p>
+            </article>
+            <article class="cos-home-case-panel" data-scenario="procurement" aria-labelledby="cos-home-panel-procurement">
+                <h3 id="cos-home-panel-procurement">Приклад: <span>Затримка постачальника</span></h3>
+                <div class="cos-home-case-flow">
+                    <div class="cos-home-case-step"><h4><span class="cos-home-step-number cos-home-step-event">1</span> Подія</h4><div class="cos-home-case-card"><strong>Постачальник змінив дату</strong><p>Надходить повідомлення про перенесення поставки.</p><div class="cos-home-case-detail">Джерело: Email / ERP<br>Статус: дата змінилася</div></div></div>
+                    <div class="cos-home-case-step"><h4><span class="cos-home-step-number cos-home-step-decision">2</span> Рішення</h4><div class="cos-home-case-card"><strong>Запас під ризиком</strong><p>COS оцінює залежність потреби від поставки.</p><div class="cos-home-case-detail">Пріоритет: за потребою<br><b>Рішення: знайти варіант</b></div></div></div>
+                    <div class="cos-home-case-step"><h4><span class="cos-home-step-number cos-home-step-action">3</span> Дія</h4><div class="cos-home-case-card"><strong>COS координує дії</strong><ul><li><svg class="cos-home-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><use href="#cos-home-i-check"/></svg>Уточнює термін і залишки</li><li><svg class="cos-home-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><use href="#cos-home-i-check"/></svg>Пропонує альтернативу</li><li><svg class="cos-home-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><use href="#cos-home-i-check"/></svg>Запитує погодження закупівлі</li></ul></div></div>
+                    <div class="cos-home-case-step"><h4><span class="cos-home-step-number cos-home-step-result">4</span> Результат</h4><div class="cos-home-case-card"><strong>План поставки уточнено</strong><ul><li><svg class="cos-home-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><use href="#cos-home-i-check"/></svg>Рішення погоджено</li><li><svg class="cos-home-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><use href="#cos-home-i-check"/></svg>План і дані оновлено</li><li><svg class="cos-home-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><use href="#cos-home-i-check"/></svg>Поставка під контролем</li></ul></div></div>
+                </div>
+                <div class="cos-home-case-metrics"><strong>Що вимірюємо</strong><span>Час усунення ризику</span><span>Дефіцит запасів</span><span>Дотримання умов</span></div>
+                <p class="cos-home-case-caption">Ілюстративний сценарій: результат підтверджується фактичними даними, а не самим запуском дії.</p>
+            </article>
+        </div>
+    </div>
+</section>
+
+<section class="cos-home-platform" aria-label="Архітектура і бізнес-результати">
+    <div class="cos-home-container cos-home-platform-grid">
+        <div class="cos-home-architecture">
+            <h2>Операційний шар<br>над вашими системами</h2>
+            <div class="cos-home-architecture-diagram" aria-label="Архітектура COS">
+                <div class="cos-home-arch-side"><strong>Ваші системи</strong><span><svg class="cos-home-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><use href="#cos-home-i-crm"/></svg>CRM</span><span><svg class="cos-home-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><use href="#cos-home-i-erp"/></svg>ERP</span><span><svg class="cos-home-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><use href="#cos-home-i-mail"/></svg>Email</span><span><svg class="cos-home-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><use href="#cos-home-i-phone"/></svg>Телефонія</span><span><svg class="cos-home-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><use href="#cos-home-i-finance"/></svg>Фінанси</span><span><svg class="cos-home-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><use href="#cos-home-i-other"/></svg>Інші</span></div>
+                <div class="cos-home-arch-core"><strong>COS · Operating Layer</strong><div>Goals · Бізнес-цілі</div><div>Контекст і дані</div><div class="cos-home-arch-three"><span>Правила</span><span>AI-агенти</span><span>Рішення</span></div><div>Координація дій</div><div>Аналіз і зворотний зв’язок</div></div>
+                <div class="cos-home-arch-side"><strong>Дії та результати</strong><span><svg class="cos-home-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><use href="#cos-home-i-people"/></svg>Люди</span><span><svg class="cos-home-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><use href="#cos-home-i-task"/></svg>Завдання</span><span><svg class="cos-home-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><use href="#cos-home-i-approval"/></svg>Погодження</span><span><svg class="cos-home-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><use href="#cos-home-i-systems"/></svg>Системи</span><span><svg class="cos-home-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><use href="#cos-home-i-customer"/></svg>Клієнти</span><span><svg class="cos-home-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><use href="#cos-home-i-trend"/></svg>Звіти</span></div>
+            </div>
+            <a class="cos-home-text-link" href="/cos/uk">Детальніше про архітектуру <svg class="cos-home-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><use href="#cos-home-i-arrow"/></svg></a>
+        </div>
+        <div class="cos-home-outcomes" id="outcomes">
+            <h2>Результати, які можна виміряти</h2>
+            <div class="cos-home-outcome-grid">
+                <article><div class="cos-home-light-icon"><svg class="cos-home-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><use href="#cos-home-i-trend"/></svg></div><h3>Дохід</h3><p>Угоди та можливості під контролем</p></article><article><div class="cos-home-light-icon"><svg class="cos-home-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><use href="#cos-home-i-clock"/></svg></div><h3>Швидкість</h3><p>Час відповіді та виконання</p></article><article><div class="cos-home-light-icon"><svg class="cos-home-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><use href="#cos-home-i-tools"/></svg></div><h3>Ручна робота</h3><p>Години координації і перевірок</p></article><article><div class="cos-home-light-icon"><svg class="cos-home-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><use href="#cos-home-i-alert"/></svg></div><h3>Помилки та затримки</h3><p>Пропущені кроки і порушення SLA</p></article><article><div class="cos-home-light-icon"><svg class="cos-home-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><use href="#cos-home-i-finance"/></svg></div><h3>Грошовий потік</h3><p>Прострочення, оплату, надходження</p></article><article><div class="cos-home-light-icon"><svg class="cos-home-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><use href="#cos-home-i-shield"/></svg></div><h3>Прозорість</h3><p>Історія рішень, дій і результатів</p></article>
+            </div>
+            <p class="cos-home-baseline">Реальні зміни залежать від початкових показників компанії. COS допомагає зробити їх вимірюваними.</p>
+            <div class="cos-home-domains" id="domains">
+                <h2>Єдина операційна система. Різні бізнес-напрями.</h2>
+                <div class="cos-home-domain-links">
+                    <a href="/cos/uk/domains/sales"><svg class="cos-home-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><use href="#cos-home-i-trend"/></svg>Продажі</a><a href="/cos/uk/domains/finance"><svg class="cos-home-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><use href="#cos-home-i-finance"/></svg>Фінанси</a><a href="/cos/uk/domains/operations"><svg class="cos-home-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><use href="#cos-home-i-box"/></svg>Операції</a><a href="/cos/uk/domains/procurement"><svg class="cos-home-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><use href="#cos-home-i-task"/></svg>Закупівлі</a><a href="/cos/uk/domains/marketing"><svg class="cos-home-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><use href="#cos-home-i-marketing"/></svg>Маркетинг</a><a href="/cos/uk/domains/customer-service"><svg class="cos-home-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><use href="#cos-home-i-headset"/></svg>Сервіс</a>
+                </div>
+                <a class="cos-home-text-link" href="/cos/uk#domains">Всі бізнес-напрями <svg class="cos-home-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><use href="#cos-home-i-arrow"/></svg></a>
+            </div>
+        </div>
+    </div>
+</section>
+
+<section class="cos-home-final" aria-label="Контроль і впровадження">
+    <div class="cos-home-container cos-home-final-grid">
+        <div class="cos-home-governance">
+            <h2>Керованість. Безпека.<br>Ваш контроль.</h2>
+            <div class="cos-home-governance-body"><ul><li><svg class="cos-home-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><use href="#cos-home-i-check"/></svg>Ролі та права доступу</li><li><svg class="cos-home-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><use href="#cos-home-i-check"/></svg>Людина погоджує критичні дії</li><li><svg class="cos-home-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><use href="#cos-home-i-check"/></svg>Журнал рішень і виконання</li><li><svg class="cos-home-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><use href="#cos-home-i-check"/></svg>Політики та межі автономності</li><li><svg class="cos-home-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><use href="#cos-home-i-check"/></svg>Перевірка результатів</li></ul><div class="cos-home-shield"><svg class="cos-home-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><use href="#cos-home-i-shield"/></svg></div></div>
+        </div>
+        <div class="cos-home-rollout">
+            <h2>Почніть з малого. Доведіть цінність. Масштабуйте.</h2>
+            <ol class="cos-home-rollout-steps">
+                <li><span>1</span><strong>Діагностика</strong><small>Знаходимо проблему та базові метрики</small></li><li><span>2</span><strong>Інтеграція</strong><small>Підключаємо потрібні системи</small></li><li><span>3</span><strong>Запуск</strong><small>Координуємо дії й погодження</small></li><li><span>4</span><strong>Вимірювання</strong><small>Перевіряємо фактичний ефект</small></li><li><span>5</span><strong>Масштаб</strong><small>Додаємо нові процеси</small></li>
+            </ol>
+            <a class="cos-home-text-link" href="/contacts">Обговорити впровадження <svg class="cos-home-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><use href="#cos-home-i-arrow"/></svg></a>
+        </div>
+        <div class="cos-home-final-cta">
+            <h2>Знайдімо один процес, де ваш бізнес втрачає гроші.</h2>
+            <p>Покажемо, як COS може виявити проблему, скоординувати дії та виміряти результат.</p>
+            <a class="cos-home-button cos-home-button-primary" href="/contacts">Обговорити ваш процес</a>
+            <small>Предметна розмова без зобов’язань.</small>
+        </div>
+    </div>
+</section>
+<section class="cos-home-ecosystem" aria-label="Інші напрями Terra Nova">
+    <div class="cos-home-container cos-home-ecosystem-inner"><strong>Terra Nova</strong><div><a href="/property/catalog">Нерухомість</a><a href="/property/submit">Додати об’єкт</a><a href="/services">Послуги</a><a href="/partners">Партнерам</a><a href="/cabinet">Особистий кабінет</a></div></div>
+</section>
+</div>
 {% endblock %}

@@ -221,6 +221,46 @@ try {
   const visitor = await browser.newContext({ viewport: { width: 320, height: 900 }, serviceWorkers: 'block' });
   const publicPage = await visitor.newPage();
   await readOnly(visitor);
+  for (const width of [320, 390, 768, 1440]) {
+    await publicPage.setViewportSize({ width, height: 900 });
+    await visit(publicPage, '/', 200);
+    const landing = publicPage.locator('[data-cos-public="home"]');
+    assert.equal(await landing.count(), 1, 'Public home composition is missing');
+    assert.equal(await landing.locator('h1').count(), 1, 'Expected one semantic hero heading');
+    for (const route of ['/cos/uk', '/cabinet', '/property/catalog', '/property/submit', '/services', '/partners', '/contacts']) {
+      assert.ok(await landing.locator('a[href="' + route + '"]').count(), 'Missing public journey ' + route);
+    }
+    const cases = ['sales', 'finance', 'operations', 'procurement'];
+    assert.ok(await landing.locator('#cos-home-case-sales').isChecked(), 'Default case must be Sales');
+    for (const selected of cases) {
+      await landing.locator('label[for="cos-home-case-' + selected + '"]').click();
+      assert.ok(await landing.locator('#cos-home-case-' + selected).isChecked());
+      for (const other of cases) {
+        assert.equal(await landing.locator('[data-scenario="' + other + '"]').isVisible(),
+          other === selected, 'Unexpected scenario visibility: ' + other);
+      }
+    }
+    await landing.locator('label[for="cos-home-case-sales"]').click();
+    for (const section of ['why-cos', 'domains', 'how-it-works', 'outcomes']) {
+      assert.equal(await publicPage.locator('#' + section).count(), 1);
+      assert.ok(await publicPage.locator('.cos-home-nav-links a[href="#' + section + '"]').count());
+    }
+    assert.equal(await publicPage.locator('[data-cos-visual="tabler"]').count(), 0);
+    const geometry = await publicPage.evaluate(() => ({
+      viewport: innerWidth,
+      document: document.documentElement.scrollWidth,
+      hero: document.querySelector('.cos-home-hero').getBoundingClientRect().width
+    }));
+    assert.ok(geometry.document <= width + 2 && geometry.hero <= width + 2,
+      'Public home horizontal overflow: ' + JSON.stringify(geometry));
+    if (width === 320 || width === 1440) {
+      const audit = await new AxeBuilder({ page: publicPage }).withTags(['wcag2a','wcag2aa','wcag21aa']).analyze();
+      const serious = audit.violations.filter(v => ['critical','serious'].includes(v.impact));
+      assert.deepEqual(serious.map(v => ({id:v.id,targets:v.nodes.map(n=>n.target)})), [], 'Public homepage accessibility');
+    }
+    await publicPage.screenshot({ path: output + '/public-home-'+width+'.png', fullPage: true });
+    findings.push({ case: 'public_home_'+width, result: 'PASS' });
+  }
   for (const width of [320, 1440]) {
     await publicPage.setViewportSize({ width, height: 900 });
     await visit(publicPage, '/sitemap', 200);
