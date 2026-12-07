@@ -1,0 +1,303 @@
+/* COS public landing — scoped to "/" and deliberately independent of workspace chrome. */
+[data-cos-surface="public"]:has([data-cos-public="home"]) {
+    --cos-home-ink: #12213c;
+    --cos-home-muted: #52627a;
+    --cos-home-navy: #050e20;
+    --cos-home-deep: #091831;
+    --cos-home-accent: #075bdb;
+    --cos-home-bright: #72acff;
+    --cos-home-line: #dce4f0;
+    --cos-home-space: clamp(1.125rem, 3.5vw, 3.5rem);
+    background: #fff;
+    color: var(--cos-home-ink);
+    font-family: var(--cos-font-sans, system-ui, sans-serif);
+}
+[data-cos-surface="public"]:has([data-cos-public="home"]) [data-cos-public-shell] {
+    max-width: none;
+    width: 100%;
+    padding: 0;
+    margin: 0;
+    display: block;
+}
+.cos-home, .cos-home-header { box-sizing: border-box; font-size: 1rem; line-height: 1.55; }
+.cos-home *, .cos-home-header * { box-sizing: border-box; }
+.cos-home { overflow: clip; }
+.cos-home-container { width: min(100%, 1440px); padding-inline: var(--cos-home-space); margin-inline: auto; }
+.cos-home h1, .cos-home h2, .cos-home h3, .cos-home h4 { margin: 0; line-height: 1.26; color: inherit; font-weight: 700; letter-spacing: -.025em; }
+.cos-home h2 { font-size: clamp(1.35rem, 2vw, 1.85rem); }
+.cos-home p { margin: 0; }
+.cos-home-sprite { position: absolute; pointer-events: none; width: 0; height: 0; }
+.cos-home-icon { width: 20px; height: 20px; flex: 0 0 auto; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; vertical-align: middle; }
+.cos-home a:focus-visible, .cos-home-header a:focus-visible, .cos-home-case-option:has(input:focus-visible) { outline: 3px solid #548bff; outline-offset: 4px; }
+.cos-home-button { display: inline-flex; justify-content: center; align-items: center; gap: .5rem; min-height: 45px; padding: .75rem 1rem; border: 1px solid transparent; border-radius: 7px; text-decoration: none; font-size: .88rem; font-weight: 700; line-height: 1.3; text-align: center; transition: background-color .15s, border-color .15s; }
+.cos-home-button-primary { background: var(--cos-home-accent); color: #fff; }
+.cos-home-button-primary:hover { background: #064ab5; color: #fff; }
+.cos-home-button-outline { border-color: #657996; color: #fff; background: #071329; }
+.cos-home-button-outline:hover { border-color: var(--cos-home-bright); background: #142747; color: #fff; }
+.cos-home-text-link { display: inline-flex; align-items: center; gap: .45rem; color: #084ebd; font-size: .86rem; font-weight: 650; text-decoration: none; }
+.cos-home-text-link:hover { text-decoration: underline; }
+.cos-home-text-link .cos-home-icon { width: 16px; height: 16px; }
+
+/* Header and hero share one continuous midnight canvas. */
+.cos-home-header { color: #fff; background: var(--cos-home-navy); }
+.cos-home-nav { display: flex; align-items: center; justify-content: space-between; gap: 1.5rem; min-height: 82px; padding-block: 1rem; }
+.cos-home-brand { display: inline-flex; align-items: center; gap: .65rem; text-decoration: none; color: #fff; flex: 0 0 auto; }
+.cos-home-brand:hover { color: #fff; }
+.cos-home-brand strong { font-size: 2.2rem; line-height: 1; letter-spacing: -.075em; }
+.cos-home-brand span { font-size: .68rem; font-weight: 600; line-height: 1.2; }
+.cos-home-nav-links, .cos-home-nav-actions { display: flex; align-items: center; justify-content: center; gap: clamp(.75rem, 2vw, 1.8rem); }
+.cos-home-nav-links a, .cos-home-login { color: #e6edf8; text-decoration: none; font-size: .85rem; font-weight: 600; white-space: nowrap; }
+.cos-home-nav-links a:hover, .cos-home-login:hover { color: var(--cos-home-bright); }
+.cos-home-nav-actions { gap: 1rem; }
+.cos-home-nav-actions .cos-home-button { white-space: nowrap; }
+.cos-home-hero {
+    background:
+        radial-gradient(ellipse at 68% 95%, #0b2c62 0%, transparent 54%),
+        radial-gradient(ellipse at 94% 44%, #0b1f43 0%, transparent 52%),
+        var(--cos-home-navy);
+    color: #f3f7ff;
+    position: relative;
+    isolation: isolate;
+}
+.cos-home-hero::before, .cos-home-hero::after { content: ""; z-index: -1; pointer-events: none; position: absolute; width: 100%; height: 48%; left: 11%; bottom: 0; border-radius: 50%; border-top: 1px solid #337dff39; transform: rotate(8deg); box-shadow: 0 -10px 36px #1559da20; }
+.cos-home-hero::after { transform: rotate(-10deg); left: 28%; bottom: 11%; border-color: #337dff26; }
+.cos-home-hero-grid { display: grid; grid-template-columns: minmax(0, .84fr) minmax(0, 1fr); align-items: center; gap: clamp(2rem, 5vw, 5.25rem); padding-block: clamp(2.5rem, 4.8vw, 4.5rem) clamp(3rem, 5vw, 4.8rem); }
+.cos-home-hero-copy { min-width: 0; }
+.cos-home h1 { font-size: clamp(2.25rem, 3.75vw, 3.8rem); line-height: 1.09; letter-spacing: -.045em; color: #fff; }
+.cos-home h1 span { color: var(--cos-home-bright); display: block; margin-top: .1em; }
+.cos-home-lead { font-size: clamp(1rem, 1.3vw, 1.125rem); color: #d1dbea; max-width: 36rem; margin-top: 1.25rem !important; }
+.cos-home-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .65rem; margin-top: 1.6rem; }
+.cos-home-differentiators { display: flex; flex-wrap: wrap; gap: .7rem 1.1rem; margin-top: 1.65rem; font-size: .79rem; color: #d6e4fa; }
+.cos-home-differentiators span { display: flex; align-items: flex-start; gap: .35rem; }
+.cos-home-differentiators .cos-home-icon { width: 16px; height: 16px; margin-top: .1rem; color: #93b8f4; }
+.cos-home-diagram { margin: 0; min-width: 0; }
+.cos-home-nodes { display: grid; align-items: start; text-align: center; gap: .35rem; }
+.cos-home-sources { grid-template-columns: repeat(6,minmax(0,1fr)); }
+.cos-home-outputs { grid-template-columns: repeat(5,minmax(0,1fr)); }
+.cos-home-node { min-width: 0; position: relative; display: flex; flex-direction: column; align-items: center; gap: .4rem; }
+.cos-home-node > span { display: grid; place-items: center; width: 38px; height: 38px; background: #142440; border: 1px solid #324968; border-radius: 50%; box-shadow: 0 0 15px #2657a522; }
+.cos-home-node .cos-home-icon { color: #eaf2ff; width: 21px; height: 21px; }
+.cos-home-node strong { font-size: .76rem; line-height: 1.2; letter-spacing: -.02em; overflow-wrap: anywhere; }
+.cos-home-wire { position: relative; height: 23px; margin: 0 auto; width: 84%; }
+.cos-home-wire::before { content: ""; position: absolute; width: 100%; top: 50%; border-top: 1px solid #748bae; }
+.cos-home-wire::after { content: ""; position: absolute; left: 50%; height: 100%; border-left: 1px solid #748bae; }
+.cos-home-sources .cos-home-node::after, .cos-home-outputs .cos-home-node::before { position: absolute; content: ""; height: 11px; left: 50%; border-left: 1px dotted #748bae; }
+.cos-home-sources .cos-home-node::after { bottom: -12px; }
+.cos-home-outputs .cos-home-node::before { top: -12px; }
+.cos-home-core { border: 1px solid #405a82; border-radius: 14px; padding: 1rem clamp(.65rem, 1.8vw, 1.4rem) 1.1rem; background: linear-gradient(150deg, #102849, #091932); box-shadow: 0 15px 55px #0309168c, inset 0 1px 0 #92b4ff15; text-align: center; }
+.cos-home-core-name { font-weight: 760; font-size: 1.65rem; letter-spacing: -.05em; line-height: 1.2; }
+.cos-home-core-subtitle { font-weight: 600; color: #d8e5f8; font-size: .81rem; }
+.cos-home-core-goal { display: inline-flex; align-items: center; justify-content: center; gap: .35rem; color: #c1d8ff; margin: .65rem 0 .8rem; font-size: .8rem; font-weight: 650; border: 1px solid #47648b; border-radius: 999px; padding: .25rem .75rem; }
+.cos-home-core-goal small { color: #a8c2e9; font-size: .74rem; }
+.cos-home-core-goal .cos-home-icon { width: 16px; height: 16px; }
+.cos-home-stages { grid-template-columns: repeat(4,minmax(0,1fr)); padding: .8rem .35rem; background: #06152b; border-radius: 8px; gap: .8rem; }
+.cos-home-stages .cos-home-node > span { width: 43px; height: 43px; background: #064dac; border: 1px solid #498cf0; }
+.cos-home-stages .cos-home-node:nth-child(2) > span { background: #233d9d; border-color: #8199fc; }
+.cos-home-stages .cos-home-node:not(:last-child)::after { content: "→"; position: absolute; left: 100%; top: .6rem; color: #9ebdea; transform: translateX(-.15rem); }
+.cos-home-stages .cos-home-node strong { font-size: .83rem; }
+.cos-home-outputs .cos-home-node strong { color: #dce9ff; }
+.cos-home-diagram figcaption { text-align: right; color: #adbfd9; font-size: .72rem; margin-top: .75rem; }
+
+/* Signals and problems: examples, not unsupported benchmark claims. */
+.cos-home-pains { background: #f9fafc; padding-block: clamp(2rem, 3.5vw, 3.2rem); border-bottom: 1px solid #e4e9f0; }
+.cos-home-pains h2 { text-align: center; margin: 0 auto 1.6rem; max-width: 58rem; }
+.cos-home-pains h2 span { color: #0755c6; }
+.cos-home-pain-grid { display: grid; grid-template-columns: repeat(6,minmax(0,1fr)); gap: .75rem; }
+.cos-home-pain-card { display: flex; flex-direction: column; gap: .55rem; background: #fff; border: 1px solid var(--cos-home-line); border-radius: 11px; padding: 1rem; min-width: 0; }
+.cos-home-light-icon { color: #0755c6; background: #edf4ff; border-radius: 50%; width: 37px; height: 37px; display: grid; place-items: center; flex: 0 0 auto; }
+.cos-home-pain-card h3 { font-size: 1rem; }
+.cos-home-pain-card p { font-size: .82rem; color: var(--cos-home-muted); line-height: 1.5; }
+.cos-home-problem-summary { margin-top: 1.35rem !important; text-align: center; font-size: .94rem; }
+
+/* Native radio selection: actual interactive cases; no script or network needed. */
+.cos-home-scenario { background: linear-gradient(135deg,#061225,#091a34); color: #f4f7ff; padding-block: clamp(2rem, 3.4vw, 3rem); }
+.cos-home-scenario-grid { display: grid; grid-template-columns: minmax(12rem, .255fr) minmax(0, 1fr); gap: clamp(1.25rem, 2.5vw, 2.5rem); }
+.cos-home-case-menu { min-width: 0; padding-right: clamp(.75rem, 2vw, 1.6rem); border-right: 1px solid #334761; }
+.cos-home-case-menu h2 { font-size: 1.45rem; }
+.cos-home-case-menu p { color: #d1dced; margin: .6rem 0 1.1rem; font-size: .88rem; }
+.cos-home-case-options { display: grid; gap: .55rem; margin: 0; padding: 0; border: 0; min-inline-size: 0; }
+.cos-home-case-options legend { padding: 0; margin-bottom: .5rem; color: #bfcee6; font-size: .77rem; }
+.cos-home-case-option { position: relative; display: flex; justify-content: space-between; align-items: center; gap: .4rem; cursor: pointer; min-height: 52px; background: #08172e; color: #dfeaff; border: 1px solid #435874; border-radius: 6px; padding: .55rem .75rem; }
+.cos-home-case-option input { appearance: none; opacity: 0; position: absolute; width: 1px; height: 1px; margin: 0; }
+.cos-home-case-option strong, .cos-home-case-option small { display: block; line-height: 1.3; }
+.cos-home-case-option strong { font-size: .83rem; }
+.cos-home-case-option small { margin-top: .2rem; font-size: .74rem; }
+.cos-home-case-option .cos-home-icon { width: 17px; height: 17px; }
+.cos-home-case-option:hover { border-color: #86abdf; }
+.cos-home-case-option:has(input:checked) { color: #fff; border-color: #3d8afa; background: #075bdb; }
+.cos-home-case-panels { min-width: 0; display: grid; }
+.cos-home-case-panel { display: none; min-width: 0; align-content: start; }
+.cos-home-scenario:has(#cos-home-case-sales:checked) [data-scenario="sales"],
+.cos-home-scenario:has(#cos-home-case-finance:checked) [data-scenario="finance"],
+.cos-home-scenario:has(#cos-home-case-operations:checked) [data-scenario="operations"],
+.cos-home-scenario:has(#cos-home-case-procurement:checked) [data-scenario="procurement"] { display: grid; }
+.cos-home-case-panel > h3 { font-size: clamp(1.35rem, 2.25vw, 1.8rem); margin-bottom: 1rem; }
+.cos-home-case-panel > h3 span { color: var(--cos-home-bright); }
+.cos-home-case-flow { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 1.35rem; }
+.cos-home-case-step { min-width: 0; display: flex; flex-direction: column; position: relative; }
+.cos-home-case-step:not(:last-child)::after { content: "→"; color: #8fb9f5; font-size: 1.25rem; line-height: 1; position: absolute; top: 54%; left: calc(100% + .18rem); }
+.cos-home-case-step h4 { display: flex; align-items: center; gap: .42rem; font-size: .91rem; margin-bottom: .65rem; }
+.cos-home-step-number { display: grid; place-items: center; font-size: .84rem; border-radius: 50%; width: 27px; height: 27px; flex: 0 0 27px; font-weight: 750; }
+.cos-home-step-event { background: #087548; }
+.cos-home-step-decision { background: #6346bc; }
+.cos-home-step-action { background: #ae5207; }
+.cos-home-step-result { background: #075bdb; }
+.cos-home-case-card { background: #f7f9fe; color: #14233e; border: 1px solid #d3deee; border-radius: 8px; padding: .95rem .85rem; min-height: 170px; flex: 1; font-size: .83rem; line-height: 1.5; overflow-wrap: anywhere; }
+.cos-home-case-card > strong { display: block; font-size: .93rem; line-height: 1.36; margin-bottom: .6rem; }
+.cos-home-case-card p { color: #273951; }
+.cos-home-case-detail { border-top: 1px solid #dce3ef; margin-top: .7rem; padding-top: .65rem; font-size: .74rem; color: #4b5e76; line-height: 1.7; }
+.cos-home-case-detail b { color: #5432aa; }
+.cos-home-case-card ul, .cos-home-governance ul { list-style: none; margin: .4rem 0 0; padding: 0; display: grid; gap: .55rem; }
+.cos-home-case-card li, .cos-home-governance li { display: flex; align-items: flex-start; gap: .4rem; }
+.cos-home-case-card li .cos-home-icon { width: 15px; height: 15px; color: #0f8050; margin-top: .14rem; }
+.cos-home-case-metrics { display: grid; grid-template-columns: auto repeat(3,minmax(0,1fr)); border: 1px solid #3d5275; border-radius: 8px; gap: .65rem; padding: .75rem .95rem; margin-top: .95rem; background: #102541; font-size: .79rem; align-items: center; }
+.cos-home-case-metrics span { color: #a6ccff; font-weight: 650; border-left: 1px solid #435a7b; padding-left: .65rem; }
+.cos-home-case-caption { color: #b3c3da; font-size: .73rem; margin-top: .6rem !important; }
+
+/* Architecture, measurable value, domain links. */
+.cos-home-platform { background: #fff; padding-block: clamp(2rem,3.6vw,3.3rem); }
+.cos-home-platform-grid { display: grid; grid-template-columns: minmax(0,.98fr) minmax(0,1.4fr); gap: clamp(1.5rem,3vw,3rem); }
+.cos-home-architecture { border-right: 1px solid #e0e6ee; padding-right: clamp(1rem,2.5vw,2.5rem); min-width: 0; }
+.cos-home-architecture h2, .cos-home-outcomes h2 { margin-bottom: 1.15rem; }
+.cos-home-architecture-diagram { display: grid; grid-template-columns: minmax(0,.8fr) minmax(0,1.5fr) minmax(0,.9fr); align-items: stretch; gap: .75rem; position: relative; margin: .6rem 0 1.2rem; font-size: .74rem; }
+.cos-home-arch-side, .cos-home-arch-core { display: grid; align-content: start; gap: .4rem; border: 1px solid #cdd9e8; border-radius: 7px; padding: .65rem .5rem; background: #f9fbff; min-width: 0; }
+.cos-home-arch-side > strong { font-size: .74rem; line-height: 1.3; margin-bottom: .25rem; }
+.cos-home-arch-side > span { display: flex; align-items: center; min-width: 0; gap: .3rem; font-size: .7rem; overflow-wrap: anywhere; }
+.cos-home-arch-side .cos-home-icon { width: 14px; height: 14px; color: #456189; }
+.cos-home-arch-core { padding: .35rem; border-color: #94b6e9; gap: .3rem; background: #f2f7ff; position: relative; text-align: center; }
+.cos-home-arch-core::before, .cos-home-arch-core::after { content: "↔"; position: absolute; top: 48%; color: #55769f; font-weight: 700; font-size: .85rem; }
+.cos-home-arch-core::before { right: calc(100% + 1px); }
+.cos-home-arch-core::after { left: calc(100% + 1px); }
+.cos-home-arch-core > strong { background: #075bdb; color: #fff; padding: .55rem .25rem; border-radius: 4px; line-height: 1.25; font-size: .74rem; }
+.cos-home-arch-core > div, .cos-home-arch-three span { border: 1px solid #d4dfef; border-radius: 4px; background: #fff; padding: .35rem .2rem; font-size: .7rem; color: #164b9d; font-weight: 650; overflow-wrap: anywhere; }
+.cos-home-arch-core .cos-home-arch-three { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: .2rem; border: 0; padding: 0; background: transparent; }
+.cos-home-arch-three span { padding: .3rem .1rem; color: #263b59; font-size: .63rem; }
+.cos-home-outcome-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: .65rem; }
+.cos-home-outcome-grid article { border: 1px solid #dde5ee; border-radius: 8px; padding: .8rem; display: grid; align-content: start; gap: .45rem; }
+.cos-home-outcome-grid .cos-home-light-icon { width: 32px; height: 32px; }
+.cos-home-outcome-grid h3 { font-size: 1rem; color: #0755c6; }
+.cos-home-outcome-grid p { font-size: .78rem; line-height: 1.45; color: var(--cos-home-muted); }
+.cos-home-baseline { color: var(--cos-home-muted); font-size: .8rem; margin: .8rem 0 1rem !important; }
+.cos-home-domains { border-top: 1px solid #e2e8f1; padding-top: 1rem; }
+.cos-home-domains h2 { font-size: 1.12rem; margin-bottom: .75rem; }
+.cos-home-domain-links { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: .7rem; }
+.cos-home-domain-links a { display: inline-flex; align-items: center; gap: .3rem; border: 1px solid #dbe3ef; background: #f9fbff; color: #263c60; text-decoration: none; padding: .45rem .6rem; min-height: 36px; border-radius: 6px; font-size: .76rem; font-weight: 600; }
+.cos-home-domain-links a:hover { border-color: #075bdb; color: #0755c6; }
+.cos-home-domain-links .cos-home-icon { width: 16px; height: 16px; color: #0755c6; }
+
+/* Governance, implementation, focused conversion. */
+.cos-home-final { background: #f3f6fa; border-top: 1px solid #e1e8f1; }
+.cos-home-final-grid { display: grid; grid-template-columns: minmax(0,.86fr) minmax(0,1.35fr) minmax(0,1fr); gap: 1.5rem; align-items: stretch; padding-block: 1.5rem; }
+.cos-home-governance, .cos-home-rollout { min-width: 0; padding-block: .8rem; }
+.cos-home-governance { border-right: 1px solid #dce4ef; padding-right: 1rem; }
+.cos-home-final h2 { font-size: clamp(1.18rem,1.5vw,1.45rem); margin-bottom: 1rem; }
+.cos-home-governance-body { display: flex; align-items: center; gap: .45rem; }
+.cos-home-governance ul { font-size: .79rem; margin: 0; gap: .65rem; }
+.cos-home-governance li .cos-home-icon { color: #0755c6; width: 16px; height: 16px; margin-top: .1rem; }
+.cos-home-shield { color: #1758bb; flex: 0 0 70px; text-align: center; }
+.cos-home-shield .cos-home-icon { width: 70px; height: 70px; stroke-width: 1; fill: #dceaff; }
+.cos-home-rollout-steps { list-style: none; display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: .55rem; padding: 0; margin: .65rem 0 1rem; }
+.cos-home-rollout-steps li { min-width: 0; position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: .45rem; }
+.cos-home-rollout-steps li:not(:last-child)::after { content: "→"; position: absolute; left: 53%; top: .13rem; font-size: 1rem; color: #5278ad; }
+.cos-home-rollout-steps li > span { display: grid; place-items: center; font-size: .82rem; color: #0755c6; border: 1px solid #8aafe2; border-radius: 50%; background: white; width: 29px; height: 29px; font-weight: 700; }
+.cos-home-rollout-steps strong { font-size: .75rem; line-height: 1.25; overflow-wrap: anywhere; }
+.cos-home-rollout-steps small { font-size: .73rem; line-height: 1.4; color: var(--cos-home-muted); }
+.cos-home-final-cta { background: linear-gradient(135deg,#0a2553,#051631); color: #fff; padding: clamp(1.25rem,2vw,1.8rem); border-radius: 10px; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; }
+.cos-home-final-cta h2 { font-size: 1.4rem; margin-bottom: .65rem; }
+.cos-home-final-cta p { color: #d7e4f8; font-size: .88rem; margin-bottom: 1rem; }
+.cos-home-final-cta small { color: #bcccdf; font-size: .72rem; margin-top: .7rem; }
+.cos-home-ecosystem { background: #fff; border-top: 1px solid #dce4ef; padding-block: 1rem; }
+.cos-home-ecosystem-inner { display: flex; gap: .8rem 1.5rem; align-items: center; flex-wrap: wrap; }
+.cos-home-ecosystem-inner > strong { font-size: .83rem; color: #354965; }
+.cos-home-ecosystem-inner > div { display: flex; flex-wrap: wrap; gap: .5rem 1.2rem; }
+.cos-home-ecosystem-inner a { color: #4b5f7b; font-size: .8rem; text-decoration: none; }
+.cos-home-ecosystem-inner a:hover { text-decoration: underline; }
+
+@media (max-width: 1120px) {
+    .cos-home-nav { flex-wrap: wrap; gap: 1rem; }
+    .cos-home-nav-links { order: 3; flex-basis: 100%; justify-content: flex-start; flex-wrap: wrap; }
+    .cos-home-hero-grid { gap: 1.6rem; }
+    .cos-home-pain-grid { grid-template-columns: repeat(3,minmax(0,1fr)); }
+    .cos-home-platform-grid { grid-template-columns: minmax(0,1fr) minmax(0,1.1fr); gap: 1.5rem; }
+    .cos-home-final-grid { grid-template-columns: minmax(0,.85fr) minmax(0,1.15fr); }
+    .cos-home-final-cta { grid-column: 1 / -1; }
+    .cos-home-final-cta p { max-width: 45rem; }
+    .cos-home-case-flow { gap: .85rem; }
+    .cos-home-case-step:not(:last-child)::after { font-size: .9rem; left: calc(100% + .06rem); }
+}
+@media (max-width: 850px) {
+    .cos-home-hero-grid { grid-template-columns: minmax(0,1fr); gap: 2.5rem; }
+    .cos-home-hero-copy { max-width: 43rem; }
+    .cos-home-diagram { width: min(100%, 620px); margin-inline: auto; }
+    .cos-home-scenario-grid { grid-template-columns: minmax(0,1fr); gap: 1.4rem; }
+    .cos-home-case-menu { border-right: 0; border-bottom: 1px solid #334761; padding: 0 0 1rem; }
+    .cos-home-case-options { grid-template-columns: repeat(2,minmax(0,1fr)); }
+    .cos-home-platform-grid { grid-template-columns: minmax(0,1fr); gap: 2rem; }
+    .cos-home-architecture { border-right: 0; padding-right: 0; }
+    .cos-home-architecture-diagram { max-width: 540px; }
+}
+@media (max-width: 580px) {
+    .cos-home-nav { gap: .8rem; }
+    .cos-home-brand strong { font-size: 1.8rem; }
+    .cos-home-brand span { font-size: .59rem; }
+    .cos-home-nav-actions { gap: .55rem; }
+    .cos-home-nav-actions .cos-home-button { font-size: .73rem; min-height: 40px; padding: .45rem .65rem; }
+    .cos-home-login { font-size: .76rem; }
+    .cos-home-nav-links { gap: .55rem 1rem; }
+    .cos-home-nav-links a { font-size: .78rem; min-height: 32px; display: inline-flex; align-items: center; }
+    .cos-home-hero-grid { padding-top: 2rem; gap: 2rem; }
+    .cos-home h1 { font-size: clamp(2rem,9vw,2.8rem); }
+    .cos-home-actions { align-items: stretch; }
+    .cos-home-actions .cos-home-button { flex-basis: 100%; }
+    .cos-home-differentiators { margin-top: 1.1rem; }
+    .cos-home-nodes { gap: .18rem; }
+    .cos-home-node > span { width: 31px; height: 31px; }
+    .cos-home-node .cos-home-icon { width: 17px; height: 17px; }
+    .cos-home-node strong { font-size: .62rem; }
+    .cos-home-stages .cos-home-node > span { width: 32px; height: 32px; }
+    .cos-home-stages .cos-home-node strong { font-size: .68rem; }
+    .cos-home-stages { gap: .55rem; padding-inline: .2rem; }
+    .cos-home-stages .cos-home-node:not(:last-child)::after { font-size: .8rem; top: .45rem; }
+    .cos-home-pain-grid { grid-template-columns: repeat(2,minmax(0,1fr)); gap: .6rem; }
+    .cos-home-pain-card { padding: .8rem; }
+    .cos-home-case-flow { grid-template-columns: minmax(0,1fr); gap: 1.25rem; }
+    .cos-home-case-step:not(:last-child)::after { content: "↓"; left: 50%; top: auto; bottom: -1.12rem; }
+    .cos-home-case-card { min-height: 0; }
+    .cos-home-case-metrics { grid-template-columns: minmax(0,1fr); gap: .4rem; }
+    .cos-home-case-metrics span { border-left: 0; border-top: 1px solid #435a7b; padding: .4rem 0 0; }
+    .cos-home-outcome-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+    .cos-home-architecture-diagram { gap: .45rem; grid-template-columns: minmax(0, .8fr) minmax(0,1.35fr) minmax(0,.9fr); }
+    .cos-home-arch-core::before, .cos-home-arch-core::after { font-size: .65rem; }
+    .cos-home-arch-side { padding: .45rem .3rem; }
+    .cos-home-arch-side > span { font-size: .64rem; }
+    .cos-home-arch-side .cos-home-icon { width: 12px; height: 12px; }
+    .cos-home-arch-core .cos-home-arch-three { grid-template-columns: minmax(0,1fr); }
+    .cos-home-final-grid { grid-template-columns: minmax(0,1fr); gap: .8rem; }
+    .cos-home-governance { border-right: 0; }
+    .cos-home-rollout-steps { grid-template-columns: minmax(0,1fr); gap: .8rem; }
+    .cos-home-rollout-steps li { display: grid; grid-template-columns: 30px minmax(0,1fr); align-items: center; gap: .25rem .65rem; }
+    .cos-home-rollout-steps li > span { grid-row: span 2; }
+    .cos-home-rollout-steps li:not(:last-child)::after { display: none; }
+    .cos-home-rollout-steps strong { font-size: .88rem; }
+    .cos-home-rollout-steps small { font-size: .82rem; }
+}
+@media (max-width: 360px) {
+    .cos-home-nav-actions { flex-basis: 100%; justify-content: flex-start; }
+    .cos-home-case-options { grid-template-columns: minmax(0,1fr); }
+    .cos-home-governance-body { align-items: flex-start; }
+    .cos-home-shield { flex-basis: 46px; }
+    .cos-home-shield .cos-home-icon { width: 46px; height: 46px; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .cos-home *, .cos-home-header * { transition: none !important; }
+}
+
+/* Two-stage rows keep the scenario and architecture legible on small laptops. */
+@media (min-width: 581px) and (max-width: 1050px) {
+    .cos-home-case-flow { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 1.1rem; }
+    .cos-home-case-step:nth-child(2)::after { display: none; }
+    .cos-home-case-card { min-height: 150px; }
+    .cos-home-platform-grid { grid-template-columns: minmax(0,1fr); }
+    .cos-home-architecture { padding-right: 0; border-right: 0; }
+    .cos-home-architecture-diagram { max-width: 540px; }
+}
