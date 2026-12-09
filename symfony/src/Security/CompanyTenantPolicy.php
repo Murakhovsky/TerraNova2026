@@ -18,6 +18,6 @@ final class CompanyTenantPolicy
     public static function permitsPath(string $organizationId,string $path): bool
     {
         if (!self::selfService($organizationId)) return true;
-        return preg_match('#^/(?:admin/(?:engineering|content|experience|diagnostics|settings|analytics|users|createUser|updateUser)(?:/|$)|api/engineering(?:/|$)|api/v1/(?:engineering|admin)(?:/|$)|dev(?:/|$)|cos/architecture(?:/|$))#',$path)!==1;
+        return preg_match('#^/(?:admin/(?:administration|engineering|content|experience|diagnostics|settings|analytics|users|createUser|updateUser)(?:/|$)|api/engineering(?:/|$)|api/v1/(?:engineering|admin)(?:/|$)|dev(?:/|$)|cos/architecture(?:/|$))#',$path)!==1;
     }
 }

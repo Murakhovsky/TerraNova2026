@@ -37,15 +37,17 @@ final readonly class ProviderBackedShellNavigation
         // Until a provider exposes a verified narrower discovery policy, only
         // the authenticated managed workspace may enumerate business links.
         $extensions = $managedWorkspace ? $this->extensions->forContext($context) : null;
+        $platform = !CompanyTenantPolicy::selfService($context->organizationId);
         $contributions = [];
         if ($manager) {
             $contributions[] = new NavigationContribution('home', 'nav.home', '/admin', 'HM', 0);
-            $contributions[] = new NavigationContribution('cos', 'nav.expert', '/cos/control-center', 'OS', 80);
-            $contributions[] = new NavigationContribution('cos-overview', 'Overview', '/cos/control-center', priority: 10, parentKey: 'cos');
-            $contributions[] = new NavigationContribution('architecture', 'Architecture', '/cos/architecture', priority: 30, parentKey: 'cos');
+            $contributions[] = new NavigationContribution('cos', 'nav.expert', '/cos/control-center', 'OS', 80, $platform ? 'administration' : null);
+            if (!$platform) $contributions[] = new NavigationContribution('cos-overview', 'Overview', '/cos/control-center', priority: 10, parentKey: 'cos');
+            $contributions[] = new NavigationContribution('architecture', 'Architecture', '/cos/architecture', priority: 30, parentKey: $platform ? 'administration' : 'cos');
             $contributions[] = new NavigationContribution('analytics', 'nav.insights', '/admin/analytics', 'AN', 4);
-            $contributions[] = new NavigationContribution('administration', 'Administration', '/admin/content', 'AD', 70);
-            $contributions[] = new NavigationContribution('content', 'Content', '/admin/content', priority: 20, parentKey: 'administration');
+            $contributions[] = new NavigationContribution('administration', 'Administration', '/admin/administration', 'AD', 70);
+            $contributions[] = new NavigationContribution('content', 'Content', '/admin/content', priority: 60, parentKey: 'administration');
+            $contributions[] = new NavigationContribution('experience', 'Experience & Quality', '/admin/experience', priority: 70, parentKey: 'administration');
             if ($managedWorkspace) {
                 $contributions[] = new NavigationContribution('engineering', 'Engineering', '/admin/engineering', priority: 30, parentKey: 'administration');
             }
@@ -64,12 +66,17 @@ final readonly class ProviderBackedShellNavigation
             $contributions[] = new NavigationContribution('workspace-map', 'nav.map', '/workspace/navigation', priority: 50, parentKey: 'workspaces');
         }
         if ($manager && $context->role === 'admin') {
-            $contributions[] = new NavigationContribution('settings', 'Settings', '/admin/settings', 'ST', 7);
-            $contributions[] = new NavigationContribution('llm-settings', 'AI & LLM', '/admin/settings/llm', priority: 50, parentKey: 'settings');
+            $contributions[] = new NavigationContribution('settings', 'General Settings', '/admin/settings', 'ST', 90, 'administration');
+            $contributions[] = new NavigationContribution('llm-settings', 'AI & LLM', '/admin/settings/llm', priority: 20, parentKey: 'administration');
             $contributions[] = new NavigationContribution('users', 'Users', '/admin/users', priority: 10, parentKey: 'administration');
         }
 
-        array_push($contributions, ...($extensions?->navigation() ?? []));
+        foreach ($extensions?->navigation() ?? [] as $entry) {
+            if ($platform && in_array($entry->key, ['diagnostics', 'sales-admin'], true)) {
+                $entry = new NavigationContribution($entry->key, $entry->label, $entry->path, $entry->glyph, $entry->priority, 'administration');
+            }
+            $contributions[] = $entry;
+        }
 
         $contributions=array_values(array_filter($contributions,
             static fn(NavigationContribution $item): bool=>CompanyTenantPolicy::permitsPath($context->organizationId,$item->path)));

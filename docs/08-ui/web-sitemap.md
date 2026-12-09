@@ -184,6 +184,11 @@ Portal є authenticated user context.
 
 ## 4. Workspace
 
+### Administration consolidation (target for this change)
+
+`/admin/administration` is the single platform administration entrance. The provider-backed shell renders its authorized children as local navigation, not global sidebar entries. Existing routes remain unchanged. Platform settings, users, AI/LLM configuration, control center, architecture, content, engineering, Experience & Quality and active diagnostic/Sales administration contributions are grouped here. Tenant self-service retains its company-scoped navigation and cannot open the platform administration entrance. Additional module/integration/security consoles remain planned, not empty clickable pages.
+
+
 Workspace є операційним контекстом компанії. Навігація складається з core та внесків активних modules.
 
 ```text

@@ -30,3 +30,26 @@ foreach (['en','uk'] as $locale) {
     }
 }
 echo "CUW Wave 2 cross-workspace navigation, manager access and locale contract PASS.\\n";
+
+$provider = (string)file_get_contents($root.'/symfony/src/Web/Experience/Extension/ProviderBackedShellNavigation.php');
+$shell = (string)file_get_contents($root.'/symfony/templates/experience/workspace_shell.html.twig');
+$policy = (string)file_get_contents($root.'/symfony/src/Security/CompanyTenantPolicy.php');
+$adminController = (string)file_get_contents($root.'/symfony/src/Web/Experience/Shell/WorkspaceNavigationController.php');
+$administrationChecks = [
+    [$routes, 'cos_web_administration_home:'],
+    [$provider, "'Administration', '/admin/administration'"],
+    [$provider, "'General Settings', '/admin/settings', 'ST', 90, 'administration'"],
+    [$shell, "item.key != 'administration'"],
+    [$shell, "experience/administration/_local_navigation.html.twig"],
+    [$policy, 'admin/(?:administration|'],
+    [$adminController, "CompanyTenantPolicy::permitsPath("],
+];
+foreach ($administrationChecks as [$source, $needle]) {
+    if (!str_contains($source, $needle)) throw new RuntimeException('Administration navigation contract missing: '.$needle);
+}
+require_once $root.'/symfony/src/Security/CompanyTenantPolicy.php';
+if (\App\Security\CompanyTenantPolicy::permitsPath('company-'.str_repeat('a',24), '/admin/administration')
+    || !\App\Security\CompanyTenantPolicy::permitsPath('default', '/admin/administration')) {
+    throw new RuntimeException('Platform administration tenant isolation failed.');
+}
+echo "Administration navigation and tenant boundary contract PASS.\n";

@@ -1,0 +1,8 @@
+<nav class="cos-page__section" aria-label="{{ 'Administration'|trans }}">
+    <div class="d-flex flex-wrap gap-2 align-items-center">
+        <a class="btn btn-sm {{ activePath == administration.path ? 'btn-primary' : 'btn-outline-secondary' }}" href="{{ administration.path }}"{% if activePath == administration.path %} aria-current="page"{% endif %}>{{ 'Overview'|trans }}</a>
+        {% for entry in administration.children %}
+            <a class="btn btn-sm {{ activePath == entry.path ? 'btn-primary' : 'btn-outline-secondary' }}" href="{{ entry.path }}"{% if activePath == entry.path %} aria-current="page"{% endif %}>{{ entry.label|trans }}</a>
+        {% endfor %}
+    </div>
+</nav>
