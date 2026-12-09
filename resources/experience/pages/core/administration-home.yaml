@@ -1,0 +1,19 @@
+pages:
+  - id: core.administration.home
+    route: { name: cos_web_administration_home, path: /admin/administration, methods: [GET, HEAD] }
+    surface: system
+    domain: Core
+    capability: administration.navigation.read
+    owner: COS Experience Platform
+    priority: P1
+    status: CONTRACTED
+    personas: [administrator, manager]
+    product:
+      primary_goal: "Find the permitted platform administration tools."
+      page_purpose: "Single administration entrance with the existing authorized navigation contributions."
+    archetype: collection
+    patterns: { required: [PageHeader], optional: [EntityList] }
+    states: [normal]
+    responsive: { desktop: canonical, tablet: canonical, mobile: entity_list }
+    qa: { functional: false, visual: false, responsive: false, accessibility: false, human_acceptance: false }
+    quality: { functionality: 0, ux: 0, visual: 0, responsive: 0, accessibility: 0, content: 0 }

@@ -2660,6 +2660,11 @@ cos_web_workspace_home:
   controller: App\Web\Workspace\ExecutiveDashboardController::index
   methods: [GET, HEAD]
 
+cos_web_administration_home:
+  path: /admin/administration
+  controller: App\Web\Experience\Shell\WorkspaceNavigationController::administration
+  methods: [GET, HEAD]
+
 cos_web_workspace_users:
   path: /admin/users
   controller: App\Web\Administration\AdministrationUsersController::index

@@ -47,7 +47,7 @@ final readonly class CoreCommandCatalog
                 new ShellCommandItem('core.home', 'nav.home', '/admin', 'command', 'Core'),
                 new ShellCommandItem('core.cos', 'nav.expert', '/cos/control-center', 'command', 'Core'),
                 new ShellCommandItem('core.analytics', 'nav.insights', '/admin/analytics', 'command', 'Core'),
-                new ShellCommandItem('core.administration', 'Open Administration', '/admin/content', 'command', 'Core'),
+                new ShellCommandItem('core.administration', 'Open Administration', '/admin/administration', 'command', 'Core'),
             ];
         }
         if ($this->canOpenOperations($context)) {

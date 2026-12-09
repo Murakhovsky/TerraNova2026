@@ -1,0 +1,18 @@
+{% extends 'experience/workspace_shell.html.twig' %}
+{% block title %}{{ 'Administration'|trans }} · COS{% endblock %}
+{% block workspace_content %}
+<section class="cos-page__stack" data-cos-archetype="collection" data-cos-page-state="normal">
+    <twig:CosPageHeader eyebrow="COS" title="{{ 'Administration'|trans }}" subtitle="Керування платформою, доступами та системними інструментами." />
+    {% for item in shell.primaryNavigation %}
+        {% if item.key == 'administration' %}
+            <div class="cos-navigation-grid">
+                {% for entry in item.children %}
+                    <section class="cos-navigation-card">
+                        <h2><a href="{{ entry.path }}">{{ entry.label|trans }}</a></h2>
+                    </section>
+                {% endfor %}
+            </div>
+        {% endif %}
+    {% endfor %}
+</section>
+{% endblock %}

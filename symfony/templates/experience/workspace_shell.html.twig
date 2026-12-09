@@ -5,6 +5,20 @@
 {% block body %}
 {# Explicit portal contracts retain their baseline even if they reuse Shell markup. #}
 {% set workspaceVisual = app.request.attributes.get('_route') not in ['cos_web_account_access', 'cos_web_cabinet', 'cos_web_cabinet_submission_retired'] %}
+{% set adminNavigation = null %}
+{% set adminActivePath = '' %}
+{% set currentPath = app.request.pathInfo %}
+{% for item in shell.primaryNavigation %}
+    {% if item.key == 'administration' %}
+        {% set adminNavigation = item %}
+        {% for entry in [item]|merge(item.children) %}
+            {% set entryPath = entry.path|split('?')|first %}
+            {% if (currentPath == entryPath or currentPath starts with (entryPath ~ '/')) and entryPath|length > adminActivePath|length %}
+                {% set adminActivePath = entryPath %}
+            {% endif %}
+        {% endfor %}
+    {% endif %}
+{% endfor %}
 <div
     class="cos-shell"
     {% if workspaceVisual %}data-cos-visual="tabler"{% endif %}
@@ -40,7 +54,8 @@
                 {% for child in item.children %}
                     {% if child.path|split('?')|first == current %}{% set activeGroup = true %}{% endif %}
                 {% endfor %}
-                {% if item.children is not empty %}
+                {% if item.key == 'administration' and adminActivePath != '' %}{% set activeGroup = true %}{% endif %}
+                {% if item.children is not empty and item.key != 'administration' %}
                     <details class="cos-shell__nav-group cos-shell__nav-disclosure"{% if activeGroup %} open{% endif %}>
                         <summary class="cos-shell__nav-item{% if activeGroup %} is-active{% endif %}">
                             <span class="cos-shell__nav-glyph" aria-hidden="true">{% if workspaceVisual and navIcons[item.key] is defined %}<twig:CosIcon :name="navIcons[item.key]" size="1.25em" />{% else %}{{ item.glyph }}{% endif %}</span>
@@ -228,6 +243,9 @@
                     {% if app.user and is_granted('ROLE_MANAGER') %}<a class="btn btn-outline-secondary" href="/workspace/operations">Operations</a>{% endif %}
                 </div>
             </section>
+            {% if adminNavigation and adminActivePath != '' %}
+                {% include 'experience/administration/_local_navigation.html.twig' with {administration: adminNavigation, activePath: adminActivePath} only %}
+            {% endif %}
             {% block workspace_content %}{% endblock %}
         </main>
     </div>
